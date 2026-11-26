@@ -94,7 +94,8 @@ proof -
   have "expectation (\<lambda>w. h w * real_cond_exp M (F s) ?q w) =
         expectation (\<lambda>w. h w * real_cond_exp M (F s) ?a w)"
     using conditional_squared_increment[OF s st] C.cond_exp_real[OF q] C.cond_exp_real[OF a]
-    by (intro integral_cong_AE) (auto elim: eventually_elim2)
+    by (intro integral_cong_AE) (use measurable_F_imp_M[OF past] in measurable,
+      use measurable_F_imp_M[OF past] in measurable, auto elim: eventually_elim2)
   then show ?thesis by (simp only: C.real_cond_exp_intg(2)[OF iq past borel_measurable_integrable[OF q]]
     C.real_cond_exp_intg(2)[OF ia past borel_measurable_integrable[OF a]])
 qed
@@ -114,7 +115,8 @@ proof -
     show "(\<lambda>w. (xi w)^2 * g w) \<in> borel_measurable M"
       using borel_measurable_integrable[OF g] by measurable
     show "AE w in M. norm ((xi w)^2 * g w) \<le> norm (K^2 * g w)"
-      using bound by eventually_elim (simp add: abs_mult mult_right_mono power_mono flip: power_abs)
+      using bound by eventually_elim (simp add: abs_mult, intro mult_right_mono,
+        metis abs_ge_zero power_mono power2_abs, simp)
   qed
   have t: "0 \<le> t" by (rule order_trans[OF s st])
   show ?thesis by (rule weighted_squared_increment[OF s st])

@@ -34,7 +34,7 @@ Brownian construction can support a later matrix-valued extension.
 | --- | --- | --- |
 | Filtration | `filtered_probability_space`, filtration measurability lemmas, `adapted_on` and `adapted` with closure lemmas; bridge to AFP `real_finite_filtered_measure`, `adapted_process`, and its predictable sigma-algebra | Predictability/version theorem for continuous adapted processes |
 | Elementary integrals | `ito_elementary_sum` and its empty-list identity | Valid partitions, refinement and representation independence |
-| Driver | `ito_driver`; conditional mean-zero increments for X and X²−A; integrability and conditional expectation of (ΔX)² | Weighted identity and energy measure |
+| Driver | `ito_driver`; conditional mean-zero increments for X and X²−A; conditional second moment of ΔX; bounded weighted identity | One-sided weighted integrability and energy measure |
 | Brownian adapter, isometry and later stages | Prose contracts | Instantiate the driver and prove the integral results below |
 
 ## 0. Library audit (before freezing definitions)
@@ -123,10 +123,12 @@ identities below are now proved M-AE for each fixed 0 ≤ s ≤ t, including s=t
     E[Delta X | F_s] = 0
     E[(Delta X)^2 | F_s] = E[Delta A | F_s].
 
-For an F_s-measurable coefficient xi, derive
-E[xi^2 (Delta X)^2] = E[xi^2 Delta A], initially for bounded xi and then under
-weighted integrability. Do NOT factor this into E[xi^2] E[Delta A] unless an
-extra independence/deterministic-clock hypothesis warrants it.
+`bounded_weighted_squared_increment` proves E[xi² (ΔX)²] = E[xi² ΔA] for
+F_s-measurable xi bounded M-almost surely. `weighted_squared_increment` also
+allows any signed past-measurable weight when both products are integrable.
+Neither proof factors expectations or requires independence. Next, truncate
+xi² and use monotone convergence to derive integrability of xi² (ΔX)² and
+the same identity assuming only integrability of xi² ΔA.
 
 Construct the energy measure mu_A on predictable time/sample events by
 mu_A(B) = E[integral_(0,T] 1_B(t,omega) dA_t(omega)]. Prove pathwise Stieltjes
