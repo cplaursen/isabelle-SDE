@@ -1,16 +1,20 @@
 session Ito_Integral = Brownian_Motion +
   options [timeout = 600, document = false]
-  sessions Martingales
-  directories "thys"
+  sessions Martingales Lp
+  directories "thys" "thys/doob"
   theories
     Ito_Filtration
     Ito_Driver
+    Ito_Energy
     Ito_Brownian
     Ito_Elementary
     Ito_Isometry
     Ito_L2
     Ito_Process
     Ito_Localization
+    Ito_Finite_Variation
     Ito_Formula
+    Ito_S2
     Ito_SDE
+    Ito_Brownian_Picard
     Ito_Examples

@@ -124,9 +124,144 @@ proof -
      rule weighted, simp add: A_integrable s t)
 qed
 
+text \<open>Cut off the coefficient on past-measurable events. On the bracket
+  side the given energy dominates the cutoffs; on the driver side monotone
+  convergence then gives integrability as well as the value of the limit.\<close>
+
+lemma finite_energy_squared_increment:
+  fixes xi :: "'a \<Rightarrow> real"
+  assumes s: "0 \<le> s" and st: "s \<le> t" and past: "xi \<in> borel_measurable (F s)"
+    and energy: "integrable M (\<lambda>w. (xi w)^2 * (A t w - A s w))"
+  shows "integrable M (\<lambda>w. (xi w)^2 * (X t w - X s w)^2)"
+    and "expectation (\<lambda>w. (xi w)^2 * (X t w - X s w)^2) =
+         expectation (\<lambda>w. (xi w)^2 * (A t w - A s w))"
+proof -
+  let ?q = "\<lambda>w. (X t w - X s w)^2"
+  let ?u = "\<lambda>w. (xi w)^2 * ?q w"
+  let ?v = "\<lambda>w. (xi w)^2 * (A t w - A s w)"
+  let ?cut = "\<lambda>(n::nat) (g::'a \<Rightarrow> real) w. if \<bar>xi w\<bar> \<le> real n then g w else 0"
+  have t: "0 \<le> t" by (rule order_trans[OF s st])
+  have q: "integrable M ?q" by (rule integrable_squared_increment[OF s t])
+  interpret D: martingale M F 0 X by (rule X_martingale)
+  note [measurable] = measurable_F_imp_M[OF past] borel_measurable_integrable[OF D.integrable[OF s]]
+    borel_measurable_integrable[OF D.integrable[OF t]] borel_measurable_integrable[OF A_integrable[OF s]]
+    borel_measurable_integrable[OF A_integrable[OF t]]
+  have lim: "(\<lambda>n. ?cut n g w) \<longlonglongrightarrow> g w" for g w
+  proof -
+    have "eventually (\<lambda>n. \<bar>xi w\<bar> \<le> real n) sequentially"
+      by (meson eventually_sequentiallyI nat_ceiling_le_eq)
+    then show ?thesis by (intro tendsto_eventually) (erule eventually_mono, simp)
+  qed
+  have eq: "expectation (?cut n ?u) = expectation (?cut n ?v)" for n
+    using bounded_weighted_squared_increment[OF s st, of "?cut n xi" "real n"] past
+    by (simp add: if_distrib if_distribR cong: if_cong split del: if_split; measurable)
+  have ilim: "(\<lambda>n. expectation (?cut n ?u)) \<longlonglongrightarrow> expectation ?v"
+    unfolding eq by (rule integral_dominated_convergence[where w="\<lambda>w. norm (?v w)"])
+      (measurable, measurable, rule integrable_norm[OF energy], intro AE_I2 lim, intro AE_I2, auto)
+  have icut: "integrable M (?cut n ?u)" for n
+  proof (rule Bochner_Integration.integrable_bound[where f="\<lambda>w. (real n)^2 * ?q w"])
+    show "integrable M (\<lambda>w. (real n)^2 * ?q w)" using q by simp
+    show "?cut n ?u \<in> borel_measurable M" by measurable
+    show "AE w in M. norm (?cut n ?u w) \<le> norm ((real n)^2 * ?q w)"
+      by (intro AE_I2) (auto intro!: mult_right_mono simp: abs_mult dest: power_mono[where n=2])
+  qed
+  have mono: "AE w in M. mono (\<lambda>n. ?cut n ?u w)"
+    by (intro AE_I2 monoI) (auto intro: mult_nonneg_nonneg)
+  have pos: "AE w in M. 0 \<le> ?cut n ?u w" for n
+    by (intro AE_I2) (auto intro: mult_nonneg_nonneg)
+  have conv: "AE w in M. (\<lambda>n. ?cut n ?u w) \<longlonglongrightarrow> ?u w" by (intro AE_I2 lim)
+  show "integrable M ?u" "expectation ?u = expectation ?v"
+    by (rule integral_monotone_convergence_nonneg[OF icut mono pos conv ilim], measurable)+
+qed
+
+lemma weighted_increment_zero:
+  fixes h :: "'a \<Rightarrow> real"
+  assumes s: "0 \<le> s" and st: "s \<le> t" and past: "h \<in> borel_measurable (F s)"
+    and prod: "integrable M (\<lambda>w. h w * (X t w - X s w))"
+  shows "AE w in M. cond_exp M (F s) (\<lambda>v. h v * (X t v - X s v)) w = 0"
+    and "expectation (\<lambda>w. h w * (X t w - X s w)) = 0"
+proof -
+  interpret D: martingale M F 0 X by (rule X_martingale)
+  interpret C: sigma_finite_subalgebra M "F s" by (rule afp.sigma_finite_subalgebra_F[OF s])
+  let ?d = "\<lambda>w. X t w - X s w"
+  let ?Y = "\<lambda>w. h w * ?d w"
+  have d: "integrable M ?d" using D.integrable[OF s] D.integrable[OF order_trans[OF s st]] by simp
+  have zero: "AE w in M. cond_exp M (F s) ?Y w = 0"
+    using C.cond_exp_measurable_mult(2)[OF prod d past] conditional_increment_zero[OF s st]
+    by eventually_elim simp
+  then show "AE w in M. cond_exp M (F s) ?Y w = 0" .
+  have top: "space M \<in> sets (F s)" using sets.top[of "F s"] by (simp add: space_F)
+  have "expectation ?Y = expectation (cond_exp M (F s) ?Y)"
+    using C.cond_exp_set_integral[OF prod top]
+    by (simp only: set_integral_space[OF prod] set_integral_space[OF integrable_cond_exp])
+  then show "expectation ?Y = 0" by (simp add: integral_eq_zero_AE[OF zero])
+qed
+
+lemma finite_energy_increment:
+  fixes h :: "'a \<Rightarrow> real"
+  assumes s: "0 \<le> s" and st: "s \<le> t" and past: "h \<in> borel_measurable (F s)"
+    and energy: "integrable M (\<lambda>w. (h w)^2 * (A t w - A s w))"
+  shows "(\<lambda>w. h w * (X t w - X s w)) \<in> borel_measurable (F t)"
+    and "integrable M (\<lambda>w. (h w * (X t w - X s w))^2)"
+    and "integrable M (\<lambda>w. h w * (X t w - X s w))"
+    and "expectation (\<lambda>w. (h w * (X t w - X s w))^2) =
+         expectation (\<lambda>w. (h w)^2 * (A t w - A s w))"
+    and "expectation (\<lambda>w. h w * (X t w - X s w)) = 0"
+proof -
+  interpret D: martingale M F 0 X by (rule X_martingale)
+  let ?Y = "\<lambda>w. h w * (X t w - X s w)"
+  have t: "0 \<le> t" by (rule order_trans[OF s st])
+  show Y: "?Y \<in> borel_measurable (F t)"
+    using measurable_F_mono[OF st past] measurable_F_mono[OF st D.adapted[OF s]]
+      D.adapted[OF t] by measurable
+  show sq: "integrable M (\<lambda>w. (?Y w)^2)"
+    and "expectation (\<lambda>w. (?Y w)^2) = expectation (\<lambda>w. (h w)^2 * (A t w - A s w))"
+    using finite_energy_squared_increment[OF s st past energy] by (simp_all only: power_mult_distrib)
+  show i: "integrable M ?Y" by (rule square_integrable_imp_integrable[OF measurable_F_imp_M[OF Y] sq])
+  show "expectation ?Y = 0" by (rule weighted_increment_zero(2)[OF s st past i])
+qed
+
 end
 
-text \<open>One-sided bracket-energy integrability for unbounded coefficients
-  and construction of the predictable energy measure remain open.\<close>
+lemma integrable_real_product_of_squares:
+  fixes f g :: "'a \<Rightarrow> real"
+  assumes [measurable]: "f \<in> borel_measurable N" "g \<in> borel_measurable N"
+    and sq: "integrable N (\<lambda>x. (f x)^2)" "integrable N (\<lambda>x. (g x)^2)"
+  shows "integrable N (\<lambda>x. f x * g x)"
+proof (rule Bochner_Integration.integrable_bound[where f="\<lambda>x. (1/2) * ((f x)^2 + (g x)^2)"])
+  show "integrable N (\<lambda>x. (1/2) * ((f x)^2 + (g x)^2))" using sq by simp
+  show "(\<lambda>x. f x * g x) \<in> borel_measurable N" by measurable
+  have bound: "\<bar>u * v\<bar> \<le> (1/2) * (u^2 + v^2)" for u v :: real
+    using zero_le_power2[of "\<bar>u\<bar> - \<bar>v\<bar>"]
+    by (simp add: power2_diff power2_abs abs_mult divide_le_eq; linarith)
+  show "AE x in N. norm (f x * g x) \<le> norm ((1/2) * ((f x)^2 + (g x)^2))"
+    using bound[of "f x" "g x" for x]
+    by (intro AE_I2) (simp add: real_norm_def abs_of_nonneg add_nonneg_nonneg)
+qed
+
+context ito_driver
+begin
+
+lemma past_product_increment_zero:
+  fixes P h :: "'a \<Rightarrow> real"
+  assumes cell: "0 \<le> s" "s \<le> t" "h \<in> borel_measurable (F s)"
+    "integrable M (\<lambda>w. (h w)^2 * (A t w - A s w))"
+    and past: "P \<in> borel_measurable (F s)" and sq: "integrable M (\<lambda>w. (P w)^2)"
+  shows "integrable M (\<lambda>w. P w * (h w * (X t w - X s w)))"
+    and "expectation (\<lambda>w. P w * (h w * (X t w - X s w))) = 0"
+proof -
+  let ?Y = "\<lambda>w. h w * (X t w - X s w)"
+  note Y = finite_energy_increment[OF cell]
+  show i: "integrable M (\<lambda>w. P w * ?Y w)"
+    by (rule integrable_real_product_of_squares[OF measurable_F_imp_M[OF past] measurable_F_imp_M[OF Y(1)] sq Y(2)])
+  have "expectation (\<lambda>w. (P w * h w) * (X t w - X s w)) = 0"
+  proof (rule weighted_increment_zero(2)[OF cell(1,2)])
+    show "(\<lambda>w. P w * h w) \<in> borel_measurable (F s)" using past cell(3) by measurable
+    show "integrable M (\<lambda>w. (P w * h w) * (X t w - X s w))" using i by (simp only: mult.assoc)
+  qed
+  then show "expectation (\<lambda>w. P w * ?Y w) = 0" by (simp only: mult.assoc)
+qed
+
+end
 
 end

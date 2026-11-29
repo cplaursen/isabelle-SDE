@@ -11,11 +11,14 @@ should use them instead of invoking an Isabelle binary directly.
 
 Extra arguments are passed to `isabelle build`. Override defaults with
 `ISABELLE_RELEASE`, `AFP_RELEASE`, or `BROWNIAN_DIR`. The older `ISABELLE` and
-`AFP` names remain accepted by this script.
+`AFP` names remain accepted by this script. Both wrappers expect the AFP
+checkout to contain `Kolmogorov_Chentsov`, `Martingales`, `Lp`, and
+`Ergodic_Theory` under `thys/`.
 
 ## Resident development prover (Isabelle2025-2)
 
-Prepare the parent heap once, then start and wait for the dedicated server:
+Prepare the parent heap and session dependencies once, then start and wait for
+the dedicated server:
 
 ```sh
 ./scripts/proof.sh build-parent
@@ -23,8 +26,10 @@ Prepare the parent heap once, then start and wait for the dedicated server:
 ./scripts/proof.sh wait-ready
 ```
 
-The start command does not replace an existing server. Useful lifecycle commands
-are `status`, `attach`, and `stop`.
+The start command does not replace an existing server. If a running server was
+started before the AFP directories were registered, use a fresh `ITO_SERVER`
+name rather than interrupting active work. Useful lifecycle commands are
+`status`, `attach`, and `stop`.
 
 Submit and poll an incremental theory check:
 

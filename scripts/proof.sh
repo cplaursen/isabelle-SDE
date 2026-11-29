@@ -8,7 +8,7 @@ usage() {
 Usage: scripts/proof.sh COMMAND [ARGS...]
 
 Development prover (Isabelle2025-2 / IC2):
-  build-parent [BUILD-ARGS...]       build the Brownian_Motion parent heap
+  build-parent [BUILD-ARGS...]       build the Brownian_Motion parent and AFP dependencies
   start [IC2-START-ARGS...]          start the named resident server
   wait-ready [SECONDS]               wait until the server is ready
   status [--full]                    show server status and I/R connection data
@@ -42,6 +42,8 @@ start_server() {
   ic2 server start --daemon -N -n "$ITO_SERVER" -l Brownian_Motion \
     -d "$AFP_DEV/thys/Kolmogorov_Chentsov" \
     -d "$AFP_DEV/thys/Martingales" \
+    -d "$AFP_DEV/thys/Ergodic_Theory" \
+    -d "$AFP_DEV/thys/Lp" \
     -d "$BROWNIAN_DIR" -d "$PROJECT_DIR" -o threads=4 "$@"
 }
 
@@ -90,10 +92,12 @@ command=${1:-help}
 case "$command" in
   help|-h|--help) usage ;;
   build-parent)
-    "$ISABELLE_DEV" build -b -j 2 \
+    "$ISABELLE_DEV" build -b -j 2 -o threads=4 \
       -d "$AFP_DEV/thys/Kolmogorov_Chentsov" \
       -d "$AFP_DEV/thys/Martingales" \
-      -d "$BROWNIAN_DIR" Brownian_Motion Martingales "$@"
+      -d "$AFP_DEV/thys/Ergodic_Theory" \
+      -d "$AFP_DEV/thys/Lp" \
+      -d "$BROWNIAN_DIR" "$@" Brownian_Motion Martingales Lp
     ;;
   start) start_server "$@" ;;
   wait-ready) wait_ready "$@" ;;

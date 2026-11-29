@@ -57,7 +57,8 @@ AFP26="$HOME/fv/toolchains/afp-2026"
 ./scripts/build.sh
 # Equivalent registration, from this project directory:
 "$ISA26" build -b -j 2 -o threads=4 \
-  -d "$AFP26/thys/Kolmogorov_Chentsov" \
+  -d "$AFP26/thys/Kolmogorov_Chentsov" -d "$AFP26/thys/Martingales" \
+  -d "$AFP26/thys/Ergodic_Theory" -d "$AFP26/thys/Lp" \
   -d "$PWD/../Brownian_Motion" -D "$PWD"
 ```
 
@@ -93,12 +94,16 @@ so those sources are also reprocessed.
 Build a compatible parent heap once if needed (not as the proof iteration loop):
 
 ```sh
-"$ISA" build -b -j 2 -d "$AFP/thys/Kolmogorov_Chentsov" \
-  -d "$BROWNIAN" Brownian_Motion
+"$ISA" build -b -j 2 -o threads=4 \
+  -d "$AFP/thys/Kolmogorov_Chentsov" -d "$AFP/thys/Martingales" \
+  -d "$AFP/thys/Ergodic_Theory" -d "$AFP/thys/Lp" \
+  -d "$BROWNIAN" Brownian_Motion Martingales Lp
 "$ISA" ic2 server status -n ito
 # Start only if no healthy server exists; never disrupt active work:
 "$ISA" ic2 server start --daemon -N -n ito -l Brownian_Motion \
-  -d "$AFP/thys/Kolmogorov_Chentsov" -d "$BROWNIAN" -d "$PROJECT" -o threads=4
+  -d "$AFP/thys/Kolmogorov_Chentsov" -d "$AFP/thys/Martingales" \
+  -d "$AFP/thys/Ergodic_Theory" -d "$AFP/thys/Lp" \
+  -d "$BROWNIAN" -d "$PROJECT" -o threads=4
 "$ISA" ic2 server status -n ito
 ```
 
