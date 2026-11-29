@@ -20,4 +20,5 @@ session Ito_Integral = Brownian_Motion +
     Ito_SDE
     Ito_Local_SDE_Comparison
     Ito_Brownian_Picard
+    Ito_Brownian_Local_Uniqueness
     Ito_Examples

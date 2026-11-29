@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 06. Next open: 07.**
+**Last verified: 07. Next open: 08.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -56,9 +56,16 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-29): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Local_SDE.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (28/28 theories, 2375 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:21 session elapsed). No separate dependent-example source check was run at this step; the next checkpoint is 12.
 
-## 07–12. Prove local Brownian pathwise uniqueness
+07. **Common stopping sequence.** `thys/Ito_Brownian_Local_Uniqueness.thy` imports `Ito_Local_SDE_Comparison` and `Ito_Brownian_Picard` and is registered after `Ito_Brownian_Picard` in `ROOT`. The new results are in `brownian_picard` for two local solutions on `[0,T]` with common coefficients, driver and initial data:
+    - `brownian_common_state_stop`, `brownian_common_state_stop_stopping`, `brownian_common_state_stop_mono`, and `brownian_common_state_stop_initial`: announced raw stops at magnitude `n+1`, with a pointwise monotone prefix maximum and an immediate stop if either actual initial state is at or above the level. No behavior after `T` is needed.
+    - `brownian_common_state_stop_hit`: one full event gives the exact hit criterion for all levels and prefixes. `brownian_common_state_stop_active` bounds both state magnitudes on the positive active interval, including its stopping endpoint, not the stopped state on immediate-stop paths.
+    - `brownian_common_state_stop_covers` and `brownian_common_state_stop_covers_prefixes`: sufficiently high levels lie strictly after `T` almost surely, so each such stop leaves the whole horizon unchanged, simultaneously.
+    - `predictable_brownian_common_state_cutoff` and `brownian_common_state_cutoff_apply`: the stopped horizon-cut input is predictable; on `space M` it equals the original input on `(0,T]` up to and including the stop and is zero elsewhere.
 
-07. **Common stopping sequence.** In a Brownian-specific theory downstream of 05–06 and `Ito_Brownian_Picard`, fix two local solutions on `[0,T]` with common driver, coefficients and initial data under the `brownian_picard` hypotheses. Use the raw announced-stop machinery to stop either state at magnitude `n`, with stop zero for an initially excessive value. Prove predictability of the cutoff, bounds on the active interval `(0,τₙ]`, and eventual coverage of the *whole horizon* a.s. Treat immediate stops separately; the stopped state itself need not be bounded on those paths.
+    Verification (2026-11-29): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Brownian_Local_Uniqueness.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (34/34 theories, 2402 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Cached Isabelle/REPL smoke checks proved the zero-horizon cutoff, zero cutoff at an initially equal threshold, and retention of a positive stopping endpoint. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:24 session elapsed). No separate dependent-example source check was run; the next checkpoint is 12.
+
+## 08–12. Prove local Brownian pathwise uniqueness
+
 08. **Stopped energy.** Use linear growth, the active-interval bounds and the Brownian clock to bound expected diffusion energy and squared time-integrability of the drift after cutoff. Output finite-energy estimates for each active coefficient and its difference. Do not assert either unstopped state is in S².
 09. **Stopped difference equation.** Apply 03 and 08 to the two local equations at `t ∧ τₙ`; use finite-integral linearity to express their difference as the sum of the two *difference* integrals (drift and diffusion), with initial term zero. Output an identity simultaneous on `[0,T]`. Stopping only the states but not the integrands gives the wrong equation.
 10. **Prefix estimate.** Define `Dₙ(u)` as the expected squared supremum of the stopped state difference on `[0,u]`, using the measurable prefix supremum in `Ito_S2`. Prove measurability and finiteness from 08–09. Derive `Dₙ(u) ≤ c(T,L) ∫₀ᵘ Dₙ(s) ds` by drift Cauchy–Schwarz, the factor-4 maximal inequality and state Lipschitzness on the active interval.
