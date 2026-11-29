@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 04. Next open: 05.**
+**Last verified: 05. Next open: 06.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -41,9 +41,13 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-29): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Local_SDE.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (28/28 theories, 2535 ms). The diagnostics query found 0 errors and the admission query found 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:24 session elapsed). The next dependent-example checkpoint is 05.
 
-## 05. Prove solution equivalence
+05. **Equivalence on the common domain.** `thys/Ito_Local_SDE_Comparison.thy` imports `Ito_Local_SDE` and `Ito_SDE` and is registered after `Ito_SDE` in `ROOT`:
+    - `filtered_probability_space.martingale_imp_ito_raw_local_martingale_witness` and `ito_driver.ito_driver_imp_ito_local_driver`: infinite stops witness the centered true driver and its compensated square, also when `X 0` is nonzero.
+    - `ito_horizon.predictable_L2_iff_expected_path_energy_finite`, `ito_horizon.predictable_expected_path_energy_cong`, `ito_horizon.predictable_L2_cong_on_horizon`, and `ito_horizon.predictable_L2_imp_AE_path_energy_finite`: expected energy is the nonnegative extended integral of path energy, invariant under simultaneous agreement of predictable versions on the horizon. Finite expected energy implies finite path energy almost surely.
+    - `ito_strong_solution_on_imp_local` needs no separate local-driver witnesses. `ito_horizon.ito_local_strong_solution_on_imp_finite` takes finite expected energy for any predictable diffusion version, not necessarily the one in the local equation. `ito_horizon.ito_strong_solution_on_iff_local_finite_energy` combines both directions for the same state.
+    - `ito_driver.ito_strong_solution_on_iff_local_zero_horizon` needs no extra energy premise. `thys/Ito_Examples.thy` imports the comparison API and checks `brownian_process_strong_solution_iff_local_zero_horizon` with diffusion `2` and an arbitrary candidate state.
 
-05. **Equivalence on the common domain.** Put comparison with `ito_strong_solution_on` in a downstream theory importing both `Ito_Local_SDE` and `Ito_SDE`; do not make the generic bridge depend on the Brownian adapter. Use 01–03 to prove (i) finite-energy strong implies local strong and (ii) local strong plus finite expected diffusion energy implies finite-energy strong for the **same state** on a true driver. Show the extra energy condition does not depend on which predictable version is chosen. Output both directions with a zero-horizon check.
+    Verification (2026-11-29): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Local_SDE_Comparison.thy --command-timeout 20` and `./scripts/proof.sh check thys/Ito_Examples.thy --command-timeout 20`, each followed by `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent, returned terminal `ok` (32/32 theories, 2592 ms; 36/36 theories, 27532 ms, respectively). Both diagnostics queries found 0 errors and both admission queries found 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:23 session elapsed).
 
 ## 06–12. Prove local Brownian pathwise uniqueness
 

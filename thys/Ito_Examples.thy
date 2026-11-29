@@ -1,5 +1,5 @@
 theory Ito_Examples
-  imports Ito_Brownian_Picard Ito_Formula
+  imports Ito_Brownian_Picard Ito_Formula Ito_Local_SDE_Comparison
 begin
 
 section \<open>Regression targets\<close>
@@ -527,6 +527,13 @@ proof -
   then show "(\<forall>t\<ge>0. J t = 0) \<and> B.energy.ito_integral_at (case_prod P) 0 = ito_L2_class canonical_M 0"
     by (intro conjI allI impI B.energy.ito_integral_at_zero[OF J(2)])
 qed
+
+lemma brownian_process_strong_solution_iff_local_zero_horizon:
+  "ito_strong_solution_on canonical_M canonical_F canonical_X (\<lambda>t _. t) 0
+      (\<lambda>_. 7) (\<lambda>_ _. -1) (\<lambda>_ _. 2) Y \<longleftrightarrow>
+    ito_local_strong_solution_on canonical_M canonical_F canonical_X (\<lambda>t _. t) 0
+      (\<lambda>_. 7) (\<lambda>_ _. -1) (\<lambda>_ _. 2) Y"
+  by (rule ito_driver.ito_strong_solution_on_iff_local_zero_horizon[OF brownian_process_driver])
 
 subsubsection \<open>Finite-horizon S²\<close>
 
