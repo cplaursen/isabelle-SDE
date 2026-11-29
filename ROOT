@@ -12,6 +12,7 @@ session Ito_Integral = Brownian_Motion +
     Ito_L2
     Ito_Process
     Ito_Localization
+    Ito_Local_Bridge
     Ito_Finite_Variation
     Ito_Formula
     Ito_S2
