@@ -90,6 +90,36 @@ proof -
   then show thesis by (intro that[of J] ito_local_sde_integral_witnessI P agree fin)
 qed
 
+lemma ito_local_sde_integral_witness_restrict:
+  assumes driver: "ito_local_driver M F X A"
+    and J: "ito_local_sde_integral_witness M F X A T \<sigma> Y P J"
+    and S: "0 \<le> S" "S \<le> T"
+  obtains K where "ito_local_sde_integral_witness M F X A S \<sigma> Y P K"
+    and "AE w in M. \<forall>t\<in>{0..S}. J t w = K t w"
+proof -
+  interpret B: ito_bracket M F A using driver unfolding ito_local_driver_def by blast
+  note j = ito_local_sde_integral_witnessD[OF J]
+  have T: "0 \<le> T" using S by (rule order_trans)
+  have ST: "S \<in> {0..T}" using S by simp
+  have sub: "{0..S} \<subseteq> {0..T}" using S by auto
+  have agree: "AE w in M. \<forall>s\<in>{0..S}. P s w = \<sigma> s (Y s w)"
+    using j(2) by eventually_elim (use sub in blast)
+  have fin: "AE w in M. B.ito_path_energy P S w < top"
+    using j(3) AE_space
+  proof eventually_elim
+    fix w assume fin: "B.ito_path_energy P T w < top" and w: "w \<in> space M"
+    show "B.ito_path_energy P S w < top"
+      by (rule B.path_energy_prefix_regular(1)[OF j(1) T w fin ST])
+  qed
+  obtain K where K: "ito_local_sde_integral_witness M F X A S \<sigma> Y P K"
+    by (rule ito_local_sde_integral_witness_exists[where \<sigma>=\<sigma> and Y=Y,
+          OF driver S(1) j(1) agree fin]) blast
+  have "AE w in M. \<forall>t\<in>{0..S}. J t w = K t w"
+    by (rule B.ito_horizon_cut_local_integral_restrict[OF j(1) S j(4)
+          ito_local_sde_integral_witnessD(4)[OF K]])
+  then show thesis by (rule that[OF K])
+qed
+
 definition ito_local_strong_solution_on where
   "ito_local_strong_solution_on M F X A T \<xi> b \<sigma> Y \<longleftrightarrow>
     ito_local_driver M F X A \<and> 0 \<le> T \<and> \<xi> \<in> borel_measurable (F 0) \<and>
@@ -145,6 +175,57 @@ proof -
   have t0: "0 \<in> {0..T}" using T by simp
   show ?thesis using eq
     by eventually_elim (drule bspec[OF _ t0], simp add: J0 zero_fun_def set_lebesgue_integral_def)
+qed
+
+lemma ito_local_strong_solution_on_restrict:
+  assumes Y: "ito_local_strong_solution_on M F X A T \<xi> b \<sigma> Y"
+    and S: "0 \<le> S" "S \<le> T"
+  shows "ito_local_strong_solution_on M F X A S \<xi> b \<sigma> Y"
+proof -
+  have sub: "{0..S} \<subseteq> {0..T}" using S by auto
+  obtain P J where driver: "ito_local_driver M F X A"
+    and init: "\<xi> \<in> borel_measurable (F 0)" and ad: "adapted_on {0..T} F Y borel"
+    and cont: "AE w in M. continuous_on {0..T} (\<lambda>t. Y t w)"
+    and drift: "AE w in M. set_integrable lborel {0<..T} (\<lambda>s. b s (Y s w))"
+    and J: "ito_local_sde_integral_witness M F X A T \<sigma> Y P J"
+    and eq: "AE w in M. \<forall>t\<in>{0..T}. Y t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) + J t w"
+    using Y by (rule ito_local_strong_solution_onE) blast
+  obtain K where K: "ito_local_sde_integral_witness M F X A S \<sigma> Y P K"
+    and JK: "AE w in M. \<forall>t\<in>{0..S}. J t w = K t w"
+    by (rule ito_local_sde_integral_witness_restrict[OF driver J S]) blast
+  show ?thesis
+  proof (rule ito_local_strong_solution_onI[OF driver S(1) init adapted_on_mono[OF ad sub] _ _ K])
+    show "AE w in M. continuous_on {0..S} (\<lambda>t. Y t w)"
+      using cont by eventually_elim (rule continuous_on_subset[OF _ sub])
+    show "AE w in M. set_integrable lborel {0<..S} (\<lambda>s. b s (Y s w))"
+      using drift
+    proof eventually_elim
+      fix w assume drift_w: "set_integrable lborel {0<..T} (\<lambda>s. b s (Y s w))"
+      show "set_integrable lborel {0<..S} (\<lambda>s. b s (Y s w))"
+        using S(2) by (intro set_integrable_subset[OF drift_w]) auto
+    qed
+    show "AE w in M. \<forall>t\<in>{0..S}. Y t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) + K t w"
+      using eq JK by eventually_elim (use sub in auto)
+  qed
+qed
+
+lemma ito_local_strong_solution_iff_integer_horizons:
+  "ito_local_strong_solution M F X A \<xi> b \<sigma> Y \<longleftrightarrow>
+    (\<forall>n::nat. ito_local_strong_solution_on M F X A (real n) \<xi> b \<sigma> Y)"
+proof
+  assume "ito_local_strong_solution M F X A \<xi> b \<sigma> Y"
+  then show "\<forall>n::nat. ito_local_strong_solution_on M F X A (real n) \<xi> b \<sigma> Y"
+    by (intro allI ito_local_strong_solutionD) simp_all
+next
+  assume Y: "\<forall>n::nat. ito_local_strong_solution_on M F X A (real n) \<xi> b \<sigma> Y"
+  show "ito_local_strong_solution M F X A \<xi> b \<sigma> Y"
+  proof (rule ito_local_strong_solutionI)
+    fix T :: real assume T: "0 \<le> T"
+    obtain n :: nat where n: "T \<le> real n" using real_arch_simple by blast
+    have Yn: "ito_local_strong_solution_on M F X A (real n) \<xi> b \<sigma> Y" using Y by blast
+    show "ito_local_strong_solution_on M F X A T \<xi> b \<sigma> Y"
+      by (rule ito_local_strong_solution_on_restrict[OF Yn T n])
+  qed
 qed
 
 end

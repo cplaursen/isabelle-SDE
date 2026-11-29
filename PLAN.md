@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 05. Next open: 06.**
+**Last verified: 06. Next open: 07.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -49,9 +49,15 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-29): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Local_SDE_Comparison.thy --command-timeout 20` and `./scripts/proof.sh check thys/Ito_Examples.thy --command-timeout 20`, each followed by `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent, returned terminal `ok` (32/32 theories, 2592 ms; 36/36 theories, 27532 ms, respectively). Both diagnostics queries found 0 errors and both admission queries found 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:23 session elapsed).
 
-## 06–12. Prove local Brownian pathwise uniqueness
+06. **Horizon restriction.** Proved in `thys/Ito_Local_SDE.thy`, still importing only `Ito_Local_Bridge`:
+    - `ito_local_sde_integral_witness_restrict` keeps the same uncut predictable diffusion version and constructs a representative for the shorter cutoff. The representatives agree on one full event simultaneously on `[0,S]` for `0 ≤ S ≤ T`, including equal and zero horizons.
+    - `ito_local_strong_solution_on_restrict` restricts the solution to `[0,S]` with the same state and coefficients, using the shorter integral witness.
+    - `ito_local_strong_solution_iff_integer_horizons` characterizes the all-time predicate by its integer horizons, without intersecting full events over real horizons.
 
-06. **Horizon restriction.** Use 03 to restrict a local solution to any smaller deterministic horizon with a newly cut-off witness. Deduce the integer-horizon characterization of the all-time predicate; never intersect uncountably many full events.
+    Verification (2026-11-29): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Local_SDE.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (28/28 theories, 2375 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:21 session elapsed). No separate dependent-example source check was run at this step; the next checkpoint is 12.
+
+## 07–12. Prove local Brownian pathwise uniqueness
+
 07. **Common stopping sequence.** In a Brownian-specific theory downstream of 05–06 and `Ito_Brownian_Picard`, fix two local solutions on `[0,T]` with common driver, coefficients and initial data under the `brownian_picard` hypotheses. Use the raw announced-stop machinery to stop either state at magnitude `n`, with stop zero for an initially excessive value. Prove predictability of the cutoff, bounds on the active interval `(0,τₙ]`, and eventual coverage of the *whole horizon* a.s. Treat immediate stops separately; the stopped state itself need not be bounded on those paths.
 08. **Stopped energy.** Use linear growth, the active-interval bounds and the Brownian clock to bound expected diffusion energy and squared time-integrability of the drift after cutoff. Output finite-energy estimates for each active coefficient and its difference. Do not assert either unstopped state is in S².
 09. **Stopped difference equation.** Apply 03 and 08 to the two local equations at `t ∧ τₙ`; use finite-integral linearity to express their difference as the sum of the two *difference* integrals (drift and diffusion), with initial term zero. Output an identity simultaneous on `[0,T]`. Stopping only the states but not the integrands gives the wrong equation.
