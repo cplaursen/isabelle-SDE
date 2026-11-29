@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 03. Next open: 04.**
+**Last verified: 04. Next open: 05.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -33,9 +33,16 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-29): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Local_Bridge.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (27/27 theories, 2396 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Cached Isabelle/REPL smoke checks proved the immediate-stop, infinite-stop and zero-horizon instances without a condition on the input at time zero. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build. The dependent-example checkpoint is still at 05.
 
-## 04–05. Prove solution equivalence
+04. **Local solution contract.** `thys/Ito_Local_SDE.thy` imports only `Ito_Local_Bridge` and is registered immediately after it in `ROOT`:
+    - `ito_raw_local_martingale_witness`, `ito_raw_local_martingale_witnessE`, and `ito_local_driver`: the raw centered driver and compensated square may have different exhausting stops and true martingale versions.
+    - `ito_local_sde_integral_witness`, `ito_local_sde_integral_witnessI`, `ito_local_sde_integral_witnessD`, and `ito_local_sde_integral_witness_exists`: a predictable version agrees on `[0,T]`, including zero. Finite path energy at `T` suffices to construct the local integral of its cutoff to `(0,T]`.
+    - `ito_local_strong_solution_on`, `ito_local_strong_solution_onI`, and `ito_local_strong_solution_onE`: the contract requires raw initial measurability and adaptedness on `[0,T]`, a.s. continuous paths, pathwise Lebesgue-integrable drift, and the equation on one full event for all prefixes with the same diffusion and integral witnesses. It imposes no expected-energy or S² premise and no condition on the state after `T`.
+    - `ito_local_strong_solution`, `ito_local_strong_solutionI`, and `ito_local_strong_solutionD`: the all-time contract quantifies over finite nonnegative horizons, with witnesses allowed to depend on the horizon. `ito_local_strong_solution_on_initial` gives almost sure initial equality, including at `T=0`.
 
-04. **Local solution contract.** In `Ito_Local_SDE` importing the generic bridge, define local strong solution on `[0,T]` and then on all finite horizons. Use the raw local-driver/bracket hypotheses of `local_ito_integral_rep_exists` (centered driver and compensated square witnesses). Require raw `F₀`-measurable initial data, raw adaptedness, a.s. continuous paths, pathwise Lebesgue-integrable drift, and a predictable diffusion version `P` agreeing simultaneously with `σ(s,Y_s)` on the horizon. Require a.s. finite path energy and the equation for all prefixes with the local integral of `Pᵀ`. Output introduction/elimination rules; do not constrain the state after `T` or impose an expected-energy or S² premise.
+    Verification (2026-11-29): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Local_SDE.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (28/28 theories, 2535 ms). The diagnostics query found 0 errors and the admission query found 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:24 session elapsed). The next dependent-example checkpoint is 05.
+
+## 05. Prove solution equivalence
+
 05. **Equivalence on the common domain.** Put comparison with `ito_strong_solution_on` in a downstream theory importing both `Ito_Local_SDE` and `Ito_SDE`; do not make the generic bridge depend on the Brownian adapter. Use 01–03 to prove (i) finite-energy strong implies local strong and (ii) local strong plus finite expected diffusion energy implies finite-energy strong for the **same state** on a true driver. Show the extra energy condition does not depend on which predictable version is chosen. Output both directions with a zero-horizon check.
 
 ## 06–12. Prove local Brownian pathwise uniqueness
