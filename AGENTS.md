@@ -22,6 +22,9 @@ it without a concrete need, and follow its own AGENTS.md if doing so.
 
 Update PLAN.md whenever a stage is completed, so that any agent can understand
 how far along the proof effort is without needing to read the theories.
+Commit as you go: after a coherent proof milestone passes its required checks,
+commit the relevant theories, session registration, and plan update together.
+Inspect the staged diff first; leave unrelated working-tree edits out.
 
 ## Proof-tool wrappers
 
