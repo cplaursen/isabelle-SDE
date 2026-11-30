@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 14. Next open: 15.**
+**Last verified: 15. Next open: 16.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -102,9 +102,14 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Examples.thy --command-timeout 20` followed by `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (20800 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Cached I/R smoke checks passed for zero horizon, zero diffusion, zero growth exponent and direct use of the witness from `brownian_geometric_formula`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (3:12 session elapsed). The next open step is 15; the next dependent-example checkpoint is 16.
 
-## 15–16. Finish geometric Brownian motion without a later uniqueness pass
+15. **Identify the explicit solution.** Proved in `thys/Ito_Examples.thy`, with no new imports or session entries:
+    - `brownian_geometric_strong_solution_on` proves both strong-solution predicates on each `[0,T]` for the same explicit `G`, with initial value `1`, drift `μx` and diffusion `σx`. The proof establishes raw adaptedness and a.s. continuity, compares the formula's integral with the horizon-cut witness simultaneously on `[0,T]`, and uses step 14 to move from the local to the finite-energy predicate. It needs no S² assumption and includes `T = 0`.
+    - `brownian_geometric_strong_solution` gives both all-time predicates for the same `G` by applying the finite-horizon result at every horizon. No uniqueness claim is made here.
 
-15. **Identify the explicit solution.** Prove raw adaptedness and a.s. continuity of `G`. Use the formula's simultaneous equation, 03 for its cutoff witness, and 04 to obtain the local predicate. Apply 14 and the reverse implication of 05. Output `ito_strong_solution_on` for each horizon and `ito_strong_solution` for the same `G`, with initial value 1, drift `μx` and diffusion `σx`.
+    Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Examples.thy --command-timeout 20` followed by `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (20422 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Cached I/R smoke checks passed for both predicates at zero horizon, zero diffusion and unit drift/diffusion. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (3:10 session elapsed). The next dependent-example checkpoint is 16.
+
+## 16. Geometric Brownian motion uniqueness
+
 16. **Export explicit uniqueness.** Instantiate 11 with these coefficients and use 05 for finite-energy competitors. Output finite-horizon comparison without a global competitor, and simultaneous all-time uniqueness for all-time competitors. Check nonzero drift and diffusion, `σ=0`, and `T=0`.
 
 ## 17–24. Same-driver covariation, then integration by parts

@@ -2601,6 +2601,97 @@ proof -
     using bracket_square unfolding sq(4) nn_integral_eq_integral[OF sq_int AE_I2[OF zero_le_power2]] by simp
 qed
 
+lemma brownian_geometric_strong_solution_on:
+  fixes \<mu> \<sigma> :: real
+  assumes T: "0 \<le> T"
+  defines "G \<equiv> \<lambda>t w. exp ((\<mu> - \<sigma>^2 / 2) * t + \<sigma> * canonical_X t w)"
+  shows "ito_local_strong_solution_on canonical_M canonical_F canonical_X (\<lambda>t _. t) T
+      (\<lambda>_. 1) (\<lambda>_ x. \<mu> * x) (\<lambda>_ x. \<sigma> * x) G"
+    and "ito_strong_solution_on canonical_M canonical_F canonical_X (\<lambda>t _. t) T
+      (\<lambda>_. 1) (\<lambda>_ x. \<mu> * x) (\<lambda>_ x. \<sigma> * x) G"
+proof -
+  let ?A = "\<lambda>t::real. \<lambda>_. t"
+  let ?b = "\<lambda>_ x. \<mu> * x"
+  let ?d = "\<lambda>_ x. \<sigma> * x"
+  interpret B: ito_horizon canonical_M canonical_F canonical_X ?A T
+    by (intro ito_horizon.intro[OF brownian_process_driver] ito_horizon_axioms.intro T)
+  have driver: "ito_local_driver canonical_M canonical_F canonical_X ?A"
+    by (rule ito_driver.ito_driver_imp_ito_local_driver[OF brownian_process_driver])
+  have init: "(\<lambda>_. 1::real) \<in> borel_measurable (canonical_F 0)" by simp
+  have adapted: "adapted_on {0..T} canonical_F G borel"
+    unfolding adapted_on_def G_def
+  proof (intro ballI)
+    fix t assume "t \<in> {0..T}"
+    then have "canonical_X t \<in> borel_measurable (canonical_F t)"
+      by (intro adapted_process.adapted[OF martingale.axioms(2)[OF ito_driver.X_martingale[OF brownian_process_driver]]]) simp
+    then show "(\<lambda>w. exp ((\<mu> - \<sigma>^2 / 2) * t + \<sigma> * canonical_X t w)) \<in> borel_measurable (canonical_F t)"
+      by measurable
+  qed
+  have cont: "AE w in canonical_M. continuous_on {0..T} (\<lambda>t. G t w)"
+    using ito_driver.X_continuous[OF brownian_process_driver] unfolding G_def
+    by eventually_elim (intro continuous_intros, erule continuous_on_subset, auto)
+  obtain P I where P: "predictable_process canonical_M canonical_F 0 P"
+    and I: "local_ito_integral_rep canonical_M canonical_F canonical_X ?A P I"
+    and formula: "AE w in canonical_M. \<forall>t\<ge>0. P t w = \<sigma> * G t w \<and>
+      set_integrable lborel {0<..t} (\<lambda>s. \<mu> * G s w) \<and>
+      ito_bracket.ito_path_energy canonical_M ?A P t w < top \<and>
+      G t w = 1 + (LINT s:{0<..t}|lborel. \<mu> * G s w) + I t w"
+    unfolding G_def
+    by (rule brownian_geometric_formula[where \<mu>=\<mu> and \<sigma>=\<sigma>]) blast
+  have agree: "AE w in canonical_M. \<forall>s\<in>{0..T}. P s w = \<sigma> * G s w"
+    using formula by (rule eventually_mono) (use T in auto)
+  have path_fin: "AE w in canonical_M. ito_bracket.ito_path_energy canonical_M ?A P T w < top"
+    using formula
+  proof eventually_elim
+    fix w assume f: "\<forall>t\<ge>0. P t w = \<sigma> * G t w \<and>
+      set_integrable lborel {0<..t} (\<lambda>s. \<mu> * G s w) \<and>
+      canonical.natural_driver.driver.bracket.ito_path_energy P t w < top \<and>
+      G t w = 1 + (LINT s:{0<..t}|lborel. \<mu> * G s w) + I t w"
+    show "ito_bracket.ito_path_energy canonical_M ?A P T w < top"
+      using f T by (simp add: canonical.natural_driver.driver.bracket.ito_path_energy_def)
+  qed
+  have drift: "AE w in canonical_M. set_integrable lborel {0<..T} (\<lambda>s. \<mu> * G s w)"
+    using formula
+  proof eventually_elim
+    fix w assume f: "\<forall>t\<ge>0. P t w = \<sigma> * G t w \<and>
+      set_integrable lborel {0<..t} (\<lambda>s. \<mu> * G s w) \<and>
+      canonical.natural_driver.driver.bracket.ito_path_energy P t w < top \<and>
+      G t w = 1 + (LINT s:{0<..t}|lborel. \<mu> * G s w) + I t w"
+    show "set_integrable lborel {0<..T} (\<lambda>s. \<mu> * G s w)" using f T by auto
+  qed
+  obtain J where J: "ito_local_sde_integral_witness canonical_M canonical_F canonical_X ?A T ?d G P J"
+    by (rule ito_local_sde_integral_witness_exists[where \<sigma>="?d" and Y=G,
+          OF driver T P agree path_fin]) blast
+  note cut_pred = filtered_probability_space.predictable_ito_horizon_cut[OF canonical.natural.filtered_probability_space_axioms P]
+  have IJ: "AE w in canonical_M. \<forall>t\<in>{0..T}. I t w = J t w"
+  proof (rule ito_bracket.local_ito_integral_rep_compare_horizon[OF
+        canonical.natural_driver.driver.bracket.ito_bracket_axioms I ito_local_sde_integral_witnessD(4)[OF J]
+        P cut_pred T])
+    show "AE w in canonical_M. \<forall>s\<in>{0<..T}. P s w = ito_horizon_cut T P s w"
+      by (intro AE_I2) (simp add: ito_horizon_cut_def)
+  qed
+  have eq: "AE w in canonical_M. \<forall>t\<in>{0..T}. G t w = 1 + (LINT s:{0<..t}|lborel. \<mu> * G s w) + J t w"
+    using formula IJ by eventually_elim auto
+  show sol: "ito_local_strong_solution_on canonical_M canonical_F canonical_X ?A T (\<lambda>_. 1) ?b ?d G"
+    by (rule ito_local_strong_solution_onI[OF driver T init adapted cont drift J eq])
+  have energy: "(\<integral>\<^sup>+w. ito_bracket.ito_path_energy canonical_M ?A P T w \<partial>canonical_M) < top"
+    by (rule brownian_geometric_diffusion_energy(2)[OF T P, where \<mu>=\<mu> and \<sigma>=\<sigma>])
+      (rule agree[unfolded G_def])
+  show "ito_strong_solution_on canonical_M canonical_F canonical_X ?A T (\<lambda>_. 1) ?b ?d G"
+    by (rule B.ito_local_strong_solution_on_imp_finite[OF sol P agree energy])
+qed
+
+lemma brownian_geometric_strong_solution:
+  fixes \<mu> \<sigma> :: real
+  defines "G \<equiv> \<lambda>t w. exp ((\<mu> - \<sigma>^2 / 2) * t + \<sigma> * canonical_X t w)"
+  shows "ito_local_strong_solution canonical_M canonical_F canonical_X (\<lambda>t _. t)
+      (\<lambda>_. 1) (\<lambda>_ x. \<mu> * x) (\<lambda>_ x. \<sigma> * x) G"
+    and "ito_strong_solution canonical_M canonical_F canonical_X (\<lambda>t _. t)
+      (\<lambda>_. 1) (\<lambda>_ x. \<mu> * x) (\<lambda>_ x. \<sigma> * x) G"
+  unfolding G_def
+  by (rule ito_local_strong_solutionI, erule brownian_geometric_strong_solution_on(1))
+    (unfold ito_strong_solution_def, intro allI impI, erule brownian_geometric_strong_solution_on(2))
+
 lemma brownian_geometric_unit_coefficients:
   defines "G \<equiv> \<lambda>t w. exp (t / 2 + canonical_X t w)"
   obtains P I where "predictable_process canonical_M canonical_F 0 P"
