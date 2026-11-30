@@ -2601,6 +2601,42 @@ proof -
     using bracket_square unfolding sq(4) nn_integral_eq_integral[OF sq_int AE_I2[OF zero_le_power2]] by simp
 qed
 
+private lemma brownian_geometric_picard_data:
+  fixes \<mu> \<sigma> :: real
+  assumes T: "0 \<le> T"
+  shows "brownian_picard brownian_process canonical_F T (\<lambda>_. 1)
+    (\<lambda>_ x. \<mu> * x) (\<lambda>_ x. \<sigma> * x) (max (abs \<mu>) (abs \<sigma>))
+    (max (abs \<mu>) (abs \<sigma>))"
+proof (rule canonical.natural_driver.brownian_picard_on_nonnegative[OF T])
+  let ?C = "max (abs \<mu>) (abs \<sigma>)"
+  show "(\<lambda>_. 1::real) \<in> borel_measurable (canonical_F 0)" by simp
+  show "(\<lambda>_. 1::real) \<in> ito_L2_space canonical_M" by (simp add: ito_L2_space_iff)
+  show "0 \<le> ?C" by simp
+  show "(\<lambda>t. \<mu> * x) \<in> borel_measurable borel" for x by simp
+  show "(\<lambda>t. \<sigma> * x) \<in> borel_measurable borel" for x by simp
+  have mu_bound: "abs \<mu> \<le> ?C" and sigma_bound: "abs \<sigma> \<le> ?C" by simp_all
+  show "abs (\<mu> * x - \<mu> * y) \<le> ?C * abs (x-y)" for t x y
+  proof -
+    have factor: "\<mu> * x - \<mu> * y = \<mu> * (x-y)" by (simp add: algebra_simps)
+    have "abs (\<mu> * x - \<mu> * y) = abs \<mu> * abs (x-y)"
+      by (simp add: factor abs_mult)
+    also have "... \<le> ?C * abs (x-y)" by (intro mult_right_mono) (simp_all add: mu_bound)
+    finally show ?thesis .
+  qed
+  show "abs (\<sigma> * x - \<sigma> * y) \<le> ?C * abs (x-y)" for t x y
+  proof -
+    have factor: "\<sigma> * x - \<sigma> * y = \<sigma> * (x-y)" by (simp add: algebra_simps)
+    have "abs (\<sigma> * x - \<sigma> * y) = abs \<sigma> * abs (x-y)"
+      by (simp add: factor abs_mult)
+    also have "... \<le> ?C * abs (x-y)" by (intro mult_right_mono) (simp_all add: sigma_bound)
+    finally show ?thesis .
+  qed
+  show "abs (\<mu> * x) \<le> ?C * (1 + abs x)" for t x
+    by (simp add: abs_mult; intro mult_mono; simp_all add: mu_bound)
+  show "abs (\<sigma> * x) \<le> ?C * (1 + abs x)" for t x
+    by (simp add: abs_mult; intro mult_mono; simp_all add: sigma_bound)
+qed simp
+
 lemma brownian_geometric_strong_solution_on:
   fixes \<mu> \<sigma> :: real
   assumes T: "0 \<le> T"
@@ -2691,6 +2727,63 @@ lemma brownian_geometric_strong_solution:
   unfolding G_def
   by (rule ito_local_strong_solutionI, erule brownian_geometric_strong_solution_on(1))
     (unfold ito_strong_solution_def, intro allI impI, erule brownian_geometric_strong_solution_on(2))
+
+lemma brownian_geometric_local_unique_on:
+  fixes \<mu> \<sigma> :: real and Y :: "real \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> real"
+  assumes T: "0 \<le> T"
+    and Y: "ito_local_strong_solution_on canonical_M canonical_F canonical_X
+      (\<lambda>t _. t) T (\<lambda>_. 1) (\<lambda>_ x. \<mu> * x) (\<lambda>_ x. \<sigma> * x) Y"
+  shows "AE w in canonical_M. \<forall>t\<in>{0..T}.
+    Y t w = exp ((\<mu> - \<sigma>^2/2) * t + \<sigma> * canonical_X t w)"
+proof -
+  interpret P: brownian_picard brownian_process canonical_F T "\<lambda>_. 1"
+      "\<lambda>_ x. \<mu> * x" "\<lambda>_ x. \<sigma> * x"
+      "max (abs \<mu>) (abs \<sigma>)" "max (abs \<mu>) (abs \<sigma>)"
+    by (rule brownian_geometric_picard_data[OF T])
+  show ?thesis
+    by (rule P.brownian_local_strong_solution_on_unique[OF Y
+      brownian_geometric_strong_solution_on(1)[OF T, where \<mu>=\<mu> and \<sigma>=\<sigma>]])
+qed
+
+lemma brownian_geometric_finite_unique_on:
+  fixes \<mu> \<sigma> :: real and Y :: "real \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> real"
+  assumes T: "0 \<le> T"
+    and Y: "ito_strong_solution_on canonical_M canonical_F canonical_X
+      (\<lambda>t _. t) T (\<lambda>_. 1) (\<lambda>_ x. \<mu> * x) (\<lambda>_ x. \<sigma> * x) Y"
+  shows "AE w in canonical_M. \<forall>t\<in>{0..T}.
+    Y t w = exp ((\<mu> - \<sigma>^2/2) * t + \<sigma> * canonical_X t w)"
+proof -
+  let ?A = "\<lambda>t::real. \<lambda>_. t"
+  interpret B: ito_horizon canonical_M canonical_F canonical_X ?A T
+    by (intro ito_horizon.intro[OF brownian_process_driver] ito_horizon_axioms.intro T)
+  show ?thesis
+    by (rule brownian_geometric_local_unique_on[OF T ito_strong_solution_on_imp_local[OF Y]])
+qed
+
+lemma brownian_geometric_local_unique:
+  fixes \<mu> \<sigma> :: real and Y :: "real \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> real"
+  assumes Y: "ito_local_strong_solution canonical_M canonical_F canonical_X
+    (\<lambda>t _. t) (\<lambda>_. 1) (\<lambda>_ x. \<mu> * x) (\<lambda>_ x. \<sigma> * x) Y"
+  shows "AE w in canonical_M. \<forall>t\<ge>0.
+    Y t w = exp ((\<mu> - \<sigma>^2/2) * t + \<sigma> * canonical_X t w)"
+proof -
+  have pic: "brownian_picard brownian_process canonical_F (real n) (\<lambda>_. 1)
+      (\<lambda>_ x. \<mu> * x) (\<lambda>_ x. \<sigma> * x)
+      (max (abs \<mu>) (abs \<sigma>)) (max (abs \<mu>) (abs \<sigma>))" for n :: nat
+    by (rule brownian_geometric_picard_data) simp
+  show ?thesis
+    by (rule canonical.natural_driver.brownian_local_strong_solution_unique[OF pic Y
+      brownian_geometric_strong_solution(1)[where \<mu>=\<mu> and \<sigma>=\<sigma>]])
+qed
+
+lemma brownian_geometric_finite_unique:
+  fixes \<mu> \<sigma> :: real and Y :: "real \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> real"
+  assumes Y: "ito_strong_solution canonical_M canonical_F canonical_X
+    (\<lambda>t _. t) (\<lambda>_. 1) (\<lambda>_ x. \<mu> * x) (\<lambda>_ x. \<sigma> * x) Y"
+  shows "AE w in canonical_M. \<forall>t\<ge>0.
+    Y t w = exp ((\<mu> - \<sigma>^2/2) * t + \<sigma> * canonical_X t w)"
+  by (rule brownian_geometric_local_unique, rule ito_local_strong_solutionI,
+      rule ito_strong_solution_on_imp_local, rule ito_strong_solutionD[OF Y], assumption)
 
 lemma brownian_geometric_unit_coefficients:
   defines "G \<equiv> \<lambda>t w. exp (t / 2 + canonical_X t w)"

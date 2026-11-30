@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 15. Next open: 16.**
+**Last verified: 16. Next open: 17.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -108,9 +108,11 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Examples.thy --command-timeout 20` followed by `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (20422 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Cached I/R smoke checks passed for both predicates at zero horizon, zero diffusion and unit drift/diffusion. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (3:10 session elapsed). The next dependent-example checkpoint is 16.
 
-## 16. Geometric Brownian motion uniqueness
+16. **Explicit geometric Brownian uniqueness.** Proved in `thys/Ito_Examples.thy`, with no new definitions, imports or session entries:
+    - `brownian_geometric_local_unique_on` and `brownian_geometric_finite_unique_on` identify a competitor with `G_t = exp((μ − σ²/2)t + σ W_t)` on one full event for all `t ∈ [0,T]`, without requiring a global extension of the competitor.
+    - `brownian_geometric_local_unique` and `brownian_geometric_finite_unique` identify all-time competitors with the same `G` on one full event for all `t ≥ 0`. The private Picard-data lemma supplies the same `max (abs μ) (abs σ)` bounds on every horizon. The finite-energy results convert only the competitor to the local predicate; none of the results requires S².
 
-16. **Export explicit uniqueness.** Instantiate 11 with these coefficients and use 05 for finite-energy competitors. Output finite-horizon comparison without a global competitor, and simultaneous all-time uniqueness for all-time competitors. Check nonzero drift and diffusion, `σ=0`, and `T=0`.
+    Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Examples.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (18254 ms) for the example checkpoint. Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Cached I/R checks covered `μ = σ = 1` with only a finite-horizon competitor, `σ = 0`, and `T = 0` (including a.s. initial equality with 1 using Brownian initial equality a.s.), and confirmed the all-time quantifier order for both predicates. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (3:21 session elapsed).
 
 ## 17–24. Same-driver covariation, then integration by parts
 
