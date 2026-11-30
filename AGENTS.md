@@ -167,6 +167,21 @@ search times out or reconstruction fails, supply a relevant fact or split the
 goal before trying again; do not repeat the same search unchanged. Recheck
 the final source as usual. Do not reopen passing proofs just to run search.
 
+When the missing piece is recognizable, use a targeted search in the cached
+REPL rather than guessing names. For a known statement or term pattern, use
+`find-theorems`. In particular, combine `intro` with a quoted term to find
+rules that can introduce the current goal and contain that term:
+
+```sh
+./scripts/repl.sh find-theorems rLINE 'intro "integrable _ _"' 10
+```
+
+Replace `integrable _ _` with the relevant term pattern. If instead you know
+the type of a missing constant but not its name, use `find-consts`, e.g.
+`./scripts/repl.sh find-consts rLINE '_ => real'` (narrow the type when
+possible). Apply a matching fact directly or supply it to Sledgehammer;
+these searches are not mandatory preliminaries to every hammer call.
+
 Compare alternatives with a fork:
 
 ```sh
