@@ -26,12 +26,6 @@ Commit as you go: after a coherent proof milestone passes its required checks,
 commit the relevant theories, session registration, and plan update together.
 Inspect the staged diff first; leave unrelated working-tree edits out.
 
-For the Astra → Luna → Sol proof workflow, track both proof agents from
-step 15 onward in `LUNA_STATS.md` and `SOL_STATS.md`. Update the relevant
-log at handoff, before committing a verified milestone. If Luna finishes a
-step without escalation, record Sol as skipped. Keep partial contributions
-and proofs already checked by the other agent distinct from new closures.
-
 ## Proof-tool wrappers
 
 Use the project wrappers for routine work; agents should not need to invoke an

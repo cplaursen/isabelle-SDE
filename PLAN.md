@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 18. Next open: 19.**
+**Last verified: 19. Next open: 20.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -127,9 +127,18 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Covariation.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (29/29 theories, 2438 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. A cached I/R smoke proof obtained a predictable witness with pointwise `C t = 0` for all `t ≥ 0` at `T = 0`, retaining simultaneous almost sure prefix identification. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:31 session elapsed). The next dependent-example source checkpoint is 24.
 
-## 19–24. Same-driver covariation, then integration by parts
+19. **Algebra and compensation.** Proved in `thys/Ito_Covariation.thy` in `ito_horizon`, with no new imports or session entries. All comparisons are one-full-event simultaneous (`AE w in M. ∀t≥0`), never pointwise.
+    - `ito_cross_bracket_compensated_martingale`: for predictable L² H,G with progressive frozen representatives J,K (AE continuous on `[0,T]`) and predictable C identified with `ito_cross_prefix H G`, both `J·K−C` and `K·J−C` are true martingales on the frozen horizon. The proof polarizes the compensated squares of the H+G and H−G integral processes (from `ito_integral_process_bracket_exists`), identifies those representatives with J±K by prefix input-linearity and `ito_integral_process_unique`, and transfers through `martingale_fixed_time_AE_cong`. No squared-energy hypothesis on HG.
+    - `ito_cross_bracket_unique` and `ito_cross_bracket_symmetric`: uniqueness of cross-bracket versions and invariance under swapping inputs, both up to indistinguishability.
+    - `ito_cross_bracket_cong_energy_AE` and `ito_cross_bracket_compensated_martingale_cong_energy_AE`: energy-AE input changes preserve every prefix integral class and the simultaneous cross-prefix identification (via a null-section argument on `emeasure_bracket_energy`); the same C compensates representatives of the changed inputs.
+    - `ito_cross_bracket_compensated_martingale_cong`: adapted indistinguishable replacements of J, K, C preserve the compensated martingale.
+    - `ito_cross_bracket_linear_left` and `ito_cross_bracket_linear_right`: bilinearity of cross-brackets up to indistinguishability, by pathwise set-integral additivity and scaling on the integrability event.
+    - `ito_cross_bracket_diagonal`: the diagonal cross-bracket agrees indistinguishably with any supplied bracket B of the integral representative (via `ito_integral_bracket_square_prefix` and `supplied_bracket_unique`); B itself need not be frozen.
 
-19. **Algebra and compensation.** Use 18, finite-integral linearity and polarization of the two compensated squares to prove `JK−C` is a true martingale on the frozen horizon. Export invariance under energy-AE input changes and indistinguishable process versions, symmetry, bilinearity and the diagonal bracket identity. State version comparisons up to indistinguishability, not pointwise equality.
+    Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Covariation.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (29/29 theories, 411 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:34 session elapsed). Proofs by glm-5.3 flash (main compensation lemma) and kimi-k3.1-pro (the eight corollaries); skeleton by gpt-6.2-astra. The next dependent-example source checkpoint is 24.
+
+## 20–24. Same-driver covariation, then integration by parts
+
 20. **Cross-increment sums.** Polarize the finite sums along the same capped dyadic grid. Use the existing uniform-in-probability square-variation convergence for the sum and difference and 18 to prove uniform convergence in probability to `C` on `[0,T]`. Do not claim convergence on arbitrary partitions.
 21. **Local stochastic cross terms.** Take predictable versions of `J,K`; pathwise boundedness on compacts gives finite path energy of `JG` and `KH` on `[0,T]`. Obtain their cut-off local integrals. Package the local linearity needed to combine them by passing to common stopped finite-energy stages, applying finite linearity and removing stops. No fourth-moment hypothesis.
 22. **Product identity.** Apply the existing local scalar square formula to `J+K` and `J−K`, subtract and divide by four. Identify stochastic terms using 21 and the correction using 18. Output `J_t K_t = ∫₀ᵗ J_s G_s dX_s + ∫₀ᵗ K_s H_s dX_s + C_t` on one full event for every prefix. `J,K` here are the zero-initial integral representatives.
