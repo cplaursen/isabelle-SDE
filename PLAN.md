@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 23. Next open: 24.**
+**Last verified: 24. No open steps in this plan.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -154,9 +154,12 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-30): Isabelle2025-2 source check on the `Brownian_Motion` parent returned terminal `ok` (30/30 theories; parent rerun 761 ms), with 0 diagnostic errors and 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed (3:10 session elapsed).
 
-## 24. Covariation regressions and integration check
+24. **Covariation regressions and integration check.** Proved in `thys/Ito_Examples.thy`, which now imports `Ito_Covariation`. No new session entries.
+    - `ito_product_rule_diagonal_square` recovers `J² = 2R + B` for `H = G` with any supplied bracket `B` of the integral representative, on one full event for all prefixes.
+    - `scaled_brownian_two_cell_signed_product` computes the signed correction for inputs with cell coefficients `(2,−1)` and `(1,3)` against `2W` (`dA = 4dt`). The correction is `8 min(t,1) − 12 max(0,t−1)` on `[0,3]`, giving `2` at the unfinished prefix `t = 3/2` and `−16` at the terminal time.
+    - `ito_product_rule_zero_horizon` checks pointwise vanishing of the correction and normalized stochastic terms, distinct from the almost-sure vanishing of arbitrary initial integral-class members. The results concern two integrals against one scalar driver, not arbitrary semimartingales.
 
-24. **Covariation regressions and integration check.** Instantiate `H=G` to recover the square identity. Test a mixed-sign two-cell pair against `2W` (`dA=4dt`), computing the signed cross-term also on an unfinished prefix; check `T=0`. These results concern two integrals against one scalar driver, not arbitrary semimartingales.
+    Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Examples.thy --command-timeout 60` followed by `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (38/38 theories, 13831 ms), with 0 diagnostic errors and 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:41 session elapsed).
 
 ## Checkpoints and budget
 
