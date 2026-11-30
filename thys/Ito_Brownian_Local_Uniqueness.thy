@@ -879,6 +879,20 @@ proof -
   qed
 qed
 
+lemma brownian_local_strong_solution_on_exists_unique:
+  obtains Y where
+    "ito_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Y"
+    "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Y"
+    "\<And>Z. ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Z \<Longrightarrow>
+      AE w in M. \<forall>t\<in>{0..T}. Y t w = Z t w"
+proof -
+  obtain Y where finiteY: "ito_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Y"
+    by (rule brownian_strong_solution_on_S2_exists) blast
+  have localY: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Y"
+    by (rule ito_strong_solution_on_imp_local[OF finiteY])
+  show thesis by (rule that[OF finiteY localY brownian_local_strong_solution_on_unique[OF localY]])
+qed
+
 end
 
 context relative_brownian_motion
@@ -909,6 +923,26 @@ proof -
       from w[rule_format, OF this] show "Y t w = Z t w" .
     qed
   qed
+qed
+
+lemma brownian_local_strong_solution_exists_unique:
+  assumes pic: "\<And>n::nat. brownian_picard W F (real n) \<xi> b \<sigma> L K"
+  obtains Y where
+    "ito_strong_solution M F X (\<lambda>t _. t) \<xi> b \<sigma> Y"
+    "ito_local_strong_solution M F X (\<lambda>t _. t) \<xi> b \<sigma> Y"
+    "\<And>Z. ito_local_strong_solution M F X (\<lambda>t _. t) \<xi> b \<sigma> Z \<Longrightarrow>
+      AE w in M. \<forall>t\<ge>0. Y t w = Z t w"
+proof -
+  obtain Y where finiteY: "ito_strong_solution M F X (\<lambda>t _. t) \<xi> b \<sigma> Y"
+    by (rule brownian_strong_solution_exists[OF pic]) blast
+  have localY: "ito_local_strong_solution M F X (\<lambda>t _. t) \<xi> b \<sigma> Y"
+    unfolding ito_local_strong_solution_iff_integer_horizons
+  proof
+    fix n :: nat
+    show "ito_local_strong_solution_on M F X (\<lambda>t _. t) (real n) \<xi> b \<sigma> Y"
+      by (rule ito_strong_solution_on_imp_local[OF ito_strong_solutionD[OF finiteY]]) simp
+  qed
+  show thesis by (rule that[OF finiteY localY brownian_local_strong_solution_unique[OF pic localY]])
 qed
 
 end

@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 11. Next open: 12.**
+**Last verified: 12. Next open: 13.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -86,9 +86,11 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Brownian_Local_Uniqueness.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (2551 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:27 session elapsed). No separate dependent-example source check was run; the next checkpoint is 12.
 
-## 12. Connect local Brownian uniqueness to Picard existence
+12. **Connect to Picard and test.** Under the existing `brownian_picard` hypotheses, the same Picard state satisfies both solution predicates; no expected diffusion energy or S² premise is needed for a local competitor.
+    - In `thys/Ito_Brownian_Local_Uniqueness.thy`, `brownian_picard.brownian_local_strong_solution_on_exists_unique` gives existence and simultaneous pathwise uniqueness on `[0,T]`, including `T = 0`. `relative_brownian_motion.brownian_local_strong_solution_exists_unique` transfers the single pasted Picard state to the all-time local predicate via integer horizons and gives simultaneous uniqueness for every nonnegative time.
+    - In `thys/Ito_Examples.thy`, `brownian_picard_two_cell_local_strong_solution_global` uses the time-discontinuous two-cell coefficients. The global Picard state also agrees on `[0,2]` with any local solution on that interval, without a global extension premise for the competitor. The existing finite-energy examples are unchanged.
 
-12. **Connect to Picard and test.** Use 05 in the forward direction for the existing Picard solution. Export existence and uniqueness in the local solution class under the same Brownian coefficient and initial-data hypotheses. In `Ito_Examples`, instantiate the time-discontinuous two-cell example and compare to a local competitor defined only on the comparison horizon. Do not redo Picard existence or claim locally Lipschitz/explosive cases.
+    Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check` with `--command-timeout 20` and terminal `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned `ok` for both `thys/Ito_Brownian_Local_Uniqueness.thy` (2665 ms) and `thys/Ito_Examples.thy` (62582 ms). Both diagnostics queries found 0 errors, and both admission queries found 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (2:41 session elapsed).
 
 ## 13–16. Finish geometric Brownian motion without a later uniqueness pass
 

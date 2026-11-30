@@ -1,5 +1,5 @@
 theory Ito_Examples
-  imports Ito_Brownian_Picard Ito_Formula Ito_Local_SDE_Comparison
+  imports Ito_Brownian_Local_Uniqueness Ito_Formula
 begin
 
 section \<open>Regression targets\<close>
@@ -661,6 +661,32 @@ proof -
   show thesis
     by (rule that[OF Y ito_strong_solution_adapted[OF Y] ito_strong_solution_continuous[OF Y]
       canonical.natural_driver.brownian_strong_solution_unique[OF pic Y] P.brownian_strong_solution_on_unique[OF Y2]])
+qed
+
+lemma brownian_picard_two_cell_local_strong_solution_global:
+  fixes b \<sigma> :: "real \<Rightarrow> real \<Rightarrow> real"
+  defines "b \<equiv> \<lambda>t x. if t \<le> 1 then x else 0"
+    and "\<sigma> \<equiv> \<lambda>t x. if t \<le> 1 then 0 else -x"
+  obtains Y where
+    "ito_strong_solution canonical_M canonical_F canonical_X (\<lambda>t _. t) (\<lambda>_. 2) b \<sigma> Y"
+    "ito_local_strong_solution canonical_M canonical_F canonical_X (\<lambda>t _. t) (\<lambda>_. 2) b \<sigma> Y"
+    "\<And>Z. ito_local_strong_solution canonical_M canonical_F canonical_X (\<lambda>t _. t) (\<lambda>_. 2) b \<sigma> Z \<Longrightarrow>
+      AE w in canonical_M. \<forall>t\<ge>0. Y t w = Z t w"
+    "\<And>Z. ito_local_strong_solution_on canonical_M canonical_F canonical_X (\<lambda>t _. t) 2 (\<lambda>_. 2) b \<sigma> Z \<Longrightarrow>
+      AE w in canonical_M. \<forall>t\<in>{0..2}. Y t w = Z t w"
+proof -
+  have pic: "brownian_picard brownian_process canonical_F (real n) (\<lambda>_. 2) b \<sigma> 1 1" for n :: nat
+    by (rule brownian_picard_two_cell_data) (simp_all add: b_def \<sigma>_def)
+  obtain Y where finiteY: "ito_strong_solution canonical_M canonical_F canonical_X (\<lambda>t _. t) (\<lambda>_. 2) b \<sigma> Y"
+    and localY: "ito_local_strong_solution canonical_M canonical_F canonical_X (\<lambda>t _. t) (\<lambda>_. 2) b \<sigma> Y"
+    and unique: "\<And>Z. ito_local_strong_solution canonical_M canonical_F canonical_X (\<lambda>t _. t) (\<lambda>_. 2) b \<sigma> Z \<Longrightarrow>
+      AE w in canonical_M. \<forall>t\<ge>0. Y t w = Z t w"
+    by (rule canonical.natural_driver.brownian_local_strong_solution_exists_unique[OF pic]) blast
+  interpret P: brownian_picard brownian_process canonical_F 2 "\<lambda>_. 2" b \<sigma> 1 1
+    by (rule brownian_picard_two_cell_data) (simp_all add: b_def \<sigma>_def)
+  have Y2: "ito_local_strong_solution_on canonical_M canonical_F canonical_X (\<lambda>t _. t) 2 (\<lambda>_. 2) b \<sigma> Y"
+    by (rule ito_local_strong_solutionD[OF localY]) simp
+  show thesis by (rule that[OF finiteY localY unique P.brownian_local_strong_solution_on_unique[OF Y2]])
 qed
 
 lemma brownian_martingale_ito_stop:
