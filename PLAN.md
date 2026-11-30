@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 10. Next open: 11.**
+**Last verified: 11. Next open: 12.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -80,9 +80,14 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Brownian_Local_Uniqueness.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (2409 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. A cached I/R smoke proof used the same witness for the zero-prefix moment and raw `F 0`-measurability of the zero-prefix supremum. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:28 session elapsed). No separate dependent-example source check was run; the next checkpoint is 12.
 
-## 11–12. Finish local Brownian pathwise uniqueness
+11. **Remove localization.** Proved in `thys/Ito_Brownian_Local_Uniqueness.thy`; no new theory, import or session entry:
+    - `brownian_picard.brownian_local_strong_solution_on_unique` applies Gronwall to the continuous primitive of the stopped moment profile from 10. Zero terminal S² norm gives simultaneous equality of the stopped states; a countable intersection over stopping levels and the exhaustion from 07 give indistinguishability on `[0,T]`. Both competitors satisfy only the local solution predicate; neither needs finite expected diffusion energy or S² membership.
+    - `relative_brownian_motion.brownian_local_strong_solution_unique` uses the integer-horizon characterization from 06 and intersects those full events. The resulting single event gives equality for every nonnegative time.
 
-11. **Remove localization.** Apply Gronwall to 10, evaluate at `u=T`, then use countability in `n` and exhaustion from 07. Output indistinguishability of the original competitors on `[0,T]`; neither has an expected-energy premise. Use 06 on integer horizons for equality on one full event for all nonnegative times.
+    Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Brownian_Local_Uniqueness.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (2551 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:27 session elapsed). No separate dependent-example source check was run; the next checkpoint is 12.
+
+## 12. Connect local Brownian uniqueness to Picard existence
+
 12. **Connect to Picard and test.** Use 05 in the forward direction for the existing Picard solution. Export existence and uniqueness in the local solution class under the same Brownian coefficient and initial-data hypotheses. In `Ito_Examples`, instantiate the time-discontinuous two-cell example and compare to a local competitor defined only on the comparison horizon. Do not redo Picard existence or claim locally Lipschitz/explosive cases.
 
 ## 13–16. Finish geometric Brownian motion without a later uniqueness pass

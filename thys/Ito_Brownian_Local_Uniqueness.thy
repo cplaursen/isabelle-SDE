@@ -812,6 +812,105 @@ qed
 
 end
 
+section \<open>Pathwise uniqueness in the local solution class\<close>
+
+lemma brownian_local_strong_solution_on_unique:
+  assumes Y: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Y"
+    and Z: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Z"
+  shows "AE w in M. \<forall>t\<in>{0..T}. Y t w = Z t w"
+proof -
+  let ?stop = "\<lambda>n. ito_stop (brownian_common_state_stop Y Z n)"
+  have stopped: "AE w in M. \<forall>t\<in>{0..T}. Y (?stop n t w) w = Z (?stop n t w) w" for n :: nat
+  proof -
+    obtain R where R_space: "R \<in> picard_S2_space"
+      and agree: "AE w in M. \<forall>t\<in>{0..T}. R t w = Y (?stop n t w) w - Z (?stop n t w) w"
+      and integrable: "\<And>u. u \<in> {0..T} \<Longrightarrow> set_integrable lborel {0..u} (\<lambda>s. ito_S2_moment M s R)"
+      and estimate: "\<And>u. u \<in> {0..T} \<Longrightarrow> ito_S2_moment M u R \<le>
+        2 * L^2 * (T + 4) * (LINT s:{0..u}|lborel. ito_S2_moment M s R)"
+      by (rule brownian_stopped_difference_prefix_estimate[OF Y Z, of n]) blast
+    let ?D = "\<lambda>u. ito_S2_moment M u R"
+    let ?C = "2 * L^2 * (T + 4)"
+    let ?G = "\<lambda>u. LINT s:{0..u}|lborel. ?D s"
+    have T: "T \<in> {0..T}" using horizon_nonnegative by simp
+    have C: "0 \<le> ?C" using horizon_nonnegative by (simp add: mult_nonneg_nonneg)
+    have hk: "?D integrable_on {0..T}"
+      by (rule set_borel_integral_eq_integral(1)[OF integrable[OF T]])
+    have cont: "continuous_on {0..T} ?G"
+    proof -
+      have "continuous_on {0..T} (\<lambda>u. integral {0..u} ?D)"
+        by (rule indefinite_integral_continuous_1[OF hk])
+      then show ?thesis
+      proof (rule continuous_on_cong[OF refl, THEN iffD1, rotated])
+        show "integral {0..u} ?D = ?G u" if "u \<in> {0..T}" for u
+          by (rule set_borel_integral_eq_integral(2)[OF integrable[OF that], symmetric])
+      qed
+    qed
+    have "?G T \<le> 0 * exp (?C * T)"
+    proof (rule ito_prefix_gronwall[OF horizon_nonnegative C cont _ _ _ T])
+      fix s assume s: "s \<in> {0..T}"
+      show "\<bar>?D s\<bar> \<le> ?C * ?G s"
+        using estimate[OF s] by (simp add: abs_of_nonneg)
+      show "set_integrable lborel {0<..s} ?D"
+        by (rule set_integrable_subset[OF integrable[OF s]]) auto
+      have s0: "0 \<le> s" using s by simp
+      have "?G s = (LINT u:{0<..s}|lborel. ?D u)"
+        using interval_integral_Icc[OF s0, of ?D] interval_integral_Ioc[OF s0, of ?D] by simp
+      then show "?G s \<le> 0 + \<bar>LINT u:{0<..s}|lborel. ?D u\<bar>" by simp
+    qed
+    then have "?G T \<le> 0" by simp
+    then have "?C * ?G T \<le> 0" using C by (simp add: mult_nonneg_nonpos)
+    with estimate[OF T] have DT: "?D T = 0" using ito_S2_moment_nonneg[of T R] by linarith
+    have "(ito_S2_norm T R)^2 = ?D T"
+      unfolding ito_S2_moment_def by (rule ito_S2_norm_sq[OF horizon_nonnegative R_space])
+    with DT have norm_zero: "ito_S2_norm T R = 0" by simp
+    have zero: "AE w in M. \<forall>t\<in>{0..T}. R t w = 0"
+      using ito_S2_dist_zero_iff[OF horizon_nonnegative R_space ito_S2_zero, THEN iffD1, OF norm_zero]
+      unfolding ito_S2_indistinguishable_def .
+    from agree zero show ?thesis by eventually_elim auto
+  qed
+  have "AE w in M. \<forall>n::nat. \<forall>t\<in>{0..T}. Y (?stop n t w) w = Z (?stop n t w) w"
+    unfolding AE_all_countable by (rule allI stopped)+
+  with brownian_common_state_stop_covers_prefixes[OF Y Z] show ?thesis
+  proof eventually_elim
+    fix w assume stopped: "\<forall>n::nat. \<forall>t\<in>{0..T}. Y (?stop n t w) w = Z (?stop n t w) w"
+      and covers: "\<exists>N. \<forall>n\<ge>N. \<forall>t\<in>{0..T}. ?stop n t w = t"
+    then obtain N where "\<forall>t\<in>{0..T}. ?stop N t w = t" by blast
+    with stopped[THEN spec, of N] show "\<forall>t\<in>{0..T}. Y t w = Z t w" by simp
+  qed
+qed
+
+end
+
+context relative_brownian_motion
+begin
+
+lemma brownian_local_strong_solution_unique:
+  assumes pic: "\<And>n::nat. brownian_picard W F (real n) \<xi> b \<sigma> L K"
+    and Y: "ito_local_strong_solution M F X (\<lambda>t _. t) \<xi> b \<sigma> Y"
+    and Z: "ito_local_strong_solution M F X (\<lambda>t _. t) \<xi> b \<sigma> Z"
+  shows "AE w in M. \<forall>t\<ge>0. Y t w = Z t w"
+proof -
+  note horizons = ito_local_strong_solution_iff_integer_horizons[THEN iffD1, THEN spec]
+  have prefix: "AE w in M. \<forall>t\<in>{0..real n}. Y t w = Z t w" for n :: nat
+  proof -
+    interpret n: brownian_picard W F "real n" \<xi> b \<sigma> L K by (rule pic)
+    show ?thesis by (rule n.brownian_local_strong_solution_on_unique[OF horizons[OF Y] horizons[OF Z]])
+  qed
+  have "AE w in M. \<forall>n::nat. \<forall>t\<in>{0..real n}. Y t w = Z t w"
+    unfolding AE_all_countable by (rule allI prefix)+
+  then show ?thesis
+  proof eventually_elim
+    fix w assume w: "\<forall>n::nat. \<forall>t\<in>{0..real n}. Y t w = Z t w"
+    show "\<forall>t\<ge>0. Y t w = Z t w"
+    proof (intro allI impI)
+      fix t :: real assume t: "0 \<le> t"
+      obtain n :: nat where "t \<le> real n" using real_arch_simple by blast
+      then have "t \<in> {0..real n}" using t by simp
+      from w[rule_format, OF this] show "Y t w = Z t w" .
+    qed
+  qed
+qed
+
 end
 
 end
