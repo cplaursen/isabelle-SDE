@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 17. Next open: 18.**
+**Last verified: 18. Next open: 19.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -120,9 +120,15 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Covariation.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (4899 ms). Diagnostics found 0 errors, and the admission query found 0 `sorry`/`oops`. Cached I/R smoke checks covered both pointwise caps and the variation bound at prefix zero, including `T = 0`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (3:35 session elapsed). The next dependent-example source checkpoint is 24.
 
-## 18–24. Same-driver covariation, then integration by parts
+18. **Predictable cross-bracket.** Proved in `thys/Ito_Covariation.thy` in `ito_horizon`, with no new imports or session entries:
+    - `ito_integral_bracket_square_prefix` identifies each supplied finite-integral clock with the ordinary integral of the squared input against the original bracket, with set-integrability at all prefixes on one full event.
+    - `ito_cross_bracket_from_polarization` takes supplied brackets `Bp,Bm` for `H+G,H−G`, with their driver, normalization, freeze and path-energy facts. The process `C = (Bp−Bm)/4` is predictable, pointwise zero at zero and frozen from `T`, and equals the signed `HG` prefix simultaneously at every nonnegative time almost surely. On one full event it is continuous and its variation at each horizon prefix is bounded by the absolute cross-prefix. This is not an increasing clock.
+    - `ito_predictable_cross_bracket_exists` constructs such a `C` using only predictability and separate bracket-energy L² membership of `H,G`. No squared-energy hypothesis on `HG` and no compensation conclusion.
 
-18. **Predictable cross-bracket.** Let `J=∫H dX`, `K=∫G dX`. Use the existing brackets of the integrals of `H+G` and `H−G`. Their difference divided by four supplies a predictable version `C`; identify it with `∫₀ᵗ HG dA` simultaneously on the horizon. Output a normalized, frozen process with a.s. continuous finite-variation paths, not an increasing clock.
+    Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Covariation.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (29/29 theories, 2438 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. A cached I/R smoke proof obtained a predictable witness with pointwise `C t = 0` for all `t ≥ 0` at `T = 0`, retaining simultaneous almost sure prefix identification. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:31 session elapsed). The next dependent-example source checkpoint is 24.
+
+## 19–24. Same-driver covariation, then integration by parts
+
 19. **Algebra and compensation.** Use 18, finite-integral linearity and polarization of the two compensated squares to prove `JK−C` is a true martingale on the frozen horizon. Export invariance under energy-AE input changes and indistinguishable process versions, symmetry, bilinearity and the diagonal bracket identity. State version comparisons up to indistinguishability, not pointwise equality.
 20. **Cross-increment sums.** Polarize the finite sums along the same capped dyadic grid. Use the existing uniform-in-probability square-variation convergence for the sum and difference and 18 to prove uniform convergence in probability to `C` on `[0,T]`. Do not claim convergence on arbitrary partitions.
 21. **Local stochastic cross terms.** Take predictable versions of `J,K`; pathwise boundedness on compacts gives finite path energy of `JG` and `KH` on `[0,T]`. Obtain their cut-off local integrals. Package the local linearity needed to combine them by passing to common stopped finite-energy stages, applying finite linearity and removing stops. No fourth-moment hypothesis.
