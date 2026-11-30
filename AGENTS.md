@@ -156,8 +156,16 @@ $IR text rLINE
 **do not call back after a failed step**. State 0 is the initial state, -1 the
 latest, not a subgoal number. `text` contains only added REPL text, not always
 the source lemma statement. **No concurrent Sledgehammer calls** in this setup.
-Prefer small explicit Isar proofs; use discovered facts to replace expensive
-search and recheck the replacement.
+Optimize for **tokens per verified proof**. Planners should identify the key
+mathematical reductions and leave routine subgoals to automation. Proof agents
+should use Sledgehammer early and aggressively: if a known fact or obvious
+one-line tactic does not close the goal, run `./scripts/repl.sh sledgehammer
+rLINE 10` on the cached proof state before guessing lemma names or trying a
+long sequence of tactics. Replay the suggested proof and keep the short,
+stable reconstruction in the theory, not the `sledgehammer` command. If the
+search times out or reconstruction fails, supply a relevant fact or split the
+goal before trying again; do not repeat the same search unchanged. Recheck
+the final source as usual. Do not reopen passing proofs just to run search.
 
 Compare alternatives with a fork:
 
