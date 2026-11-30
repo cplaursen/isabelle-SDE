@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 21. Next open: 22.**
+**Last verified: 22. Next open: 23.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -146,10 +146,12 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
     - `ito_horizon.ito_integral_at_predictable_version` compares a continuous finite representative to a predictable version simultaneously on `[0,T]`. `ito_horizon.ito_weighted_horizon_cut_local_integral` uses a path-dependent compact bound, never its expectation; `ito_horizon.ito_cross_local_integrals` applies it to `P·G` and `Q·H`, for versions `P=J`, `Q=K` on that interval. It exports finite path energy at every prefix and local representatives `R,S` of the two `(0,T]` cutoffs, not finite expected weighted energy.
     Verification (2026-11-30): Isabelle2025-2 source check on the `Brownian_Motion` parent returned terminal `ok` (30/30 theories; parent rerun 762 ms), with 0 diagnostic errors and 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed (3:14 session elapsed).
 
-## 22–24. Integration by parts
+22. **Product identity.** Proved in `thys/Ito_Covariation.thy` in `ito_horizon`, with no new imports or session entries. `ito_horizon_cut_square_formula` specializes the local scalar formula to a horizon-cut integral. `ito_cross_prefix_polarization` expresses the signed correction as a quarter-difference of squared-input prefixes. `ito_integral_product_rule` proves `J_t K_t = R_t + S_t + C_t` on one full event for every `t ∈ [0,T]`, with the two supplied local representatives of the horizon-cut weighted inputs and any supplied version of the signed correction. Local linearity and uniqueness identify the polarized stochastic terms by positive-time agreement of the cutoff inputs. No finite expected energy of either weighted input is assumed.
 
-22. **Product identity.** Prove `J_t K_t = ∫₀ᵗ J_s G_s dX_s + ∫₀ᵗ K_s H_s dX_s + C_t` on one full event for every prefix. `J,K` are zero-initial integral representatives.
-    - **Proof route:** Take local representatives of `cut H` and `cut G` with `ito_horizon_cut_local_integral_exists` and compare them to `J,K` with `ito_horizon_cut_local_integral_compare`. Their linear combinations represent `cut(H±G)`. Apply `ito_bracket.scalar_ito_formula_local` to these local processes with `y=V=0`, `f(t,x)=x²`, and constant infinite stops for the centered driver and its compensated square. Integer-horizon energy of each cut follows from `path_energy_terminal_moment(2)` for `H±G` and `ito_horizon_cut_path_energy_finite`. The formula **returns** derivative versions `D±` of twice the local sum/difference and representatives `I±` of `D± · cut(H±G)` against `X`; it does not take `D±` as arguments. Finite association (`scalar_ito_formula_finite_associate`) is used on bounded stages inside the local formula, not at the unstopped weights. Apply local linearity with `(1/4,−1/4)` to `I+,I−` and with `(1,1)` to `R,S`. The two resulting inputs agree simultaneously at all positive times by ring algebra on `(0,T]` and by vanishing outside it. Use `local_ito_integral_rep_input_cong` then uniqueness; no identification of formula-chosen versions outside the horizon is necessary. The bracket correction belongs to 18/22, not 21.
+    Verification (2026-11-30): Isabelle2025-2 source check on the `Brownian_Motion` parent returned terminal `ok` (30/30 theories; parent rerun 1182 ms), with 0 diagnostic errors and 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed (3:09 session elapsed).
+
+## 23–24. Finite-energy product rule and regressions
+
 23. **Finite-energy corollary.** Only under finite expected energy of *both* weighted inputs, apply 02 to replace the two local terms in 22 by normalized finite-horizon integrals. Preserve the simultaneous equality.
 24. **Covariation regressions and integration check.** Instantiate `H=G` to recover the square identity. Test a mixed-sign two-cell pair against `2W` (`dA=4dt`), computing the signed cross-term also on an unfinished prefix; check `T=0`. These results concern two integrals against one scalar driver, not arbitrary semimartingales.
 

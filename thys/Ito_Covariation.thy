@@ -1796,6 +1796,235 @@ proof -
   qed
 qed
 
+lemma ito_horizon_cut_square_formula:
+  assumes U: "predictable_process M F 0 U" "case_prod U \<in> ito_L2_space bracket_energy"
+    and L: "local_ito_integral_rep M F X A (ito_horizon_cut T U) L"
+  obtains D I where "predictable_process M F 0 D"
+    "AE w in M. \<forall>s\<ge>0. D s w = 2 * L s w"
+    "local_ito_integral_rep M F X A (\<lambda>s w. D s w * ito_horizon_cut T U s w) I"
+    "AE w in M. \<forall>t\<in>{0..T}. (L t w)^2 = I t w + ito_cross_prefix U U t w"
+proof -
+  let ?cut = "ito_horizon_cut T U"
+  have cut: "predictable_process M F 0 ?cut" by (rule predictable_ito_horizon_cut[OF U(1)])
+  have fin: "AE w in M. bracket.ito_path_energy ?cut (real (Suc k)) w < top" for k
+    using bracket.ito_horizon_cut_path_energy_finite[OF U(1) horizon_nonnegative path_energy_terminal_moment(2)[OF U]]
+    by eventually_elim simp
+  interpret X0: ito_driver M F "\<lambda>t w. X t w - X 0 w" A by (rule ito_driver_centered)
+  let ?r = "\<lambda>_::nat. \<lambda>_. top::ennreal"
+  have stop: "ito_stopping_time M F (?r n)" for n by (rule ito_stopping_time_const)
+  have mono: "mono (\<lambda>n. ?r n w)" for w by (simp add: mono_def)
+  have exhaust: "AE w in M. \<forall>t\<ge>0. \<exists>n. ennreal t < ?r n w" by simp
+  have Y: "AE w in M. \<forall>t\<ge>0. X t w - X 0 w = X (ito_stop (?r n) t w) w - X 0 w" for n by simp
+  have C: "AE w in M. \<forall>t\<ge>0. (X t w - X 0 w)^2 - A t w =
+    (X (ito_stop (?r n) t w) w - X 0 w)^2 - A (ito_stop (?r n) t w) w" for n by simp
+  have y: "(\<lambda>_. 0::real) \<in> borel_measurable (F 0)" by simp
+  have V: "adapted F (\<lambda>_ _. 0::real) borel" by (simp add: adapted_def adapted_on_def)
+  have paths: "AE w in M. continuous_on {0..real (Suc k)} (\<lambda>_::real. 0::real) \<and>
+    ito_bounded_variation (\<lambda>_. 0) (real (Suc k))" for k
+    by (intro AE_I2 conjI continuous_on_const)
+      (auto simp: ito_bounded_variation_def ito_variation_sums_def bdd_above_def intro!: exI[of _ 0])
+  have dt: "((\<lambda>u::real. x^2) has_real_derivative 0) (at s)"
+    and dx: "((\<lambda>x. x^2) has_real_derivative 2*x) (at x)"
+    and dxx: "((\<lambda>x. 2*x) has_real_derivative 2) (at x)" for s x
+    by (auto intro!: derivative_eq_intros)
+  have ct: "continuous_on ({0..r} \<times> {a..b}) (case_prod (\<lambda>_ _. 0::real))"
+    and cx: "continuous_on ({0..r} \<times> {a..b}) (case_prod (\<lambda>_ x::real. 2*x))"
+    and cxx: "continuous_on ({0..r} \<times> {a..b}) (case_prod (\<lambda>_ _. 2::real))" for r a b :: real
+    unfolding case_prod_unfold by (intro continuous_intros)+
+  have L0: "L 0 w = 0" for w using L unfolding local_ito_integral_rep_def zero_fun_def by simp
+  obtain D I where D: "predictable_process M F 0 D" "AE w in M. \<forall>s\<ge>0. D s w = 2 * L s w"
+    and I: "local_ito_integral_rep M F X A (\<lambda>s w. D s w * ?cut s w) I"
+    and formula: "AE w in M. \<forall>r\<ge>0. \<forall>t\<in>{0..r}. (L t w)^2 = I t w +
+      (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M A r w. (?cut s w)^2)"
+  proof (rule bracket.scalar_ito_formula_local[OF X_continuous stop stop mono mono exhaust exhaust
+      X0.X_martingale X0.compensated_martingale Y C cut fin L y V paths,
+      where f="\<lambda>_ x. x^2" and ft="\<lambda>_ _. 0" and fx="\<lambda>_ x. 2*x" and fxx="\<lambda>_ _. 2"])
+    fix D I
+    assume D: "predictable_process M F 0 D" "AE w in M. \<forall>s\<ge>0. D s w = 2 * (0 + 0 + L s w)"
+      and I: "local_ito_integral_rep M F X A (\<lambda>s w. D s w * ?cut s w) I"
+      and formula: "AE w in M. \<forall>r\<ge>0. \<forall>t\<in>{0..r}.
+        (0 + 0 + L t w)^2 - (0 + 0 + L 0 w)^2 = (LINT s:{0<..t}|lborel. 0::real) +
+        signed_stieltjes_integral r (\<lambda>s. 2 * (0 + 0 + L s w)) (\<lambda>_. 0) t + I t w +
+        (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M A r w. 2 * (?cut s w)^2) / 2"
+    show thesis by (rule that[OF D(1) _ I])
+      (use D(2) formula in \<open>simp_all add: L0 signed_stieltjes_integral_def capped_dyadic_stieltjes_sum_def
+        set_integral_mult_right\<close>)
+  qed (use dt dx dxx ct cx cxx in auto)
+  show thesis
+  proof (rule that[OF D I], use formula in eventually_elim)
+    fix w assume formula: "\<forall>r\<ge>0. \<forall>t\<in>{0..r}. (L t w)^2 = I t w +
+      (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M A r w. (?cut s w)^2)"
+    show "\<forall>t\<in>{0..T}. (L t w)^2 = I t w + ito_cross_prefix U U t w"
+    proof (intro ballI)
+      fix t assume t: "t \<in> {0..T}"
+      have "(LINT s:{0<..t}|bracket_kernel w. (?cut s w)^2) =
+          (LINT s:{0<..t}|bracket_kernel w. U s w * U s w)"
+        by (rule set_lebesgue_integral_cong) (use t in \<open>auto simp: ito_horizon_cut_def power2_eq_square\<close>)
+      then show "(L t w)^2 = I t w + ito_cross_prefix U U t w"
+        using formula[rule_format, OF horizon_nonnegative t] t
+        by (simp add: ito_cross_prefix_def min.absorb1)
+    qed
+  qed
+qed
+
+lemma ito_cross_prefix_polarization:
+  assumes H: "predictable_process M F 0 H" "case_prod H \<in> ito_L2_space bracket_energy"
+    and G: "predictable_process M F 0 G" "case_prod G \<in> ito_L2_space bracket_energy"
+  defines "U \<equiv> \<lambda>s w. H s w + G s w" and "V \<equiv> \<lambda>s w. H s w - G s w"
+  shows "AE w in M. \<forall>t\<in>{0..T}.
+    (ito_cross_prefix U U t w - ito_cross_prefix V V t w) / 4 = ito_cross_prefix H G t w"
+proof -
+  have U: "predictable_process M F 0 U" and V: "predictable_process M F 0 V"
+    unfolding U_def V_def by (rule predictable_process.add_predictable[OF H(1) G(1)],
+      rule predictable_process.diff_predictable[OF H(1) G(1)])
+  have U2: "case_prod U \<in> ito_L2_space bracket_energy"
+    and V2: "case_prod V \<in> ito_L2_space bracket_energy"
+    using spaceN_add[OF H(2) G(2)] spaceN_diff[OF H(2) G(2)]
+    by (simp_all add: U_def V_def case_prod_unfold plus_fun_def minus_fun_def)
+  have polar: "(h + g) * (h + g) - (h - g) * (h - g) = 4 * (h * g)" for h g :: real
+    by (simp add: algebra_simps; linarith)
+  from ito_cross_prefix_integrable[OF U U U2 U2] ito_cross_prefix_integrable[OF V V V2 V2]
+  show ?thesis
+  proof eventually_elim
+    fix w
+    let ?K = "bracket_kernel w"
+    assume U: "\<forall>t\<in>{0..T}. set_integrable ?K {0<..t} (\<lambda>s. U s w * U s w) \<and>
+      set_integrable ?K {0<..t} (\<lambda>s. abs (U s w * U s w))"
+      and V: "\<forall>t\<in>{0..T}. set_integrable ?K {0<..t} (\<lambda>s. V s w * V s w) \<and>
+      set_integrable ?K {0<..t} (\<lambda>s. abs (V s w * V s w))"
+    show "\<forall>t\<in>{0..T}. (ito_cross_prefix U U t w - ito_cross_prefix V V t w) / 4 = ito_cross_prefix H G t w"
+    proof (intro ballI)
+      fix t assume t: "t \<in> {0..T}"
+      from bspec[OF U t] bspec[OF V t]
+      have "ito_cross_prefix U U t w - ito_cross_prefix V V t w =
+        (LINT s:{0<..t}|?K. U s w * U s w - V s w * V s w)"
+        using t by (simp add: ito_cross_prefix_def min.absorb1 set_integral_diff(2))
+      then show "(ito_cross_prefix U U t w - ito_cross_prefix V V t w) / 4 = ito_cross_prefix H G t w"
+        using t by (simp add: U_def V_def polar ito_cross_prefix_def min.absorb1 set_integral_mult_right)
+    qed
+  qed
+qed
+
+lemma ito_integral_product_rule:
+  assumes H: "predictable_process M F 0 H" "case_prod H \<in> ito_L2_space bracket_energy"
+    and G: "predictable_process M F 0 G" "case_prod G \<in> ito_L2_space bracket_energy"
+    and J: "\<And>t. t \<in> {0..T} \<Longrightarrow> J t \<in> ito_integral_at (case_prod H) t"
+      "AE w in M. continuous_on {0..T} (\<lambda>t. J t w)"
+    and K: "\<And>t. t \<in> {0..T} \<Longrightarrow> K t \<in> ito_integral_at (case_prod G) t"
+      "AE w in M. continuous_on {0..T} (\<lambda>t. K t w)"
+    and P: "predictable_process M F 0 P" and Q: "predictable_process M F 0 Q"
+    and versions: "AE w in M. \<forall>t\<in>{0..T}. P t w = J t w \<and> Q t w = K t w"
+    and R: "local_ito_integral_rep M F X A (ito_horizon_cut T (\<lambda>s w. P s w * G s w)) R"
+    and S: "local_ito_integral_rep M F X A (ito_horizon_cut T (\<lambda>s w. Q s w * H s w)) S"
+    and C: "AE w in M. \<forall>t\<in>{0..T}. C t w = ito_cross_prefix H G t w"
+  shows "AE w in M. \<forall>t\<in>{0..T}. J t w * K t w = R t w + S t w + C t w"
+proof -
+  let ?cut = "ito_horizon_cut T"
+  obtain L N where L: "local_ito_integral_rep M F X A (?cut H) L"
+    and N: "local_ito_integral_rep M F X A (?cut G) N"
+    using ito_horizon_cut_local_integral_exists[OF H] ito_horizon_cut_local_integral_exists[OF G] by blast
+  have compareL: "AE w in M. \<forall>t\<in>{0..T}. L t w = J t w"
+    by (rule ito_horizon_cut_local_integral_compare[OF H L _ J(2)], erule J(1))
+  have compareN: "AE w in M. \<forall>t\<in>{0..T}. N t w = K t w"
+    by (rule ito_horizon_cut_local_integral_compare[OF G N _ K(2)], erule K(1))
+  let ?U = "\<lambda>s w. H s w + G s w"
+  let ?V = "\<lambda>s w. H s w - G s w"
+  let ?Lp = "\<lambda>s w. L s w + N s w"
+  let ?Lm = "\<lambda>s w. L s w - N s w"
+  note U = predictable_process.add_predictable[OF H(1) G(1)]
+  note V = predictable_process.diff_predictable[OF H(1) G(1)]
+  have U2: "case_prod ?U \<in> ito_L2_space bracket_energy"
+    and V2: "case_prod ?V \<in> ito_L2_space bracket_energy"
+    using spaceN_add[OF H(2) G(2)] spaceN_diff[OF H(2) G(2)]
+    by (simp_all add: case_prod_unfold plus_fun_def minus_fun_def)
+  have cutp: "?cut ?U = (\<lambda>s w. ?cut H s w + ?cut G s w)"
+    and cutm: "?cut ?V = (\<lambda>s w. ?cut H s w - ?cut G s w)"
+    by (intro ext; simp add: ito_horizon_cut_def)+
+  have Lp: "local_ito_integral_rep M F X A (?cut ?U) ?Lp"
+    using bracket.local_ito_integral_rep_linear[OF L N, where c=1 and d=1]
+    unfolding cutp by simp
+  have Lm: "local_ito_integral_rep M F X A (?cut ?V) ?Lm"
+    using bracket.local_ito_integral_rep_linear[OF L N, where c=1 and d="-1"]
+    unfolding cutm by simp
+  obtain Dp Ip where Dp: "predictable_process M F 0 Dp" "AE w in M. \<forall>s\<ge>0. Dp s w = 2 * ?Lp s w"
+    and Ip: "local_ito_integral_rep M F X A (\<lambda>s w. Dp s w * ?cut ?U s w) Ip"
+    and squarep: "AE w in M. \<forall>t\<in>{0..T}. (?Lp t w)^2 = Ip t w + ito_cross_prefix ?U ?U t w"
+    by (rule ito_horizon_cut_square_formula[OF U U2 Lp]) blast
+  obtain Dm Im where Dm: "predictable_process M F 0 Dm" "AE w in M. \<forall>s\<ge>0. Dm s w = 2 * ?Lm s w"
+    and Im: "local_ito_integral_rep M F X A (\<lambda>s w. Dm s w * ?cut ?V s w) Im"
+    and squarem: "AE w in M. \<forall>t\<in>{0..T}. (?Lm t w)^2 = Im t w + ito_cross_prefix ?V ?V t w"
+    by (rule ito_horizon_cut_square_formula[OF V V2 Lm]) blast
+  let ?a = "\<lambda>s w. (1/4) * (Dp s w * ?cut ?U s w) + (-1/4) * (Dm s w * ?cut ?V s w)"
+  let ?b = "\<lambda>s w. ?cut (\<lambda>s w. P s w * G s w) s w + ?cut (\<lambda>s w. Q s w * H s w) s w"
+  let ?W = "\<lambda>t w. (1/4) * Ip t w + (-1/4) * Im t w"
+  have a: "local_ito_integral_rep M F X A ?a ?W"
+    by (rule bracket.local_ito_integral_rep_linear[OF Ip Im])
+  have b: "local_ito_integral_rep M F X A ?b (\<lambda>t w. R t w + S t w)"
+    using bracket.local_ito_integral_rep_linear[OF R S, where c=1 and d=1] by simp
+  have mult_pred: "predictable_process M F 0 (\<lambda>s w. B s w * E s w)"
+    if "predictable_process M F 0 B" "predictable_process M F 0 E" for B E :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  proof -
+    have "case_prod (\<lambda>s w. B s w * E s w) \<in> borel_measurable afp.\<Sigma>\<^sub>P"
+      using predictable_process.predictable[OF that(1)] predictable_process.predictable[OF that(2)]
+      unfolding case_prod_unfold by measurable
+    then show ?thesis by unfold_locales
+  qed
+  have pred_a: "predictable_process M F 0 ?a"
+  proof -
+    have "case_prod ?a \<in> borel_measurable afp.\<Sigma>\<^sub>P"
+      using predictable_process.predictable[OF Dp(1)] predictable_process.predictable[OF Dm(1)]
+        predictable_process.predictable[OF predictable_ito_horizon_cut[OF U]]
+        predictable_process.predictable[OF predictable_ito_horizon_cut[OF V]]
+      unfolding case_prod_unfold by measurable
+    then show ?thesis by unfold_locales
+  qed
+  have pred_b: "predictable_process M F 0 ?b"
+    by (intro predictable_process.add_predictable predictable_ito_horizon_cut mult_pred P Q H(1) G(1))
+  have agree: "AE w in M. \<forall>s>0. ?a s w = ?b s w"
+    using compareL compareN versions Dp(2) Dm(2)
+  proof eventually_elim
+    fix w assume l: "\<forall>t\<in>{0..T}. L t w = J t w" and n: "\<forall>t\<in>{0..T}. N t w = K t w"
+      and v: "\<forall>t\<in>{0..T}. P t w = J t w \<and> Q t w = K t w"
+      and dp: "\<forall>s\<ge>0. Dp s w = 2 * ?Lp s w" and dm: "\<forall>s\<ge>0. Dm s w = 2 * ?Lm s w"
+    show "\<forall>s>0. ?a s w = ?b s w"
+    proof (intro allI impI)
+      fix s :: real assume s: "0 < s"
+      show "?a s w = ?b s w"
+      proof (cases "s \<le> T")
+        case True
+        then have t: "s \<in> {0..T}" using s by simp
+        have s0: "0 \<le> s" using s by simp
+        show ?thesis using s True bspec[OF l t] bspec[OF n t] bspec[OF v t]
+          unfolding dp[rule_format, OF s0] dm[rule_format, OF s0]
+          by (simp add: ito_horizon_cut_def algebra_simps; linarith)
+      qed (simp add: ito_horizon_cut_def)
+    qed
+  qed
+  have transported: "local_ito_integral_rep M F X A ?b ?W"
+    by (rule bracket.local_ito_integral_rep_input_cong[OF pred_a pred_b agree a])
+  note sum = bracket.local_ito_integral_rep_unique[OF transported b]
+  note polar = ito_cross_prefix_polarization[OF H G]
+  from compareL compareN squarep squarem sum polar C show ?thesis
+  proof eventually_elim
+    fix w assume l: "\<forall>t\<in>{0..T}. L t w = J t w" and n: "\<forall>t\<in>{0..T}. N t w = K t w"
+      and p: "\<forall>t\<in>{0..T}. (?Lp t w)^2 = Ip t w + ito_cross_prefix ?U ?U t w"
+      and m: "\<forall>t\<in>{0..T}. (?Lm t w)^2 = Im t w + ito_cross_prefix ?V ?V t w"
+      and sum: "\<forall>t\<ge>0. ?W t w = R t w + S t w"
+      and polar: "\<forall>t\<in>{0..T}. (ito_cross_prefix ?U ?U t w - ito_cross_prefix ?V ?V t w) / 4 = ito_cross_prefix H G t w"
+      and c: "\<forall>t\<in>{0..T}. C t w = ito_cross_prefix H G t w"
+    show "\<forall>t\<in>{0..T}. J t w * K t w = R t w + S t w + C t w"
+    proof (intro ballI)
+      fix t assume t: "t \<in> {0..T}"
+      have t0: "0 \<le> t" using t by simp
+      have "(J t w + K t w)^2 - (J t w - K t w)^2 = 4 * (J t w * K t w)"
+        by (simp add: power2_eq_square algebra_simps; linarith)
+      with bspec[OF p t, unfolded bspec[OF l t] bspec[OF n t]] bspec[OF m t, unfolded bspec[OF l t] bspec[OF n t]]
+        sum[rule_format, OF t0] bspec[OF polar t] bspec[OF c t]
+      show "J t w * K t w = R t w + S t w + C t w" by (simp add: field_simps; linarith)
+    qed
+  qed
+qed
+
 end
 
 end
