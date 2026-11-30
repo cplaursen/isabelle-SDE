@@ -1,5 +1,5 @@
 theory Ito_Covariation
-  imports Ito_Formula
+  imports Ito_Formula Ito_Local_Bridge
 begin
 
 section \<open>Cross-energy prefixes\<close>
@@ -1497,6 +1497,302 @@ proof -
         qed
       qed
     qed
+  qed
+qed
+
+end
+
+section \<open>Local stochastic cross terms\<close>
+
+lemma (in ito_horizon) ito_integral_at_input_linear:
+  fixes c d :: real
+  assumes t: "t \<in> {0..T}" and h: "h \<in> ito_L2_space bracket_energy"
+    and g: "g \<in> ito_L2_space bracket_energy"
+    and Y: "Y \<in> ito_integral_at h t" and Z: "Z \<in> ito_integral_at g t"
+  shows "(\<lambda>w. c * Y w + d * Z w) \<in> ito_integral_at (\<lambda>z. c * h z + d * g z) t"
+proof -
+  have bounds: "0 \<le> t" "t \<le> T" using t by auto
+  interpret S: ito_horizon M F X A t by unfold_locales (rule bounds(1))
+  note eq = S.ito_terminal_integral_linear[OF horizon_input_L2[OF bounds h] horizon_input_L2[OF bounds g] Y Z, of c d]
+  obtain y where y: "ito_integral_at h t = ito_L2_class M y" by (rule ito_integral_at_class[OF bounds h]) blast
+  obtain z where z: "ito_integral_at g t = ito_L2_class M z" by (rule ito_integral_at_class[OF bounds g]) blast
+  have Y2: "Y \<in> ito_L2_space M" using Y by (simp only: y, simp add: ito_L2_class_def)
+  have Z2: "Z \<in> ito_L2_space M" using Z by (simp only: z, simp add: ito_L2_class_def)
+  show ?thesis using eq spaceN_add[OF spaceN_cmult[OF Y2, of c] spaceN_cmult[OF Z2, of d]]
+    by (simp add: ito_L2_class_def plus_fun_def scaleR_fun_def real_scaleR_def)
+qed
+
+lemma (in ito_bracket) local_ito_integral_stages_common:
+  assumes H: "local_ito_integral_stages M F X A H a U B"
+    and G: "local_ito_integral_stages M F X A G b V C"
+  defines "r \<equiv> \<lambda>i w. min (a i w) (b i w)"
+  obtains W D where "local_ito_integral_stages M F X A H r W D"
+    "local_ito_integral_stages M F X A G r W D"
+proof -
+  note a = local_ito_integral_stagesD[OF H] and b = local_ito_integral_stagesD[OF G]
+  have stop: "ito_stopping_time M F (r i)" for i
+    unfolding r_def by (rule ito_stopping_time_min[OF a(1) b(1)])
+  have inc: "mono (\<lambda>i. r i w)" for w
+    unfolding r_def by (intro monoI min.mono monoD[OF a(2)] monoD[OF b(2)])
+  have ex: "AE w in M. \<forall>t\<ge>0. \<exists>i. ennreal t < r i w"
+    using a(3) b(3)
+  proof eventually_elim
+    fix w assume ae: "\<forall>t\<ge>0. \<exists>i. ennreal t < a i w"
+      and be: "\<forall>t\<ge>0. \<exists>i. ennreal t < b i w"
+    show "\<forall>t\<ge>0. \<exists>i. ennreal t < r i w"
+    proof (intro allI impI)
+      fix t :: real assume t: "0 \<le> t"
+      obtain i j where i: "ennreal t < a i w" and j: "ennreal t < b j w"
+        using ae[rule_format, OF t] be[rule_format, OF t] by blast
+      have "ennreal t < a (max i j) w" by (rule less_le_trans[OF i monoD[OF a(2)]]) simp
+      moreover have "ennreal t < b (max i j) w" by (rule less_le_trans[OF j monoD[OF b(2)]]) simp
+      ultimately show "\<exists>i. ennreal t < r i w" unfolding r_def by (intro exI[of _ "max i j"]) simp
+    qed
+  qed
+  let ?stage = "\<lambda>i (W,D). ito_driver M F W D \<and> (AE w in M. \<forall>t\<ge>0.
+    W t w = U i (ito_stop (r i) t w) w \<and> D t w = B i (ito_stop (r i) t w) w)"
+  have exists: "\<exists>p. ?stage i p" for i
+    by (rule ito_driver.ito_stopped_driver[OF a(4) stop]) (intro exI[where x="(_, _)"], simp)
+  have all_exists: "\<forall>i. \<exists>p. ?stage i p" by (intro allI exists)
+  obtain p where p: "\<And>i. ?stage i (p i)" using choice[OF all_exists] by blast
+  let ?W = "\<lambda>i. fst (p i)" and ?D = "\<lambda>i. snd (p i)"
+  have driver: "\<And>i. ito_driver M F (?W i) (?D i)"
+    and eq: "\<And>i. AE w in M. \<forall>t\<ge>0.
+      ?W i t w = U i (ito_stop (r i) t w) w \<and> ?D i t w = B i (ito_stop (r i) t w) w"
+    using p by (simp_all add: case_prod_unfold)
+  have eq_a: "AE w in M. \<forall>i t. 0 \<le> t \<longrightarrow>
+    ?W i t w = X (ito_stop (r i) t w) w - X 0 w \<and> ?D i t w = A (ito_stop (r i) t w) w"
+  proof -
+    have all: "AE w in M. \<forall>i. \<forall>t\<ge>0.
+      ?W i t w = U i (ito_stop (r i) t w) w \<and> ?D i t w = B i (ito_stop (r i) t w) w"
+      unfolding AE_all_countable by (intro allI eq)
+    show ?thesis using all a(5)
+    proof eventually_elim
+      fix w assume e: "\<forall>i. \<forall>t\<ge>0.
+          ?W i t w = U i (ito_stop (r i) t w) w \<and> ?D i t w = B i (ito_stop (r i) t w) w"
+        and a': "\<forall>i t. 0 \<le> t \<longrightarrow>
+          U i t w = X (ito_stop (a i) t w) w - X 0 w \<and> B i t w = A (ito_stop (a i) t w) w"
+      show "\<forall>i t. 0 \<le> t \<longrightarrow>
+        ?W i t w = X (ito_stop (r i) t w) w - X 0 w \<and> ?D i t w = A (ito_stop (r i) t w) w"
+      proof (intro allI impI)
+        fix i :: nat and t :: real assume t: "0 \<le> t"
+        have compose: "ito_stop (a i) (ito_stop (r i) t w) w = ito_stop (r i) t w"
+          by (rule ito_stop_compose_le) (simp add: r_def)
+        show "?W i t w = X (ito_stop (r i) t w) w - X 0 w \<and> ?D i t w = A (ito_stop (r i) t w) w"
+          using e[rule_format, of t i] a'[rule_format, of "ito_stop (r i) t w" i] t by (simp add: compose)
+      qed
+    qed
+  qed
+  have eq_b: "AE w in M. \<forall>t\<ge>0. ?D i t w = C i (ito_stop (r i) t w) w" for i
+    using eq_a b(5)
+  proof eventually_elim
+    fix w assume e: "\<forall>i t. 0 \<le> t \<longrightarrow>
+        ?W i t w = X (ito_stop (r i) t w) w - X 0 w \<and> ?D i t w = A (ito_stop (r i) t w) w"
+      and b': "\<forall>i t. 0 \<le> t \<longrightarrow>
+        V i t w = X (ito_stop (b i) t w) w - X 0 w \<and> C i t w = A (ito_stop (b i) t w) w"
+    show "\<forall>t\<ge>0. ?D i t w = C i (ito_stop (r i) t w) w"
+    proof (intro allI impI)
+      fix t :: real assume t: "0 \<le> t"
+      have compose: "ito_stop (b i) (ito_stop (r i) t w) w = ito_stop (r i) t w"
+        by (rule ito_stop_compose_le) (simp add: r_def)
+      show "?D i t w = C i (ito_stop (r i) t w) w"
+        using e[rule_format, of t i] b'[rule_format, of "ito_stop (r i) t w" i] t by (simp add: compose)
+    qed
+  qed
+  have h2: "case_prod H \<in> ito_L2_space (ito_horizon.bracket_energy M F (?D i) t)" if t: "0 \<le> t" for i t
+  proof -
+    interpret U: ito_horizon M F "U i" "B i" t
+      by (intro ito_horizon.intro[OF a(4)] ito_horizon_axioms.intro t)
+    show ?thesis by (rule U.stopped_bracket_energy_L2[OF stop driver _ a(6)[OF t]])
+      (use eq[of i] in \<open>eventually_elim, blast\<close>)
+  qed
+  have g2: "case_prod G \<in> ito_L2_space (ito_horizon.bracket_energy M F (?D i) t)" if t: "0 \<le> t" for i t
+  proof -
+    interpret V: ito_horizon M F "V i" "C i" t
+      by (intro ito_horizon.intro[OF b(4)] ito_horizon_axioms.intro t)
+    show ?thesis by (rule V.stopped_bracket_energy_L2[OF stop driver eq_b b(6)[OF t]])
+  qed
+  show thesis
+  proof (rule that)
+    show "local_ito_integral_stages M F X A H r ?W ?D"
+      unfolding local_ito_integral_stages_def using stop inc ex driver eq_a h2 by blast
+    show "local_ito_integral_stages M F X A G r ?W ?D"
+      unfolding local_ito_integral_stages_def using stop inc ex driver eq_a g2 by blast
+  qed
+qed
+
+lemma (in ito_bracket) local_ito_integral_rep_linear:
+  fixes c d :: real
+  assumes J: "local_ito_integral_rep M F X A H J"
+    and K: "local_ito_integral_rep M F X A G K"
+  shows "local_ito_integral_rep M F X A (\<lambda>s w. c * H s w + d * G s w)
+    (\<lambda>t w. c * J t w + d * K t w)"
+proof -
+  let ?I = "\<lambda>s w. c * H s w + d * G s w"
+  let ?L = "\<lambda>t w. c * J t w + d * K t w"
+  obtain a U B where H: "local_ito_integral_stages M F X A H a U B"
+    using J unfolding local_ito_integral_rep_def by blast
+  obtain b V C where G: "local_ito_integral_stages M F X A G b V C"
+    using K unfolding local_ito_integral_rep_def by blast
+  let ?r = "\<lambda>i w. min (a i w) (b i w)"
+  obtain W D where h: "local_ito_integral_stages M F X A H ?r W D"
+    and g: "local_ito_integral_stages M F X A G ?r W D"
+    by (rule local_ito_integral_stages_common[OF H G]) blast
+  note hs = local_ito_integral_stagesD[OF h] and gs = local_ito_integral_stagesD[OF g]
+  have l2: "case_prod ?I \<in> ito_L2_space (ito_horizon.bracket_energy M F (D i) t)"
+    if t: "0 \<le> t" for i t
+    using spaceN_add[OF spaceN_cmult[OF hs(6)[OF t, of i], of c] spaceN_cmult[OF gs(6)[OF t, of i], of d]]
+    by (simp add: case_prod_unfold plus_fun_def scaleR_fun_def real_scaleR_def)
+  have stage: "local_ito_integral_stages M F X A ?I ?r W D"
+    unfolding local_ito_integral_stages_def using hs(1,2,3,4,5) l2 by blast
+  have slice: "(\<lambda>w. ?L (ito_stop (?r i) t w) w) \<in> ito_horizon.ito_integral_at M F (W i) (D i) (case_prod ?I) t"
+    if t: "0 \<le> t" for i t
+  proof -
+    interpret W: ito_horizon M F "W i" "D i" t
+      by (intro ito_horizon.intro[OF hs(4)] ito_horizon_axioms.intro t)
+    have tt: "t \<in> {0..t}" using t by simp
+    show ?thesis
+      using W.ito_integral_at_input_linear[OF tt hs(6)[OF t, of i] gs(6)[OF t, of i]
+          local_ito_integral_rep_stopped(1)[OF J h t, of i] local_ito_integral_rep_stopped(1)[OF K g t, of i], of c d]
+      by (simp add: case_prod_unfold)
+  qed
+  have prog: "progressive_process M F 0 J" "progressive_process M F 0 K"
+    using J K unfolding local_ito_integral_rep_def by blast+
+  have Lprog: "progressive_process M F 0 ?L"
+  proof (unfold_locales)
+    fix t :: real assume t: "0 \<le> t"
+    show "case_prod ?L \<in> borel_measurable (restrict_space borel {0..t} \<Otimes>\<^sub>M F t)"
+      using progressive_process.progressive[OF prog(1) t] progressive_process.progressive[OF prog(2) t]
+      unfolding case_prod_unfold by measurable
+  qed
+  have zero: "J 0 = 0" "K 0 = 0" using J K unfolding local_ito_integral_rep_def by blast+
+  have Lzero: "?L 0 = 0" by (simp add: zero zero_fun_def)
+  have cont: "AE w in M. continuous_on {0..} (\<lambda>t. J t w)"
+    "AE w in M. continuous_on {0..} (\<lambda>t. K t w)"
+    using J K unfolding local_ito_integral_rep_def by blast+
+  have Lcont: "AE w in M. continuous_on {0..} (\<lambda>t. ?L t w)"
+    using cont by eventually_elim (intro continuous_intros)
+  show ?thesis unfolding local_ito_integral_rep_def using Lprog Lzero Lcont stage slice by blast
+qed
+
+context ito_horizon
+begin
+
+lemma ito_integral_at_predictable_version:
+  assumes h: "h \<in> ito_L2_space bracket_energy"
+    and J: "\<And>t. t \<in> {0..T} \<Longrightarrow> J t \<in> ito_integral_at h t"
+      "AE w in M. continuous_on {0..T} (\<lambda>t. J t w)"
+  obtains P where "predictable_process M F 0 P" "AE w in M. \<forall>t\<in>{0..T}. P t w = J t w"
+proof -
+  obtain Y where Y: "adapted F Y borel" "AE w in M. continuous_on {0..} (\<lambda>t. Y t w)"
+    "\<And>t. t \<in> {0..T} \<Longrightarrow> Y t \<in> ito_integral_at h t"
+    by (rule ito_integral_process_exists[OF h]) blast
+  obtain P where pred: "predictable_process M F 0 P" and eq: "AE w in M. \<forall>t\<ge>0. P t w = Y t w"
+    by (rule AE_continuous_adapted_predictable_version[OF Y(1,2)]) blast
+  have cont: "AE w in M. continuous_on {0..T} (\<lambda>t. Y t w)"
+    using Y(2) by eventually_elim (auto intro: continuous_on_subset)
+  have "AE w in M. \<forall>t\<in>{0..T}. Y t w = J t w"
+    by (rule ito_integral_process_unique[OF h Y(3) J(1) cont J(2)])
+  then have "AE w in M. \<forall>t\<in>{0..T}. P t w = J t w"
+    using eq by eventually_elim auto
+  then show thesis by (rule that[OF pred])
+qed
+
+lemma ito_weighted_horizon_cut_local_integral:
+  assumes P: "predictable_process M F 0 P" "AE w in M. continuous_on {0..T} (\<lambda>s. P s w)"
+    and G: "predictable_process M F 0 G" "case_prod G \<in> ito_L2_space bracket_energy"
+  defines "Q \<equiv> \<lambda>s w. P s w * G s w"
+  shows "predictable_process M F 0 Q"
+    "AE w in M. \<forall>t\<in>{0..T}. bracket.ito_path_energy Q t w < top"
+    "\<exists>R. local_ito_integral_rep M F X A (ito_horizon_cut T Q) R"
+proof -
+  show pred: "predictable_process M F 0 Q"
+  proof -
+    have "case_prod Q \<in> borel_measurable afp.\<Sigma>\<^sub>P"
+      using predictable_process.predictable[OF P(1)] predictable_process.predictable[OF G(1)]
+      unfolding Q_def case_prod_unfold by measurable
+    then show ?thesis by unfold_locales
+  qed
+  have fin: "AE w in M. bracket.ito_path_energy Q T w < top"
+    using P(2) path_energy_terminal_moment(2)[OF G] AE_space
+  proof eventually_elim
+    fix w assume c: "continuous_on {0..T} (\<lambda>s. P s w)"
+      and fin: "bracket.ito_path_energy G T w < top" and w: "w \<in> space M"
+    obtain b where b: "\<And>s. s \<in> {0..T} \<Longrightarrow> norm (P s w) \<le> b"
+      by (rule continuous_on_compact_bound[OF compact_Icc c]) blast
+    let ?g = "\<lambda>s. ennreal ((G (max 0 (min T s)) w)^2)"
+    have meas: "?g \<in> borel_measurable (bracket_kernel w)"
+      by (rule measurable_compose[OF _ measurable_ennreal], rule borel_measurable_power)
+        (use bracket.predictable_clamped_slice[OF G(1) horizon_nonnegative w] in
+          \<open>simp cong: measurable_cong_sets\<close>)
+    have "bracket.ito_path_energy Q T w \<le> (\<integral>\<^sup>+s. ennreal (b^2) * ?g s \<partial>bracket_kernel w)"
+      unfolding bracket.ito_path_energy_def Q_def
+    proof (rule nn_integral_mono_AE, use prefix.AE_bracket_kernel_horizon in eventually_elim)
+      fix s assume s: "s \<in> {0<..T}"
+      have "\<bar>P s w\<bar> \<le> b" using b[of s] s by auto
+      then have "(P s w)^2 \<le> b^2" by (intro power_mono_even) simp_all
+      then show "ennreal ((P s w * G s w)^2) \<le> ennreal (b^2) * ?g s"
+        using s by (simp add: power_mult_distrib ennreal_mult mult_right_mono min.absorb2 max.absorb2)
+    qed
+    also have "\<dots> = ennreal (b^2) * bracket.ito_path_energy G T w"
+      unfolding nn_integral_cmult[OF meas] bracket.ito_path_energy_def
+      by (intro arg_cong[where f="(*) (ennreal (b^2))"] nn_integral_cong_AE)
+        (use prefix.AE_bracket_kernel_horizon in \<open>eventually_elim, simp add: min.absorb2 max.absorb2\<close>)
+    also have "\<dots> < top" using fin by (simp add: ennreal_mult_less_top)
+    finally show "bracket.ito_path_energy Q T w < top" .
+  qed
+  show "AE w in M. \<forall>t\<in>{0..T}. bracket.ito_path_energy Q t w < top"
+    using fin AE_space by eventually_elim (blast intro: bracket.path_energy_prefix_regular(1)[OF pred horizon_nonnegative])
+  let ?cut = "ito_horizon_cut T Q"
+  have cut: "predictable_process M F 0 ?cut" by (rule predictable_ito_horizon_cut[OF pred])
+  have cut_fin: "AE w in M. bracket.ito_path_energy ?cut (real (Suc n)) w < top" for n
+    using bracket.ito_horizon_cut_path_energy_finite[OF pred horizon_nonnegative fin]
+    by eventually_elim simp
+  interpret D: ito_driver M F "\<lambda>t w. X t w - X 0 w" A by (rule ito_driver_centered)
+  show "\<exists>R. local_ito_integral_rep M F X A ?cut R"
+    by (rule bracket.local_ito_integral_rep_exists[where \<rho>="\<lambda>_ _. top" and \<sigma>="\<lambda>_ _. top",
+          OF X_continuous ito_stopping_time_const ito_stopping_time_const _ _ _ _
+            D.X_martingale D.compensated_martingale _ _ cut cut_fin]) simp_all
+qed
+
+lemma ito_cross_local_integrals:
+  assumes H: "predictable_process M F 0 H" "case_prod H \<in> ito_L2_space bracket_energy"
+    and G: "predictable_process M F 0 G" "case_prod G \<in> ito_L2_space bracket_energy"
+    and J: "\<And>t. t \<in> {0..T} \<Longrightarrow> J t \<in> ito_integral_at (case_prod H) t"
+      "AE w in M. continuous_on {0..T} (\<lambda>t. J t w)"
+    and K: "\<And>t. t \<in> {0..T} \<Longrightarrow> K t \<in> ito_integral_at (case_prod G) t"
+      "AE w in M. continuous_on {0..T} (\<lambda>t. K t w)"
+  obtains P Q R S where "predictable_process M F 0 P" "predictable_process M F 0 Q"
+    "AE w in M. \<forall>t\<in>{0..T}. P t w = J t w \<and> Q t w = K t w"
+    "predictable_process M F 0 (\<lambda>s w. P s w * G s w)"
+    "predictable_process M F 0 (\<lambda>s w. Q s w * H s w)"
+    "AE w in M. \<forall>t\<in>{0..T}. bracket.ito_path_energy (\<lambda>s w. P s w * G s w) t w < top \<and>
+      bracket.ito_path_energy (\<lambda>s w. Q s w * H s w) t w < top"
+    "local_ito_integral_rep M F X A (ito_horizon_cut T (\<lambda>s w. P s w * G s w)) R"
+    "local_ito_integral_rep M F X A (ito_horizon_cut T (\<lambda>s w. Q s w * H s w)) S"
+proof -
+  obtain P where P: "predictable_process M F 0 P" "AE w in M. \<forall>t\<in>{0..T}. P t w = J t w"
+    by (rule ito_integral_at_predictable_version[OF H(2) J]) blast
+  obtain Q where Q: "predictable_process M F 0 Q" "AE w in M. \<forall>t\<in>{0..T}. Q t w = K t w"
+    by (rule ito_integral_at_predictable_version[OF G(2) K]) blast
+  have Pc: "AE w in M. continuous_on {0..T} (\<lambda>t. P t w)"
+    using P(2) J(2) by eventually_elim (subst continuous_on_cong[where g="\<lambda>t. J t w"], auto)
+  have Qc: "AE w in M. continuous_on {0..T} (\<lambda>t. Q t w)"
+    using Q(2) K(2) by eventually_elim (subst continuous_on_cong[where g="\<lambda>t. K t w"], auto)
+  let ?PG = "\<lambda>s w. P s w * G s w"
+  let ?QH = "\<lambda>s w. Q s w * H s w"
+  note PG = ito_weighted_horizon_cut_local_integral[OF P(1) Pc G]
+  note QH = ito_weighted_horizon_cut_local_integral[OF Q(1) Qc H]
+  obtain R S where R: "local_ito_integral_rep M F X A (ito_horizon_cut T ?PG) R"
+    and S: "local_ito_integral_rep M F X A (ito_horizon_cut T ?QH) S"
+    using PG(3) QH(3) by blast
+  show thesis
+  proof (rule that[OF P(1) Q(1) _ PG(1) QH(1) _ R S])
+    show "AE w in M. \<forall>t\<in>{0..T}. P t w = J t w \<and> Q t w = K t w"
+      using P(2) Q(2) by eventually_elim blast
+    show "AE w in M. \<forall>t\<in>{0..T}. bracket.ito_path_energy ?PG t w < top \<and>
+      bracket.ito_path_energy ?QH t w < top"
+      using PG(2) QH(2) by eventually_elim blast
   qed
 qed
 
