@@ -2535,6 +2535,72 @@ proof -
     and "(\<integral>w. (G t w)^2 \<partial>canonical_M) = exp ((2 * \<mu> + \<sigma>^2) * t)" by simp_all
 qed
 
+lemma brownian_geometric_diffusion_energy:
+  fixes \<mu> \<sigma> :: real
+  assumes T: "0 \<le> T"
+    and P: "predictable_process canonical_M canonical_F 0 P"
+  defines "G \<equiv> \<lambda>t w. exp ((\<mu> - \<sigma>^2 / 2) * t + \<sigma> * canonical_X t w)"
+  assumes agree: "AE w in canonical_M. \<forall>s\<in>{0..T}. P s w = \<sigma> * G s w"
+  shows "(\<integral>\<^sup>+w. ito_bracket.ito_path_energy canonical_M (\<lambda>t _. t) P T w \<partial>canonical_M) =
+      ennreal (\<sigma>^2 * (LINT s:{0<..T}|lborel. exp ((2 * \<mu> + \<sigma>^2) * s)))"
+    and "(\<integral>\<^sup>+w. ito_bracket.ito_path_energy canonical_M (\<lambda>t _. t) P T w \<partial>canonical_M) < top"
+    and "case_prod P \<in> ito_L2_space (ito_horizon.bracket_energy canonical_M canonical_F (\<lambda>t _. t) T)"
+    and "integrable canonical_M (\<lambda>w. LINT s:{0<..T}|lborel. (P s w)^2)"
+    and "(\<integral>w. (LINT s:{0<..T}|lborel. (P s w)^2) \<partial>canonical_M) =
+      \<sigma>^2 * (LINT s:{0<..T}|lborel. exp ((2 * \<mu> + \<sigma>^2) * s))"
+proof -
+  interpret B: brownian_horizon brownian_process canonical_F T by (rule brownian_process_horizon[OF T])
+  let ?R = "restrict_space lborel {0<..T}"
+  let ?f = "\<lambda>s. exp ((2 * \<mu> + \<sigma>^2) * s)"
+  let ?e = "LINT s:{0<..T}|lborel. ?f s"
+  have moment: "(\<integral>\<^sup>+w. ennreal ((P s w)^2) \<partial>canonical_M) = ennreal (\<sigma>^2 * ?f s)"
+    if s: "s \<in> {0..T}" for s
+  proof -
+    have s0: "0 \<le> s" using s by simp
+    note G_sq = brownian_geometric_second_moment[OF s0, where \<mu>=\<mu> and \<sigma>=\<sigma>]
+    have int: "integrable canonical_M (\<lambda>w. \<sigma>^2 * (G s w)^2)" using G_sq(1) by (simp add: G_def)
+    have ae: "AE w in canonical_M. ennreal ((P s w)^2) = ennreal (\<sigma>^2 * (G s w)^2)"
+      using agree by eventually_elim (drule bspec[OF _ s], simp add: power_mult_distrib)
+    have "(\<integral>\<^sup>+w. ennreal ((P s w)^2) \<partial>canonical_M) =
+        (\<integral>\<^sup>+w. ennreal (\<sigma>^2 * (G s w)^2) \<partial>canonical_M)"
+      by (rule nn_integral_cong_AE[OF ae])
+    also have "\<dots> = ennreal (\<sigma>^2 * ?f s)"
+      by (subst nn_integral_eq_integral[OF int]) (simp_all add: G_def G_sq(2))
+    finally show ?thesis .
+  qed
+  have sets: "{0<..T} \<inter> space lborel \<in> sets lborel" by measurable
+  have "set_integrable lborel {0<..T} (\<lambda>s. \<sigma>^2 * ?f s)"
+    by (rule set_integrable_subset[OF borel_integrable_atLeastAtMost'[of 0 T]]) (intro continuous_intros, auto)
+  then have int: "integrable ?R (\<lambda>s. \<sigma>^2 * ?f s)"
+    by (simp only: set_integrable_def integrable_restrict_space[OF sets])
+  have bracket_square: "(\<integral>\<^sup>+z. ennreal ((case_prod P z)^2) \<partial>B.energy.bracket_energy) = ennreal (\<sigma>^2 * ?e)"
+  proof -
+    have "(\<integral>\<^sup>+z. ennreal ((case_prod P z)^2) \<partial>B.energy.bracket_energy) =
+        (\<integral>\<^sup>+s. (\<integral>\<^sup>+w. ennreal ((P s w)^2) \<partial>canonical_M) \<partial>?R)"
+      by (rule B.brownian_predictable_square_prefix[OF P])
+    also have "\<dots> = (\<integral>\<^sup>+s. ennreal (\<sigma>^2 * ?f s) \<partial>?R)"
+      by (rule nn_integral_cong, rule moment) (auto simp: space_restrict_space)
+    also have "\<dots> = ennreal (\<sigma>^2 * ?e)"
+      by (subst nn_integral_eq_integral[OF int])
+        (simp, simp only: integral_restrict_space[OF sets] set_lebesgue_integral_def[symmetric] set_integral_mult_right)
+    finally show ?thesis .
+  qed
+  show energy: "(\<integral>\<^sup>+w. ito_bracket.ito_path_energy canonical_M (\<lambda>t _. t) P T w \<partial>canonical_M) = ennreal (\<sigma>^2 * ?e)"
+    unfolding B.energy.predictable_bracket_energy_square(2)[OF P, symmetric] by (rule bracket_square)
+  show energy_finite: "(\<integral>\<^sup>+w. ito_bracket.ito_path_energy canonical_M (\<lambda>t _. t) P T w \<partial>canonical_M) < top"
+    unfolding energy by simp
+  show L2: "case_prod P \<in> ito_L2_space B.energy.bracket_energy"
+    by (rule B.energy.predictable_L2_iff_expected_path_energy_finite[OF P, THEN iffD2, OF energy_finite])
+  note sq = B.brownian_predictable_square_integrals[OF P L2]
+  show "integrable canonical_M (\<lambda>w. LINT s:{0<..T}|lborel. (P s w)^2)" by (rule sq(2))
+  have sq_int: "integrable B.energy.bracket_energy (\<lambda>z. (case_prod P z)^2)"
+    using L2 by (simp add: ito_L2_space_iff)
+  have "0 \<le> \<sigma>^2 * ?e"
+    unfolding set_lebesgue_integral_def by (intro mult_nonneg_nonneg zero_le_power2 integral_nonneg) simp
+  then show "(\<integral>w. (LINT s:{0<..T}|lborel. (P s w)^2) \<partial>canonical_M) = \<sigma>^2 * ?e"
+    using bracket_square unfolding sq(4) nn_integral_eq_integral[OF sq_int AE_I2[OF zero_le_power2]] by simp
+qed
+
 lemma brownian_geometric_unit_coefficients:
   defines "G \<equiv> \<lambda>t w. exp (t / 2 + canonical_X t w)"
   obtains P I where "predictable_process canonical_M canonical_F 0 P"

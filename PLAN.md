@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 13. Next open: 14.**
+**Last verified: 14. Next open: 15.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -94,13 +94,16 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 13. **One-time moment.** Proved in `thys/Ito_Examples.thy`; no new imports or session entries:
     - The private `centered_normal_exponential_moment` proves integrability of `exp(a x)` and its expectation `exp(a² v/2)` under `centered_normal v` for `v > 0`, by tilting the density to mean `a v` and using its normalization.
-    - `brownian_geometric_second_moment` proves both integrability of `G_t²` and `E[G_t²] = exp((2μ+σ²)t)` for arbitrary real `μ, σ` and `t ≥ 0`, using the same `G` as `brownian_geometric_formula` but no stochastic integral witness. At positive time, it transports the normal increment law and uses the almost sure initial value to recover the coordinate; at zero time, `G₀² = 1` almost surely. The expected diffusion energy remains open at 14.
+    - `brownian_geometric_second_moment` proves both integrability of `G_t²` and `E[G_t²] = exp((2μ+σ²)t)` for arbitrary real `μ, σ` and `t ≥ 0`, using the same `G` as `brownian_geometric_formula` but no stochastic integral witness. At positive time, it transports the normal increment law and uses the almost sure initial value to recover the coordinate; at zero time, `G₀² = 1` almost surely. Step 14 uses these conclusions to evaluate the expected diffusion energy.
 
     Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Examples.thy --command-timeout 20` followed by `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (1676 ms) on the handoff rerun. Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Cached I/R smoke checks also passed for both exported conclusions at zero time, zero diffusion, zero growth exponent and unit drift/diffusion. Separately, Isabelle2026 `./scripts/build.sh -c` cleanly rebuilt `Ito_Integral` (3:04 session elapsed). The next dependent-example checkpoint is 16.
 
-## 14–16. Finish geometric Brownian motion without a later uniqueness pass
+14. **Expected diffusion energy.** Proved `brownian_geometric_diffusion_energy` in `thys/Ito_Examples.thy`, beside `brownian_geometric_second_moment`. For any predictable `P` agreeing with `σ G` almost surely simultaneously on `[0,T]`, the Brownian product trace and Tonelli give the expected path energy as the `ennreal` embedding of `σ² ∫₀ᵀ exp((2μ+σ²)t) dt`. The theorem exports finiteness, bracket-energy L² membership, integrability of the ordinary path-square integral, and the same exact expectation as a real equality. It uses neither an existing stochastic integral witness nor a path-supremum bound and does not divide by `2μ+σ²`.
 
-14. **Expected diffusion energy.** For the predictable witness `P` from that formula, use the Brownian product trace, Tonelli and 13. Output `E ∫₀ᵀ P² dt = σ² ∫₀ᵀ exp((2μ+σ²)t) dt < ∞`, without dividing by `2μ+σ²`.
+    Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Examples.thy --command-timeout 20` followed by `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (20800 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Cached I/R smoke checks passed for zero horizon, zero diffusion, zero growth exponent and direct use of the witness from `brownian_geometric_formula`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (3:12 session elapsed). The next open step is 15; the next dependent-example checkpoint is 16.
+
+## 15–16. Finish geometric Brownian motion without a later uniqueness pass
+
 15. **Identify the explicit solution.** Prove raw adaptedness and a.s. continuity of `G`. Use the formula's simultaneous equation, 03 for its cutoff witness, and 04 to obtain the local predicate. Apply 14 and the reverse implication of 05. Output `ito_strong_solution_on` for each horizon and `ito_strong_solution` for the same `G`, with initial value 1, drift `μx` and diffusion `σx`.
 16. **Export explicit uniqueness.** Instantiate 11 with these coefficients and use 05 for finite-energy competitors. Output finite-horizon comparison without a global competitor, and simultaneous all-time uniqueness for all-time competitors. Check nonzero drift and diffusion, `σ=0`, and `T=0`.
 
