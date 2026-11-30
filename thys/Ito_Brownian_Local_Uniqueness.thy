@@ -570,6 +570,246 @@ proof -
   show thesis by (rule that[OF B E P(1,2) Q(1,2) J I L2(3) V equation])
 qed
 
+subsection \<open>The stopped prefix moment estimate\<close>
+
+text \<open>Use the drift plus stochastic integral as a raw-adapted representative.
+  The comparison with the stopped states is simultaneous almost surely;
+  it does not assert raw measurability of their random-time evaluations.\<close>
+
+lemma brownian_stopped_difference_prefix_estimate:
+  assumes Y: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Y"
+    and Z: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Z"
+  obtains R where
+    "R \<in> picard_S2_space"
+    "AE w in M. \<forall>t\<in>{0..T}. R t w =
+      Y (ito_stop (brownian_common_state_stop Y Z n) t w) w -
+      Z (ito_stop (brownian_common_state_stop Y Z n) t w) w"
+    "(\<lambda>u. ito_S2_moment M u R) \<in> borel_measurable (restrict_space borel {0..T})"
+    "\<And>u. u \<in> {0..T} \<Longrightarrow> ito_S2_sup u R \<in> borel_measurable (F u)"
+    "AE w in M. \<forall>u\<in>{0..T}. ito_S2_sup u R w = (SUP t\<in>{0..u}.
+      \<bar>Y (ito_stop (brownian_common_state_stop Y Z n) t w) w -
+       Z (ito_stop (brownian_common_state_stop Y Z n) t w) w\<bar>)"
+    "\<And>u. u \<in> {0..T} \<Longrightarrow> set_integrable lborel {0..u} (\<lambda>s. ito_S2_moment M s R)"
+    "\<And>u. u \<in> {0..T} \<Longrightarrow> integrable M (\<lambda>w. (ito_S2_sup u R w)^2)"
+    "\<And>u. u \<in> {0..T} \<Longrightarrow> ito_S2_moment M u R \<le>
+      2 * L^2 * (T + 4) * (LINT s:{0..u}|lborel. ito_S2_moment M s R)"
+proof -
+  let ?\<tau> = "brownian_common_state_stop Y Z n"
+  let ?C = "brownian_common_state_cutoff Y Z n"
+  let ?\<Delta> = "\<lambda>B E s w. ?C B s w - ?C E s w"
+  let ?S = "\<lambda>t w. Y (ito_stop ?\<tau> t w) w - Z (ito_stop ?\<tau> t w) w"
+  obtain B E P Q J I V where B: "predictable_process M F 0 B" "AE w in M. \<forall>s\<in>{0..T}. B s w = b s (Y s w)"
+    and E: "predictable_process M F 0 E" "AE w in M. \<forall>s\<in>{0..T}. E s w = b s (Z s w)"
+    and P: "AE w in M. \<forall>s\<in>{0..T}. P s w = \<sigma> s (Y s w)"
+    and Q: "AE w in M. \<forall>s\<in>{0..T}. Q s w = \<sigma> s (Z s w)"
+    and J: "ito_local_sde_integral_witness M F X (\<lambda>t _. t) T \<sigma> Y P J"
+    and I: "ito_local_sde_integral_witness M F X (\<lambda>t _. t) T \<sigma> Z Q I"
+    and V: "adapted F V borel" "AE w in M. continuous_on {0..} (\<lambda>t. V t w)"
+      "\<And>t. t \<in> {0..T} \<Longrightarrow> V t \<in> energy.ito_integral_at (case_prod (?\<Delta> P Q)) t"
+    and eq: "AE w in M. \<forall>t\<in>{0..T}. ?S t w = (LINT s:{0<..t}|lborel. ?\<Delta> B E s w) + V t w"
+    by (rule brownian_stopped_difference_equation[OF Y Z, of n]) blast
+  let ?H = "?\<Delta> B E"
+  let ?N = "?\<Delta> P Q"
+  let ?D = "ito_drift_prefix T ?H"
+  let ?R = "\<lambda>t w. ?D t w + V t w"
+  let ?m = "\<lambda>u. ito_S2_moment M u ?R"
+  have agree: "AE w in M. \<forall>t\<in>{0..T}. ?R t w = ?S t w"
+    using eq by eventually_elim (auto simp: ito_drift_prefix_def min.absorb1)
+  note H = brownian_stopped_drift_estimates(17,18)[OF Y Z B E, of n]
+  note N = brownian_stopped_diffusion_estimates(17,18)[OF Y Z J I, of n]
+  have Hb: "AE w in M. \<forall>s\<in>{0..T}. \<bar>?H s w\<bar> \<le> 2 * brownian_stopped_growth_bound n"
+    using brownian_stopped_coefficient_bound[OF Y Z brownian_state_growth_on(1) B E, of n]
+    by eventually_elim blast
+  have d2: "?D \<in> picard_S2_space" by (rule brownian_predictable_drift_moment(1)[OF H Hb])
+  have v_S2: "V \<in> ito_S2_space u"
+    and v_moment: "ito_S2_moment M u V \<le> 4 * (\<integral>z. (case_prod ?N z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u)"
+    if u: "u \<in> {0..T}" for u
+  proof -
+    have vc: "AE w in M. continuous_on {0..T} (\<lambda>t. V t w)"
+      using V(2) by eventually_elim (auto intro: continuous_on_subset)
+    let ?O = "\<lambda>(_::real) (_::'a). 0::real"
+    have oa: "adapted F ?O borel" by (simp add: adapted_def adapted_on_def)
+    have oc: "AE w in M. continuous_on {0..T} (\<lambda>t. ?O t w)" by simp
+    have oz: "?O s \<in> energy.ito_integral_at 0 s" if "s \<in> {0..T}" for s
+    proof -
+      interpret s: ito_horizon M F X "\<lambda>t _. t" s by unfold_locales (use that in auto)
+      show ?thesis unfolding s.ito_terminal_integral_zero by (simp add: zero_fun_def[symmetric] ito_L2_class_def)
+    qed
+    note bound = energy.ito_integral_process_S2_diff_prefix[OF N(2) spaceN_contains_zero V(1) oa vc oc V(3) oz u]
+    show "V \<in> ito_S2_space u" using bound(1) by simp
+    show "ito_S2_moment M u V \<le> 4 * (\<integral>z. (case_prod ?N z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u)"
+      using bound(2) by (simp add: ito_S2_moment_def)
+  qed
+  have drift_agree: "?D t w = ito_drift_prefix u ?H t w" if "t \<in> {0..u}" "u \<in> {0..T}" for t w u
+    using that by (simp add: ito_drift_prefix_def min.absorb1)
+  have sum_bound: "AE w in M. \<forall>t\<in>{0..u}.
+      \<bar>?R t w\<bar> \<le> ito_S2_sup u (ito_drift_prefix u ?H) w + ito_S2_sup u V w"
+    if u: "u \<in> {0..T}" for u
+    using ito_S2_spaceD(2)[OF ito_S2_space_prefix[OF u d2]] ito_S2_spaceD(2)[OF v_S2[OF u]]
+  proof eventually_elim
+    fix w assume dc: "continuous_on {0..u} (\<lambda>t. ?D t w)" and vc: "continuous_on {0..u} (\<lambda>t. V t w)"
+    have u0: "0 \<le> u" using u by simp
+    have dcu: "continuous_on {0..u} (\<lambda>t. ito_drift_prefix u ?H t w)"
+      by (subst continuous_on_cong[where g="\<lambda>t. ?D t w"]) (use dc drift_agree[OF _ u] in auto)
+    show "\<forall>t\<in>{0..u}. \<bar>?R t w\<bar> \<le> ito_S2_sup u (ito_drift_prefix u ?H) w + ito_S2_sup u V w"
+    proof
+      fix t assume t: "t \<in> {0..u}"
+      show "\<bar>?R t w\<bar> \<le> ito_S2_sup u (ito_drift_prefix u ?H) w + ito_S2_sup u V w"
+        unfolding drift_agree[OF t u]
+        by (rule order_trans[OF abs_triangle_ineq add_mono[OF
+          ito_S2_value_le[where Y="ito_drift_prefix u ?H" and w=w, OF u0 dcu t] ito_S2_value_le[where Y=V and w=w, OF u0 vc t]]])
+    qed
+  qed
+  have T: "T \<in> {0..T}" using horizon_nonnegative by simp
+  have g: "(\<lambda>w. ito_S2_sup T ?D w + ito_S2_sup T V w) \<in> ito_L2_space M"
+    using spaceN_add[OF ito_S2_spaceD(3)[OF d2] ito_S2_spaceD(3)[OF v_S2[OF T]]] by (simp add: plus_fun_def)
+  have r2: "?R \<in> picard_S2_space"
+  proof (rule ito_S2_spaceI_bound[OF horizon_nonnegative _ _ g sum_bound[OF T]])
+    show "adapted_on {0..T} F ?R borel"
+      unfolding adapted_on_def
+      by (intro ballI borel_measurable_add adapted_onD[OF ito_S2_spaceD(1)[OF d2]] adaptedD[OF V(1)]) auto
+    show "AE w in M. continuous_on {0..T} (\<lambda>t. ?R t w)"
+      using ito_S2_spaceD(2)[OF d2] ito_S2_spaceD(2)[OF v_S2[OF T]]
+      by eventually_elim (rule continuous_on_add)
+  qed
+  have lip: "AE w in M. \<forall>s\<in>{0..T}. \<bar>?\<Delta> U G s w\<bar> \<le> L * \<bar>?R s w\<bar>"
+    if U: "AE w in M. \<forall>s\<in>{0..T}. U s w = c s (Y s w)"
+      and G: "AE w in M. \<forall>s\<in>{0..T}. G s w = c s (Z s w)"
+      and c: "\<And>s x y. s \<in> {0..T} \<Longrightarrow> \<bar>c s x - c s y\<bar> \<le> L * \<bar>x - y\<bar>" for U G c
+    using AE_space U G agree
+  proof eventually_elim
+    fix w assume w: "w \<in> space M" and U: "\<forall>s\<in>{0..T}. U s w = c s (Y s w)"
+      and G: "\<forall>s\<in>{0..T}. G s w = c s (Z s w)" and r: "\<forall>s\<in>{0..T}. ?R s w = ?S s w"
+    show "\<forall>s\<in>{0..T}. \<bar>?\<Delta> U G s w\<bar> \<le> L * \<bar>?R s w\<bar>"
+    proof
+      fix s assume s: "s \<in> {0..T}"
+      show "\<bar>?\<Delta> U G s w\<bar> \<le> L * \<bar>?R s w\<bar>"
+      proof (cases "s \<in> {0<..T} \<and> ennreal s \<le> ?\<tau> w")
+        case True
+        have stop: "ito_stop ?\<tau> s w = s" by (rule ito_stop_unreached) (use s True in auto)
+        show ?thesis unfolding brownian_common_state_cutoff_apply[OF w] if_P[OF True]
+          bspec[OF U s] bspec[OF G s] bspec[OF r s] stop by (rule c[OF s])
+      next
+        case False
+        show ?thesis unfolding brownian_common_state_cutoff_apply[OF w] if_not_P[OF False]
+          by (simp add: mult_nonneg_nonneg constants_nonnegative(1))
+      qed
+    qed
+  qed
+  have sup_int: "integrable M (\<lambda>w. (ito_S2_sup u ?R w)^2)" if u: "u \<in> {0..T}" for u
+    using ito_S2_spaceD(3)[OF ito_S2_space_prefix[OF u r2]] by (simp add: ito_L2_space_iff)
+  have sup_eq: "AE w in M. \<forall>u\<in>{0..T}. ito_S2_sup u ?R w = (SUP t\<in>{0..u}. \<bar>?S t w\<bar>)"
+    using ito_S2_sup_eq_SUP_AE[OF ito_S2_spaceD(2)[OF r2]] agree
+  proof eventually_elim
+    fix w assume sup: "\<forall>u\<in>{0..T}. ito_S2_sup u ?R w = (SUP t\<in>{0..u}. \<bar>?R t w\<bar>)"
+      and eq: "\<forall>t\<in>{0..T}. ?R t w = ?S t w"
+    show "\<forall>u\<in>{0..T}. ito_S2_sup u ?R w = (SUP t\<in>{0..u}. \<bar>?S t w\<bar>)"
+    proof
+      fix u assume u: "u \<in> {0..T}"
+      show "ito_S2_sup u ?R w = (SUP t\<in>{0..u}. \<bar>?S t w\<bar>)"
+        unfolding bspec[OF sup u] by (rule SUP_cong) (use u eq in auto)
+    qed
+  qed
+  show thesis
+  proof (rule that[OF r2 agree ito_S2_moment_measurable[OF r2] _ sup_eq ito_S2_moment_integrable(1)[OF r2] sup_int])
+    fix u assume u: "u \<in> {0..T}"
+    show "ito_S2_sup u ?R \<in> borel_measurable (F u)"
+      by (rule ito_S2_sup_measurable_F[OF u ito_S2_spaceD(1)[OF r2]])
+    have u0: "0 \<le> u" and uT: "u \<le> T" using u by auto
+    interpret u: brownian_horizon W F u
+      by (rule brownian_horizon.intro[OF brownian_horizon.axioms(1)[OF brownian_horizon_axioms]])
+        (rule brownian_horizon_axioms.intro[OF u0])
+    let ?e = "L^2 * (LINT s:{0<..u}|lborel. ?m s)"
+    have majorant: "AE w in M. \<forall>t\<in>{0..s}. \<bar>U t w\<bar> \<le> L * ito_S2_sup s ?R w"
+      if s: "s \<in> {0..T}" and lip: "AE w in M. \<forall>t\<in>{0..T}. \<bar>U t w\<bar> \<le> L * \<bar>?R t w\<bar>" for U s
+      using lip ito_S2_spaceD(2)[OF ito_S2_space_prefix[OF s r2]]
+    proof eventually_elim
+      fix w assume lip: "\<forall>t\<in>{0..T}. \<bar>U t w\<bar> \<le> L * \<bar>?R t w\<bar>"
+        and c: "continuous_on {0..s} (\<lambda>t. ?R t w)"
+      show "\<forall>t\<in>{0..s}. \<bar>U t w\<bar> \<le> L * ito_S2_sup s ?R w"
+      proof
+        fix t assume t: "t \<in> {0..s}"
+        have tT: "t \<in> {0..T}" and s0: "0 \<le> s" using t s by auto
+        show "\<bar>U t w\<bar> \<le> L * ito_S2_sup s ?R w"
+          by (rule order_trans[OF bspec[OF lip tT] mult_left_mono[OF
+            ito_S2_value_le[where Y="?R" and w=w, OF s0 c t] constants_nonnegative(1)]])
+      qed
+    qed
+    have energy_bound: "(\<integral>z. (case_prod U z)^2 \<partial>u.energy.bracket_energy) \<le> ?e"
+      if U: "predictable_process M F 0 U" "case_prod U \<in> ito_L2_space u.energy.bracket_energy"
+      and lip: "AE w in M. \<forall>t\<in>{0..T}. \<bar>U t w\<bar> \<le> L * \<bar>?R t w\<bar>" for U
+    proof -
+      interpret U: predictable_process M F 0 U by (rule U(1))
+      have ad: "adapted F U borel" using U.adapted_process_axioms by (simp add: adapted_iff_afp_adapted_process)
+      note sq = u.brownian_predictable_square_integrals[OF U]
+      have "(\<integral>z. (case_prod U z)^2 \<partial>u.energy.bracket_energy) \<le> (LINT s:{0<..u}|lborel. L^2 * ?m s)"
+        unfolding sq(3)
+      proof (rule set_integral_mono[OF sq(1)])
+        show "set_integrable lborel {0<..u} (\<lambda>s. L^2 * ?m s)"
+          using ito_S2_moment_integrable(2)[OF r2 u] by simp
+        fix s assume s: "s \<in> {0<..u}"
+        then have s0: "0 \<le> s" and sT: "s \<in> {0..T}" using uT by auto
+        have um [measurable]: "U s \<in> borel_measurable M" by (rule measurable_F_imp_M[OF adaptedD[OF ad s0]])
+        have si: "integrable M (\<lambda>w. L^2 * (ito_S2_sup s ?R w)^2)" using sup_int[OF sT] by simp
+        have ae: "AE w in M. (U s w)^2 \<le> L^2 * (ito_S2_sup s ?R w)^2"
+          using majorant[OF sT lip]
+        proof eventually_elim
+          fix w assume le: "\<forall>t\<in>{0..s}. \<bar>U t w\<bar> \<le> L * ito_S2_sup s ?R w"
+          have "s \<in> {0..s}" using s0 by simp
+          from bspec[OF le this] have "\<bar>U s w\<bar>^2 \<le> (L * ito_S2_sup s ?R w)^2"
+            by (rule power_mono) simp
+          then show "(U s w)^2 \<le> L^2 * (ito_S2_sup s ?R w)^2" by (simp add: power_mult_distrib)
+        qed
+        have ui: "integrable M (\<lambda>w. (U s w)^2)"
+        proof (rule Bochner_Integration.integrable_bound[OF si])
+          show "(\<lambda>w. (U s w)^2) \<in> borel_measurable M" by measurable
+          show "AE w in M. norm ((U s w)^2) \<le> norm (L^2 * (ito_S2_sup s ?R w)^2)"
+            using ae by eventually_elim (simp add: real_norm_def)
+        qed
+        show "(\<integral>w. (U s w)^2 \<partial>M) \<le> L^2 * ?m s"
+          using integral_mono_AE[OF ui si ae] by (simp add: ito_S2_moment_def)
+      qed
+      then show ?thesis by (simp add: set_integral_mult_right)
+    qed
+    note Hu = energy.horizon_input_L2[OF u0 uT H(2)] and Nu = energy.horizon_input_L2[OF u0 uT N(2)]
+    note hlip = lip[OF B(2) E(2) state_lipschitz(1)] and nlip = lip[OF P Q state_lipschitz(2)]
+    note he = energy_bound[OF H(1) Hu hlip] and ne = energy_bound[OF N(1) Nu nlip]
+    let ?Du = "ito_drift_prefix u ?H"
+    note d = u.brownian_predictable_drift_moment[OF H(1) Hu majorant[OF u hlip]]
+    have db: "ito_S2_moment M u ?Du \<le> u * ?e" by (rule order_trans[OF d(2) mult_left_mono[OF he u0]])
+    have vb: "ito_S2_moment M u V \<le> 4 * ?e" using v_moment[OF u] ne by simp
+    have bd: "AE w in M. (ito_S2_sup u ?R w)^2 \<le> 2 * ((ito_S2_sup u ?Du w)^2 + (ito_S2_sup u V w)^2)"
+      using sum_bound[OF u]
+    proof eventually_elim
+      fix w assume le: "\<forall>t\<in>{0..u}. \<bar>?R t w\<bar> \<le> ito_S2_sup u ?Du w + ito_S2_sup u V w"
+      let ?d = "ito_S2_sup u ?Du w"
+      let ?v = "ito_S2_sup u V w"
+      have "ito_S2_sup u ?R w \<le> ?d + ?v"
+        by (intro ito_S2_sup_le[OF u0] add_nonneg_nonneg ito_S2_sup_nonneg bspec[OF le])
+      then have "(ito_S2_sup u ?R w)^2 \<le> (?d + ?v)^2" by (rule power_mono[OF _ ito_S2_sup_nonneg])
+      also have "\<dots> \<le> 2 * (?d^2 + ?v^2)"
+        using zero_le_power2[of "?d - ?v"] by (simp add: power2_eq_square algebra_simps; linarith)
+      finally show "(ito_S2_sup u ?R w)^2 \<le> 2 * (?d^2 + ?v^2)" .
+    qed
+    have iD: "integrable M (\<lambda>w. (ito_S2_sup u ?Du w)^2)" and iV: "integrable M (\<lambda>w. (ito_S2_sup u V w)^2)"
+      using ito_S2_spaceD(3)[OF d(1)] ito_S2_spaceD(3)[OF v_S2[OF u]] by (simp_all add: ito_L2_space_iff)
+    have "?m u \<le> (\<integral>w. 2 * ((ito_S2_sup u ?Du w)^2 + (ito_S2_sup u V w)^2) \<partial>M)"
+      unfolding ito_S2_moment_def by (rule integral_mono_AE[OF sup_int[OF u] _ bd]) (use iD iV in simp)
+    also have "\<dots> = 2 * (ito_S2_moment M u ?Du + ito_S2_moment M u V)"
+      unfolding ito_S2_moment_def by (simp only: Bochner_Integration.integral_mult_right_zero Bochner_Integration.integral_add[OF iD iV])
+    also have "\<dots> \<le> 2 * (u + 4) * ?e" using add_mono[OF db vb] by (simp add: algebra_simps)
+    also have "\<dots> \<le> 2 * (T + 4) * ?e"
+    proof (rule mult_right_mono)
+      show "2 * (u + 4) \<le> 2 * (T + 4)" using uT by simp
+      show "0 \<le> ?e"
+        by (intro mult_nonneg_nonneg zero_le_power2) (auto simp: set_lebesgue_integral_def indicator_def intro!: integral_nonneg)
+    qed
+    also have "\<dots> = 2 * L^2 * (T + 4) * (LINT s:{0..u}|lborel. ?m s)"
+      unfolding ito_S2_moment_closed_prefix[OF r2 u] by (simp add: algebra_simps)
+    finally show "?m u \<le> 2 * L^2 * (T + 4) * (LINT s:{0..u}|lborel. ?m s)" .
+  qed
+qed
+
 end
 
 end

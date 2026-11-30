@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 09. Next open: 10.**
+**Last verified: 10. Next open: 11.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -76,9 +76,12 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Brownian_Local_Uniqueness.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (2637 ms). The diagnostics query found 0 errors and the admission query found 0 `sorry`/`oops`. A cached I/R smoke proof used the exported equation at `T = 0` to get a.s. equality of the initial states and pointwise zero of the normalized integral on nonnegative times, and reused the exported witnesses in the stopped diffusion estimates. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:27 session elapsed). No separate dependent-example source check was run; the next checkpoint is 12.
 
-## 10–12. Prove local Brownian pathwise uniqueness
+10. **Stopped prefix estimate.** Proved `brownian_picard.brownian_stopped_difference_prefix_estimate` in `thys/Ito_Brownian_Local_Uniqueness.thy`; no new theory or session entry. For each stopping level, one raw-adapted S² representative `R` (the stopped drift integral plus the finite stochastic integral from 09) agrees with the stopped difference on one full event for all prefixes. Neither competitor is assumed in S². Its `F u`-measurable prefix supremum agrees with the actual stopped path supremum almost surely, simultaneously on all prefixes; its square is integrable. The moment profile `Dₙ(u) = ito_S2_moment M u R` is Borel on `[0,T]` and integrable on each prefix. Active state Lipschitzness includes the stopping endpoint; drift Cauchy–Schwarz and the factor-4 maximal bound give `Dₙ(u) ≤ 2 L² (T + 4) ∫₀ᵘ Dₙ(s) ds`, with a constant independent of the stopping level.
 
-10. **Prefix estimate.** Define `Dₙ(u)` as the expected squared supremum of the stopped state difference on `[0,u]`, using the measurable prefix supremum in `Ito_S2`. Prove measurability and finiteness from 08–09. Derive `Dₙ(u) ≤ c(T,L) ∫₀ᵘ Dₙ(s) ds` by drift Cauchy–Schwarz, the factor-4 maximal inequality and state Lipschitzness on the active interval.
+    Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Brownian_Local_Uniqueness.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (2409 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. A cached I/R smoke proof used the same witness for the zero-prefix moment and raw `F 0`-measurability of the zero-prefix supremum. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:28 session elapsed). No separate dependent-example source check was run; the next checkpoint is 12.
+
+## 11–12. Finish local Brownian pathwise uniqueness
+
 11. **Remove localization.** Apply Gronwall to 10, evaluate at `u=T`, then use countability in `n` and exhaustion from 07. Output indistinguishability of the original competitors on `[0,T]`; neither has an expected-energy premise. Use 06 on integer horizons for equality on one full event for all nonnegative times.
 12. **Connect to Picard and test.** Use 05 in the forward direction for the existing Picard solution. Export existence and uniqueness in the local solution class under the same Brownian coefficient and initial-data hypotheses. In `Ito_Examples`, instantiate the time-discontinuous two-cell example and compare to a local competitor defined only on the comparison horizon. Do not redo Picard existence or claim locally Lipschitz/explosive cases.
 
