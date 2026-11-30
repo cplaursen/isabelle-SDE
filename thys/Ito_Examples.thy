@@ -2445,6 +2445,96 @@ proof -
   qed
 qed
 
+private lemma centered_normal_exponential_moment:
+  assumes v: "0 < v"
+  shows "integrable (centered_normal v) (\<lambda>x. exp (a * x))"
+    and "(\<integral>x. exp (a * x) \<partial>centered_normal v) = exp (a^2 * v / 2)"
+proof -
+  have square: "- (x^2) / (2 * v) + a * x = a^2 * v / 2 - (x - a * v)^2 / (2 * v)" for x
+    using v by (simp add: field_simps power2_eq_square)
+  have tilt: "normal_density 0 (sqrt v) x * exp (a * x) =
+      exp (a^2 * v / 2) * normal_density (a * v) (sqrt v) x" for x
+  proof -
+    let ?c = "1 / sqrt (2 * pi * v)"
+    have "normal_density 0 (sqrt v) x * exp (a * x) = ?c * exp (- (x^2) / (2 * v) + a * x)"
+      unfolding exp_add using v by (simp add: normal_density_def mult.assoc)
+    also have "\<dots> = exp (a^2 * v / 2) * normal_density (a * v) (sqrt v) x"
+      unfolding square diff_conv_add_uminus exp_add using v by (simp add: normal_density_def mult.left_commute)
+    finally show ?thesis .
+  qed
+  show "integrable (centered_normal v) (\<lambda>x. exp (a * x))"
+    using v by (simp add: centered_normal_def integrable_density tilt)
+  show "(\<integral>x. exp (a * x) \<partial>centered_normal v) = exp (a^2 * v / 2)"
+    using v by (simp add: centered_normal_def integral_density tilt)
+qed
+
+lemma brownian_geometric_second_moment:
+  fixes \<mu> \<sigma> :: real
+  assumes t: "0 \<le> t"
+  defines "G \<equiv> \<lambda>t w. exp ((\<mu> - \<sigma>^2 / 2) * t + \<sigma> * canonical_X t w)"
+  shows "integrable canonical_M (\<lambda>w. (G t w)^2)"
+    and "(\<integral>w. (G t w)^2 \<partial>canonical_M) = exp ((2 * \<mu> + \<sigma>^2) * t)"
+proof -
+  have init: "AE w in canonical_M. canonical_X 0 w = 0" by (rule constructed_brownian_motion.init_0)
+  have "integrable canonical_M (\<lambda>w. (G t w)^2) \<and>
+      (\<integral>w. (G t w)^2 \<partial>canonical_M) = exp ((2 * \<mu> + \<sigma>^2) * t)"
+  proof (cases "t = 0")
+    case True
+    note P = filtered_probability_space.axioms(1)[OF canonical.natural.filtered_probability_space_axioms]
+    have ae: "AE w in canonical_M. (1::real) = (G t w)^2"
+      using init by eventually_elim (simp add: True G_def)
+    have meas: "(\<lambda>w. (G t w)^2) \<in> borel_measurable canonical_M"
+      unfolding G_def by measurable
+    have int: "integrable canonical_M (\<lambda>w. (G t w)^2)"
+      by (rule integrable_cong_AE_imp[OF finite_measure.integrable_const[OF prob_space.finite_measure[OF P]] meas ae])
+    have "(\<integral>w. (1::real) \<partial>canonical_M) = (\<integral>w. (G t w)^2 \<partial>canonical_M)"
+      by (rule integral_cong_AE[OF _ meas ae]) measurable
+    with int show ?thesis by (simp add: True prob_space.prob_space[OF P])
+  next
+    case False
+    with t have pos: "0 < t" by simp
+    let ?D = "\<lambda>w. canonical_X t w - canonical_X 0 w"
+    let ?f = "\<lambda>x. exp ((2 * \<sigma>) * x)"
+    have D: "?D \<in> borel_measurable canonical_M"
+      by (intro borel_measurable_diff canonical.coordinate_measurable)
+    have f: "?f \<in> borel_measurable borel"
+      by (intro borel_measurable_continuous_onI continuous_intros)
+    have law: "distr canonical_M borel ?D = centered_normal t"
+      using constructed_brownian_motion.normal_increments[of 0 t] t by simp
+    have int_D: "integrable canonical_M (\<lambda>w. ?f (?D w))"
+      using centered_normal_exponential_moment(1)[OF pos, of "2 * \<sigma>"]
+      by (simp only: integrable_distr_eq[OF D f, unfolded law])
+    have moment_D: "(\<integral>w. ?f (?D w) \<partial>canonical_M) = exp ((2 * \<sigma>)^2 * t / 2)"
+      using centered_normal_exponential_moment(2)[OF pos, of "2 * \<sigma>"]
+      by (simp only: integral_distr[OF D f, unfolded law])
+    have meas_D: "(\<lambda>w. ?f (?D w)) \<in> borel_measurable canonical_M"
+      by (rule measurable_comp[OF D f, unfolded comp_def])
+    have meas_X: "(\<lambda>w. ?f (canonical_X t w)) \<in> borel_measurable canonical_M"
+      by (rule measurable_comp[OF canonical.coordinate_measurable f, unfolded comp_def])
+    have ae: "AE w in canonical_M. ?f (?D w) = ?f (canonical_X t w)"
+      using init by eventually_elim simp
+    have int_X: "integrable canonical_M (\<lambda>w. ?f (canonical_X t w))"
+      by (rule integrable_cong_AE_imp[OF int_D meas_X ae])
+    have moment_X: "(\<integral>w. ?f (canonical_X t w) \<partial>canonical_M) = exp ((2 * \<sigma>)^2 * t / 2)"
+      using integral_cong_AE[OF meas_D meas_X ae] moment_D by simp
+    let ?b = "2 * (\<mu> - \<sigma>^2 / 2) * t"
+    have factor: "(G t w)^2 = exp ?b * ?f (canonical_X t w)" for w
+      unfolding G_def exp_double[symmetric] exp_add[symmetric]
+      by (rule arg_cong[where f=exp]) (simp add: algebra_simps)
+    have int_G: "integrable canonical_M (\<lambda>w. (G t w)^2)"
+      using int_X by (simp add: factor)
+    have exponent: "?b + (2 * \<sigma>)^2 * t / 2 = (2 * \<mu> + \<sigma>^2) * t"
+      by (simp add: field_simps power2_eq_square)
+    have "(\<integral>w. (G t w)^2 \<partial>canonical_M) = exp ?b * exp ((2 * \<sigma>)^2 * t / 2)"
+      by (simp add: factor moment_X)
+    also have "\<dots> = exp ((2 * \<mu> + \<sigma>^2) * t)"
+      unfolding exp_add[symmetric] exponent ..
+    finally show ?thesis using int_G by simp
+  qed
+  then show "integrable canonical_M (\<lambda>w. (G t w)^2)"
+    and "(\<integral>w. (G t w)^2 \<partial>canonical_M) = exp ((2 * \<mu> + \<sigma>^2) * t)" by simp_all
+qed
+
 lemma brownian_geometric_unit_coefficients:
   defines "G \<equiv> \<lambda>t w. exp (t / 2 + canonical_X t w)"
   obtains P I where "predictable_process canonical_M canonical_F 0 P"

@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 12. Next open: 13.**
+**Last verified: 13. Next open: 14.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -92,9 +92,14 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check` with `--command-timeout 20` and terminal `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned `ok` for both `thys/Ito_Brownian_Local_Uniqueness.thy` (2665 ms) and `thys/Ito_Examples.thy` (62582 ms). Both diagnostics queries found 0 errors, and both admission queries found 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (2:41 session elapsed).
 
-## 13–16. Finish geometric Brownian motion without a later uniqueness pass
+13. **One-time moment.** Proved in `thys/Ito_Examples.thy`; no new imports or session entries:
+    - The private `centered_normal_exponential_moment` proves integrability of `exp(a x)` and its expectation `exp(a² v/2)` under `centered_normal v` for `v > 0`, by tilting the density to mean `a v` and using its normalization.
+    - `brownian_geometric_second_moment` proves both integrability of `G_t²` and `E[G_t²] = exp((2μ+σ²)t)` for arbitrary real `μ, σ` and `t ≥ 0`, using the same `G` as `brownian_geometric_formula` but no stochastic integral witness. At positive time, it transports the normal increment law and uses the almost sure initial value to recover the coordinate; at zero time, `G₀² = 1` almost surely. The expected diffusion energy remains open at 14.
 
-13. **One-time moment.** In the canonical Brownian example, take `G_t = exp((μ−σ²/2)t + σ W_t)` from `brownian_geometric_formula`. Use the one-time normal law and Gaussian exponential moment to prove integrability and `E[G_t²] = exp((2μ+σ²)t)`. Handle `t=0` separately; check existing Gaussian lemmas before deriving a moment formula.
+    Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Examples.thy --command-timeout 20` followed by `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (1676 ms) on the handoff rerun. Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Cached I/R smoke checks also passed for both exported conclusions at zero time, zero diffusion, zero growth exponent and unit drift/diffusion. Separately, Isabelle2026 `./scripts/build.sh -c` cleanly rebuilt `Ito_Integral` (3:04 session elapsed). The next dependent-example checkpoint is 16.
+
+## 14–16. Finish geometric Brownian motion without a later uniqueness pass
+
 14. **Expected diffusion energy.** For the predictable witness `P` from that formula, use the Brownian product trace, Tonelli and 13. Output `E ∫₀ᵀ P² dt = σ² ∫₀ᵀ exp((2μ+σ²)t) dt < ∞`, without dividing by `2μ+σ²`.
 15. **Identify the explicit solution.** Prove raw adaptedness and a.s. continuity of `G`. Use the formula's simultaneous equation, 03 for its cutoff witness, and 04 to obtain the local predicate. Apply 14 and the reverse implication of 05. Output `ito_strong_solution_on` for each horizon and `ito_strong_solution` for the same `G`, with initial value 1, drift `μx` and diffusion `σx`.
 16. **Export explicit uniqueness.** Instantiate 11 with these coefficients and use 05 for finite-energy competitors. Output finite-horizon comparison without a global competitor, and simultaneous all-time uniqueness for all-time competitors. Check nonzero drift and diffusion, `σ=0`, and `T=0`.
@@ -114,4 +119,4 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 At each number, source-check the changed theory with `./scripts/proof.sh check thys/FILE.thy --command-timeout 20` then `./scripts/proof.sh check-wait`; require terminal `ok` on the Isabelle2025-2 `Brownian_Motion` parent. At 05, 12, 16 and 24, check dependent examples, inspect diagnostics and run `./scripts/build.sh` (Isabelle2026). Record theorem names, paths and separate checker/build verdicts before marking progress. If blocked, leave the exact missing lemma as prose at the current step; do not advance by adding an assumption. Move completed results out of this open-work list at handoff.
 
-Estimated effort: 01–12 together **2–5 weeks**, 13–16 **2–5 additional days**, 17–24 **1–3 weeks** for an experienced Isabelle contributor. The most uncertain remaining steps are 13 (available Gaussian moment API) and 21 (local linearity).
+Estimated effort: 01–12 together **2–5 weeks**, 13–16 **2–5 additional days**, 17–24 **1–3 weeks** for an experienced Isabelle contributor. The most uncertain remaining step is 21 (local linearity).
