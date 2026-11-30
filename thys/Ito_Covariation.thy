@@ -2025,6 +2025,72 @@ proof -
   qed
 qed
 
+lemma ito_integral_product_rule_finite:
+  assumes H: "predictable_process M F 0 H" "case_prod H \<in> ito_L2_space bracket_energy"
+    and G: "predictable_process M F 0 G" "case_prod G \<in> ito_L2_space bracket_energy"
+    and J: "\<And>t. t \<in> {0..T} \<Longrightarrow> J t \<in> ito_integral_at (case_prod H) t"
+      "AE w in M. continuous_on {0..T} (\<lambda>t. J t w)"
+    and K: "\<And>t. t \<in> {0..T} \<Longrightarrow> K t \<in> ito_integral_at (case_prod G) t"
+      "AE w in M. continuous_on {0..T} (\<lambda>t. K t w)"
+    and P: "predictable_process M F 0 P" and Q: "predictable_process M F 0 Q"
+    and versions: "AE w in M. \<forall>t\<in>{0..T}. P t w = J t w \<and> Q t w = K t w"
+    and PG: "case_prod (\<lambda>s w. P s w * G s w) \<in> ito_L2_space bracket_energy"
+    and QH: "case_prod (\<lambda>s w. Q s w * H s w) \<in> ito_L2_space bracket_energy"
+    and C: "AE w in M. \<forall>t\<in>{0..T}. C t w = ito_cross_prefix H G t w"
+  obtains R S where
+    "R 0 = 0" "\<And>u. T \<le> u \<Longrightarrow> R u = R T"
+    "progressive_process M F 0 R" "AE w in M. continuous_on {0..} (\<lambda>t. R t w)"
+    "\<And>t. t \<in> {0..T} \<Longrightarrow> R t \<in> ito_integral_at (case_prod (\<lambda>s w. P s w * G s w)) t"
+    "S 0 = 0" "\<And>u. T \<le> u \<Longrightarrow> S u = S T"
+    "progressive_process M F 0 S" "AE w in M. continuous_on {0..} (\<lambda>t. S t w)"
+    "\<And>t. t \<in> {0..T} \<Longrightarrow> S t \<in> ito_integral_at (case_prod (\<lambda>s w. Q s w * H s w)) t"
+    "AE w in M. \<forall>t\<in>{0..T}. J t w * K t w = R t w + S t w + C t w"
+
+proof -
+  have pred_PG: "predictable_process M F 0 (\<lambda>s w. P s w * G s w)"
+    and pred_QH: "predictable_process M F 0 (\<lambda>s w. Q s w * H s w)"
+  proof -
+    have pred_mult: "predictable_process M F 0 (\<lambda>s w. B s w * E s w)"
+      if "predictable_process M F 0 B" "predictable_process M F 0 E" for B E :: "real \<Rightarrow> 'a \<Rightarrow> real"
+    proof -
+      have "case_prod (\<lambda>s w. B s w * E s w) \<in> borel_measurable afp.\<Sigma>\<^sub>P"
+        using predictable_process.predictable[OF that(1)] predictable_process.predictable[OF that(2)]
+        unfolding case_prod_unfold by measurable
+      then show ?thesis by unfold_locales
+    qed
+    show "predictable_process M F 0 (\<lambda>s w. P s w * G s w)"
+      by (rule pred_mult[OF P G(1)])
+    show "predictable_process M F 0 (\<lambda>s w. Q s w * H s w)"
+      by (rule pred_mult[OF Q H(1)])
+  qed
+  obtain L where L: "local_ito_integral_rep M F X A (ito_horizon_cut T (\<lambda>s w. P s w * G s w)) L"
+    using ito_horizon_cut_local_integral_exists[OF pred_PG PG] by blast
+  obtain N where N: "local_ito_integral_rep M F X A (ito_horizon_cut T (\<lambda>s w. Q s w * H s w)) N"
+    using ito_horizon_cut_local_integral_exists[OF pred_QH QH] by blast
+  obtain R where R: "R 0 = 0" "\<And>u. T \<le> u \<Longrightarrow> R u = R T"
+    "progressive_process M F 0 R" "AE w in M. continuous_on {0..} (\<lambda>t. R t w)"
+    "\<And>t. t \<in> {0..T} \<Longrightarrow> R t \<in> ito_integral_at (case_prod (\<lambda>s w. P s w * G s w)) t"
+    "\<And>L. local_ito_integral_rep M F X A (ito_horizon_cut T (\<lambda>s w. P s w * G s w)) L \<Longrightarrow>
+       AE w in M. \<forall>t\<in>{0..T}. L t w = R t w"
+    using ito_horizon_cut_local_integral_normalized[OF pred_PG PG] by blast
+  obtain S where S: "S 0 = 0" "\<And>u. T \<le> u \<Longrightarrow> S u = S T"
+    "progressive_process M F 0 S" "AE w in M. continuous_on {0..} (\<lambda>t. S t w)"
+    "\<And>t. t \<in> {0..T} \<Longrightarrow> S t \<in> ito_integral_at (case_prod (\<lambda>s w. Q s w * H s w)) t"
+    "\<And>L. local_ito_integral_rep M F X A (ito_horizon_cut T (\<lambda>s w. Q s w * H s w)) L \<Longrightarrow>
+       AE w in M. \<forall>t\<in>{0..T}. L t w = S t w"
+    using ito_horizon_cut_local_integral_normalized[OF pred_QH QH] by blast
+  have prod: "AE w in M. \<forall>t\<in>{0..T}. J t w * K t w = L t w + N t w + C t w"
+    by (rule ito_integral_product_rule[OF H G J K P Q versions L N C])
+  have cmpR: "AE w in M. \<forall>t\<in>{0..T}. L t w = R t w"
+    by (rule R(6)[OF L])
+  have cmpS: "AE w in M. \<forall>t\<in>{0..T}. N t w = S t w"
+    by (rule S(6)[OF N])
+  have identity: "AE w in M. \<forall>t\<in>{0..T}. J t w * K t w = R t w + S t w + C t w"
+    using prod cmpR cmpS by eventually_elim auto
+  show thesis
+    by (rule that[OF R(1) R(2) R(3) R(4) R(5) S(1) S(2) S(3) S(4) S(5) identity])
+qed
+
 end
 
 end

@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 22. Next open: 23.**
+**Last verified: 23. Next open: 24.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -150,9 +150,12 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-30): Isabelle2025-2 source check on the `Brownian_Motion` parent returned terminal `ok` (30/30 theories; parent rerun 1182 ms), with 0 diagnostic errors and 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed (3:09 session elapsed).
 
-## 23–24. Finite-energy product rule and regressions
+23. **Finite-energy corollary.** `ito_horizon.ito_integral_product_rule_finite` in `thys/Ito_Covariation.thy` replaces both local terms in 22 with normalized finite-horizon representatives when both weighted inputs have finite expected energy. It exposes their actual prefix integral classes for the uncut weighted inputs and preserves the simultaneous product identity with the supplied `C`. No imports or session entries changed.
 
-23. **Finite-energy corollary.** Only under finite expected energy of *both* weighted inputs, apply 02 to replace the two local terms in 22 by normalized finite-horizon integrals. Preserve the simultaneous equality.
+    Verification (2026-11-30): Isabelle2025-2 source check on the `Brownian_Motion` parent returned terminal `ok` (30/30 theories; parent rerun 761 ms), with 0 diagnostic errors and 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed (3:10 session elapsed).
+
+## 24. Covariation regressions and integration check
+
 24. **Covariation regressions and integration check.** Instantiate `H=G` to recover the square identity. Test a mixed-sign two-cell pair against `2W` (`dA=4dt`), computing the signed cross-term also on an unfinished prefix; check `T=0`. These results concern two integrals against one scalar driver, not arbitrary semimartingales.
 
 ## Checkpoints and budget
