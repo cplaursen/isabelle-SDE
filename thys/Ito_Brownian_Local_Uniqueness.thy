@@ -425,6 +425,151 @@ lemmas brownian_stopped_diffusion_estimates =
 
 end
 
+subsection \<open>The stopped difference equation\<close>
+
+private lemma brownian_stopped_drift_prefix:
+  assumes w: "w \<in> space M" and t: "t \<in> {0..T}"
+    and agree: "\<forall>s\<in>{0..T}. B s w = f s"
+    and int: "set_integrable lborel {0<..T} f"
+  shows "set_integrable lborel {0<..t} (\<lambda>s. brownian_common_state_cutoff Y Z n B s w)"
+    and "(LINT s:{0<..t}|lborel. brownian_common_state_cutoff Y Z n B s w) =
+      (LINT s:{0<..ito_stop (brownian_common_state_stop Y Z n) t w}|lborel. f s)"
+proof -
+  let ?\<tau> = "brownian_common_state_stop Y Z n"
+  let ?r = "ito_stop ?\<tau> t w"
+  let ?C = "brownian_common_state_cutoff Y Z n B"
+  have rt: "?r \<le> t" using t by (intro ito_stop_le) simp
+  have st: "s \<le> ?r \<longleftrightarrow> ennreal s \<le> ?\<tau> w" if "s \<in> {0<..t}" for s
+  proof -
+    have "ennreal s \<le> ennreal t" using that by (intro ennreal_leI) simp
+    then show ?thesis
+      using that by (simp add: ennreal_le_iff[OF ito_stop_nonneg, symmetric, of s] min.bounded_iff)
+  qed
+  have weighted: "(\<lambda>s. indicator {0<..t} s *\<^sub>R ?C s w) = (\<lambda>s. indicator {0<..?r} s *\<^sub>R f s)"
+  proof (rule ext)
+    fix s
+    show "indicator {0<..t} s *\<^sub>R ?C s w = indicator {0<..?r} s *\<^sub>R f s"
+    proof (cases "s \<in> {0<..t}")
+      case True
+      then have "s \<in> {0<..T}" "s \<in> {0..T}" using t by auto
+      with True st[OF True] show ?thesis
+        by (simp add: brownian_common_state_cutoff_apply[OF w] bspec[OF agree] greaterThanAtMost_iff indicator_def)
+    next
+      case False
+      then have "s \<notin> {0<..?r}" using rt by auto
+      with False show ?thesis by simp
+    qed
+  qed
+  have "set_integrable lborel {0<..?r} f"
+    by (rule set_integrable_subset[OF int]) (use rt t in auto)
+  then show "set_integrable lborel {0<..t} (\<lambda>s. ?C s w)"
+    unfolding set_integrable_def weighted .
+  show "(LINT s:{0<..t}|lborel. ?C s w) = (LINT s:{0<..?r}|lborel. f s)"
+    unfolding set_lebesgue_integral_def weighted ..
+qed
+
+lemma brownian_stopped_difference_equation:
+  assumes Y: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Y"
+    and Z: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Z"
+  obtains B E P Q J I V where
+    "predictable_process M F 0 B" "AE w in M. \<forall>s\<in>{0..T}. B s w = b s (Y s w)"
+    "predictable_process M F 0 E" "AE w in M. \<forall>s\<in>{0..T}. E s w = b s (Z s w)"
+    "predictable_process M F 0 P" "AE w in M. \<forall>s\<in>{0..T}. P s w = \<sigma> s (Y s w)"
+    "predictable_process M F 0 Q" "AE w in M. \<forall>s\<in>{0..T}. Q s w = \<sigma> s (Z s w)"
+    "ito_local_sde_integral_witness M F X (\<lambda>t _. t) T \<sigma> Y P J"
+    "ito_local_sde_integral_witness M F X (\<lambda>t _. t) T \<sigma> Z Q I"
+    "case_prod (\<lambda>s w. brownian_common_state_cutoff Y Z n P s w - brownian_common_state_cutoff Y Z n Q s w)
+      \<in> ito_L2_space energy.bracket_energy"
+    "V 0 = 0" "\<And>u. T \<le> u \<Longrightarrow> V u = V T"
+    "progressive_process M F 0 V" "adapted F V borel"
+    "AE w in M. continuous_on {0..} (\<lambda>t. V t w)"
+    "\<And>t. t \<in> {0..T} \<Longrightarrow> V t \<in> energy.ito_integral_at
+      (case_prod (\<lambda>s w. brownian_common_state_cutoff Y Z n P s w - brownian_common_state_cutoff Y Z n Q s w)) t"
+    "AE w in M. \<forall>t\<in>{0..T}.
+      Y (ito_stop (brownian_common_state_stop Y Z n) t w) w -
+        Z (ito_stop (brownian_common_state_stop Y Z n) t w) w =
+      (LINT s:{0<..t}|lborel. brownian_common_state_cutoff Y Z n B s w -
+        brownian_common_state_cutoff Y Z n E s w) + V t w"
+proof -
+  let ?\<tau> = "brownian_common_state_stop Y Z n"
+  let ?C = "brownian_common_state_cutoff Y Z n"
+  let ?\<Delta> = "\<lambda>H G s w. ?C H s w - ?C G s w"
+  obtain P J where Yint: "AE w in M. set_integrable lborel {0<..T} (\<lambda>s. b s (Y s w))"
+    and J: "ito_local_sde_integral_witness M F X (\<lambda>t _. t) T \<sigma> Y P J"
+    and Yeq: "AE w in M. \<forall>t\<in>{0..T}. Y t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) + J t w"
+    by (rule ito_local_strong_solution_onE[OF Y]) blast
+  obtain Q I where Zint: "AE w in M. set_integrable lborel {0<..T} (\<lambda>s. b s (Z s w))"
+    and I: "ito_local_sde_integral_witness M F X (\<lambda>t _. t) T \<sigma> Z Q I"
+    and Zeq: "AE w in M. \<forall>t\<in>{0..T}. Z t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Z s w)) + I t w"
+    by (rule ito_local_strong_solution_onE[OF Z]) blast
+  obtain B where B: "predictable_process M F 0 B" "AE w in M. \<forall>s\<in>{0..T}. B s w = b s (Y s w)"
+    by (rule brownian_local_drift_version[OF Y]) blast
+  obtain E where E: "predictable_process M F 0 E" "AE w in M. \<forall>s\<in>{0..T}. E s w = b s (Z s w)"
+    by (rule brownian_local_drift_version[OF Z]) blast
+  note P = ito_local_sde_integral_witnessD[OF J] and Q = ito_local_sde_integral_witnessD[OF I]
+  note L2 = brownian_stopped_diffusion_estimates(2,10,18)[OF Y Z J I, of n]
+  note stopping = brownian_common_state_stop_stopping[OF Y Z, of n]
+  obtain U where U: "AE w in M. continuous_on {0..} (\<lambda>t. U t w)"
+    "\<And>t. t \<in> {0..T} \<Longrightarrow> U t \<in> energy.ito_integral_at (case_prod (?C P)) t"
+    "AE w in M. \<forall>t\<in>{0..T}. J (ito_stop ?\<tau> t w) w = U t w"
+    by (rule energy.local_ito_integral_rep_cutoff_finite[OF predictable_ito_horizon_cut[OF P(1)] P(4) stopping L2(1)]) blast
+  obtain W where W: "AE w in M. continuous_on {0..} (\<lambda>t. W t w)"
+    "\<And>t. t \<in> {0..T} \<Longrightarrow> W t \<in> energy.ito_integral_at (case_prod (?C Q)) t"
+    "AE w in M. \<forall>t\<in>{0..T}. I (ito_stop ?\<tau> t w) w = W t w"
+    by (rule energy.local_ito_integral_rep_cutoff_finite[OF predictable_ito_horizon_cut[OF Q(1)] Q(4) stopping L2(2)]) blast
+  have diff_class: "(\<lambda>w. U t w - W t w) \<in> energy.ito_integral_at (case_prod (?\<Delta> P Q)) t"
+    if t: "t \<in> {0..T}" for t
+  proof -
+    have bounds: "0 \<le> t" "t \<le> T" using t by auto
+    interpret prefix: ito_horizon M F X "\<lambda>s _. s" t by unfold_locales (rule bounds(1))
+    note l2 = energy.horizon_input_L2[OF bounds L2(1)] energy.horizon_input_L2[OF bounds L2(2)]
+    have uw: "U t \<in> ito_L2_space M" "W t \<in> ito_L2_space M"
+      using U(2)[OF t] W(2)[OF t]
+      unfolding prefix.ito_terminal_integral_rep[OF l2(1)] prefix.ito_terminal_integral_rep[OF l2(2)]
+        prefix.ito_terminal_approx_def by blast+
+    have "energy.ito_integral_at (case_prod (?C P) - case_prod (?C Q)) t = ito_L2_class M (U t - W t)"
+      using prefix.ito_terminal_integral_linear[OF l2 U(2)[OF t] W(2)[OF t], of 1 "-1"] by simp
+    then show ?thesis using spaceN_diff[OF uw] by (simp add: ito_L2_class_def case_prod_unfold minus_fun_def)
+  qed
+  obtain V where V: "V 0 = 0" "\<And>u. T \<le> u \<Longrightarrow> V u = V T"
+    "progressive_process M F 0 V" "adapted F V borel" "AE w in M. continuous_on {0..} (\<lambda>t. V t w)"
+    "\<And>t. t \<in> {0..T} \<Longrightarrow> V t \<in> energy.ito_integral_at (case_prod (?\<Delta> P Q)) t"
+    by (rule energy.ito_integral_process_progressive_exists[OF L2(3)]) blast
+  have diff_eq: "AE w in M. \<forall>t\<in>{0..T}. U t w - W t w = V t w"
+    by (rule energy.ito_integral_process_unique[OF L2(3) diff_class V(6)], assumption+)
+      (use U(1) W(1) V(5) in \<open>eventually_elim, auto intro!: continuous_on_diff intro: continuous_on_subset\<close>)+
+  have equation: "AE w in M. \<forall>t\<in>{0..T}.
+      Y (ito_stop ?\<tau> t w) w - Z (ito_stop ?\<tau> t w) w = (LINT s:{0<..t}|lborel. ?\<Delta> B E s w) + V t w"
+    using AE_space B(2) E(2) Yint Zint Yeq Zeq U(3) W(3) diff_eq
+  proof eventually_elim
+    fix w assume w: "w \<in> space M"
+      and b: "\<forall>s\<in>{0..T}. B s w = b s (Y s w)" and e: "\<forall>s\<in>{0..T}. E s w = b s (Z s w)"
+      and yi: "set_integrable lborel {0<..T} (\<lambda>s. b s (Y s w))"
+      and zi: "set_integrable lborel {0<..T} (\<lambda>s. b s (Z s w))"
+      and y: "\<forall>t\<in>{0..T}. Y t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) + J t w"
+      and z: "\<forall>t\<in>{0..T}. Z t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Z s w)) + I t w"
+      and u: "\<forall>t\<in>{0..T}. J (ito_stop ?\<tau> t w) w = U t w"
+      and v: "\<forall>t\<in>{0..T}. I (ito_stop ?\<tau> t w) w = W t w"
+      and diff: "\<forall>t\<in>{0..T}. U t w - W t w = V t w"
+    show "\<forall>t\<in>{0..T}. Y (ito_stop ?\<tau> t w) w - Z (ito_stop ?\<tau> t w) w =
+      (LINT s:{0<..t}|lborel. ?\<Delta> B E s w) + V t w"
+    proof
+      fix t assume t: "t \<in> {0..T}"
+      let ?r = "ito_stop ?\<tau> t w"
+      have r: "?r \<in> {0..T}" using t by (auto intro: order_trans[OF ito_stop_le])
+      note bd = brownian_stopped_drift_prefix[where B=B and f="\<lambda>s. b s (Y s w)" and Y=Y and Z=Z and n=n,
+        OF w t b yi]
+      note ed = brownian_stopped_drift_prefix[where B=E and f="\<lambda>s. b s (Z s w)" and Y=Y and Z=Z and n=n,
+        OF w t e zi]
+      show "Y ?r w - Z ?r w = (LINT s:{0<..t}|lborel. ?\<Delta> B E s w) + V t w"
+        unfolding bspec[OF y r] bspec[OF z r] bspec[OF u t] bspec[OF v t]
+          set_integral_diff(2)[OF bd(1) ed(1)] bd(2) ed(2)
+        using bspec[OF diff t] by linarith
+    qed
+  qed
+  show thesis by (rule that[OF B E P(1,2) Q(1,2) J I L2(3) V equation])
+qed
+
 end
 
 end
