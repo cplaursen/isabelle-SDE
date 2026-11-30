@@ -1,6 +1,6 @@
 # Itô integration and SDEs in Isabelle/HOL
 
-An Isabelle session extending the sibling `../Brownian_Motion` project. It
+An Isabelle session extending the sibling `Brownian_Motion` project. It
 constructs the Itô integral on finite deterministic horizons for continuous
 square-integrable martingales with a supplied bracket. It extends the
 elementary isometry to all predictable finite-energy inputs and constructs
@@ -48,7 +48,7 @@ by L² completion. Brownian motion is the main concrete instance,
 with bracket t, not a fixed driver in the integral definition. The local
 branch uses the supplied bracket and local witnesses for the centered driver
 and its compensated square. It neither completes the raw filtration nor
-requires finite expected unstopped energy. See PLAN.md for the prerequisites.
+requires finite expected unstopped energy.
 
 The additive solution is `ξ + a*t + c*(X_t - X_0)` for any raw F₀-measurable
 initial value ξ, without a moment assumption. Uniqueness means equality
@@ -86,9 +86,9 @@ adaptedness and independent future increments; adaptedness alone is not
 enough. The elementary construction uses the same generic driver interface
 for the Brownian and non-unit clock examples.
 
-The [2026-11-29 final audit](PLAN.md#final-status--2026-11-29) records
-all six regression targets and separate passing verdicts for Isabelle2025-2
-source checking and the Isabelle2026 session build. The AFP kernel prototype
+The 2026-11-29 audit recorded all six original regression targets and separate
+passing verdicts for Isabelle2025-2 source checking and the Isabelle2026 session
+build. The AFP kernel prototype
 was checked in Isabelle2025-2 but not adopted: the modest proof savings do not
 justify two additional session dependencies. The public energy measure and
 raw-filtration prefix proofs remain unchanged.
@@ -96,6 +96,38 @@ raw-filtration prefix proofs remain unchanged.
 The scope does not include arbitrary semimartingales or convergence along
 arbitrary partitions, nonadditive SDE existence for general random clocks,
 weak or jump solutions, arbitrary Hilbert-valued noise, or AFP publication.
+
+## When is this enough as an SDE foundation?
+
+The target is a foundation for **scalar Brownian strong SDEs**. The existing
+existence and pathwise uniqueness theorems cover time-Borel, globally
+state-Lipschitz, linear-growth coefficients and square-integrable,
+F₀-measurable initial data in the finite-energy solution class. Once the
+[planned proofs](PLAN.md) are checked, a user should also be able to verify
+an explicit candidate with Itô’s formula or the same-driver product rule and
+identify it with the abstract solution by pathwise uniqueness. For that
+comparison, almost surely finite diffusion energy on each compact horizon
+should suffice; **finite expected energy** is still needed to put the
+candidate in the stronger solution class. Geometric Brownian motion is the
+planned example demonstrating both conclusions.
+
+**Release acceptance test.** Write a short downstream theory for a scalar SDE
+not used to develop the library. Using only the public API, verify a solution
+and conclude pathwise uniqueness on a finite horizon. The user should prove
+facts about their coefficients, measurability and integrability, not rebuild
+stopping sequences or manipulate Picard representatives. If those internals
+are needed, improve the interface before expanding the scope. Multidimensional
+noise, weak solutions, jumps and general semimartingale drivers are not release
+requirements for this target.
+
+**Next extension after that test:** quantify stability under changes in initial
+data. For two solutions with the same coefficients and Brownian driver, bound
+the expected squared supremum of their difference on `[0,T]` by a constant
+times the expected squared difference of their initial values. If superlinear
+coefficients are the intended application, prioritize locally Lipschitz
+existence up to explosion instead: local *energy* relaxes an integrability
+requirement, not the coefficient hypotheses, and does not give a solution up
+to a random lifetime.
 
 ## Layout / dependency order
 
@@ -294,8 +326,7 @@ bracket kernel. All terms vanish pointwise at the sole prefix when `T = 0`.
 The two-cell scaled Brownian regression checks the formula against the
 actual non-unit integral clock. The separate clock-transport regression
 checks the signed value `-16t` on every prefix when integrating `-1` against
-the clock of the input `-2` against `2W`. See PLAN.md for the finite and
-local formula milestones and their separate regression evidence.
+the clock of the input `-2` against `2W`.
 
 `ito_horizon.scalar_ito_formula_finite_associate` retains the same progressive
 stochastic term `I` in the formula: each slice belongs both to the integral
