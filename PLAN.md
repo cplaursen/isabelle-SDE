@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 16. Next open: 17.**
+**Last verified: 17. Next open: 18.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -114,9 +114,14 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Examples.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (18254 ms) for the example checkpoint. Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Cached I/R checks covered `μ = σ = 1` with only a finite-horizon competitor, `σ = 0`, and `T = 0` (including a.s. initial equality with 1 using Brownian initial equality a.s.), and confirmed the all-time quantifier order for both predicates. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (3:21 session elapsed).
 
-## 17–24. Same-driver covariation, then integration by parts
+17. **Signed cross-energy.** Proved in `thys/Ito_Covariation.thy`, which imports only `Ito_Formula` and is registered immediately after it in `ROOT`. The signed and absolute prefixes integrate against the supplied bracket on `(0,min(t,T)]`, so both vanish for `t ≤ 0` and are frozen after `T`.
+    - `ito_horizon.ito_abs_cross_prefix_moment` gives integrability and the exact expectation of the raw terminal absolute prefix. Cauchy–Schwarz on `bracket_energy` bounds the squared expectation by the product of the two separate squared energies, without requiring `H G` to have finite squared energy.
+    - `ito_horizon.ito_cross_prefix_integrable` gives set-integrability of the signed and absolute products at every horizon prefix on one full event. `ito_horizon.ito_cross_prefix_variation` bounds total variation at every prefix by its absolute cross-integral on one full event, including partitions that do not attain the endpoints. The raw prefix is not claimed to be predictable.
 
-17. **Signed cross-energy.** Start `Ito_Covariation` importing `Ito_Formula` (and the generic bridge as needed), not the SDE or Brownian theories. For predictable finite-energy `H,G` on `[0,T]`, prove `E ∫|HG| dA < ∞` by Cauchy–Schwarz. Obtain the signed prefix integral and bound its total variation by `∫|HG| dA`. Do not require `HG` to have finite *squared* energy.
+    Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Covariation.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (4899 ms). Diagnostics found 0 errors, and the admission query found 0 `sorry`/`oops`. Cached I/R smoke checks covered both pointwise caps and the variation bound at prefix zero, including `T = 0`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (3:35 session elapsed). The next dependent-example source checkpoint is 24.
+
+## 18–24. Same-driver covariation, then integration by parts
+
 18. **Predictable cross-bracket.** Let `J=∫H dX`, `K=∫G dX`. Use the existing brackets of the integrals of `H+G` and `H−G`. Their difference divided by four supplies a predictable version `C`; identify it with `∫₀ᵗ HG dA` simultaneously on the horizon. Output a normalized, frozen process with a.s. continuous finite-variation paths, not an increasing clock.
 19. **Algebra and compensation.** Use 18, finite-integral linearity and polarization of the two compensated squares to prove `JK−C` is a true martingale on the frozen horizon. Export invariance under energy-AE input changes and indistinguishable process versions, symmetry, bilinearity and the diagonal bracket identity. State version comparisons up to indistinguishability, not pointwise equality.
 20. **Cross-increment sums.** Polarize the finite sums along the same capped dyadic grid. Use the existing uniform-in-probability square-variation convergence for the sum and difference and 18 to prove uniform convergence in probability to `C` on `[0,T]`. Do not claim convergence on arbitrary partitions.

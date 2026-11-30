@@ -16,6 +16,7 @@ session Ito_Integral = Brownian_Motion +
     Ito_Local_SDE
     Ito_Finite_Variation
     Ito_Formula
+    Ito_Covariation
     Ito_S2
     Ito_SDE
     Ito_Local_SDE_Comparison
