@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 19. Next open: 20.**
+**Last verified: 20. Next open: 21.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -137,9 +137,11 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Covariation.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (29/29 theories, 411 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:34 session elapsed). Proofs by glm-5.3 flash (main compensation lemma) and kimi-k3.1-pro (the eight corollaries); skeleton by gpt-6.2-astra. The next dependent-example source checkpoint is 24.
 
-## 20–24. Same-driver covariation, then integration by parts
+20. **Cross-increment sums.** Proved in `thys/Ito_Covariation.thy`, with no new imports or session entries. `ito_cross_qvar` sums products of increments along the capped dyadic grid, including the unfinished cell. `ito_cross_qvar_polarization` gives the exact quarter-difference of the quadratic sums for `J+K` and `J−K`. `ito_horizon.ito_cross_qvar_uniform_in_probability` proves uniform convergence in probability to the supplied cross-bracket `C` on `[0,T]`, with a measurable version of the supremum error. `ito_horizon.ito_cross_qvar_uniform_AE_subsequence` gives one strictly increasing resolution subsequence converging almost surely uniformly. Neither result asserts convergence along arbitrary partitions.
 
-20. **Cross-increment sums.** Polarize the finite sums along the same capped dyadic grid. Use the existing uniform-in-probability square-variation convergence for the sum and difference and 18 to prove uniform convergence in probability to `C` on `[0,T]`. Do not claim convergence on arbitrary partitions.
+    Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Covariation.thy --command-timeout 20` followed by `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (29/29 theories, 2926 ms), with 0 diagnostic errors and 0 `sorry`/`oops`. Separately, Isabelle2026 `./scripts/build.sh` passed (3:56 session elapsed). The next dependent-example source checkpoint is 24.
+
+## 21–24. Local stochastic cross terms and integration by parts
 21. **Local stochastic cross terms.** Take predictable versions of `J,K`; pathwise boundedness on compacts gives finite path energy of `JG` and `KH` on `[0,T]`. Obtain their cut-off local integrals. Package the local linearity needed to combine them by passing to common stopped finite-energy stages, applying finite linearity and removing stops. No fourth-moment hypothesis.
 22. **Product identity.** Apply the existing local scalar square formula to `J+K` and `J−K`, subtract and divide by four. Identify stochastic terms using 21 and the correction using 18. Output `J_t K_t = ∫₀ᵗ J_s G_s dX_s + ∫₀ᵗ K_s H_s dX_s + C_t` on one full event for every prefix. `J,K` here are the zero-initial integral representatives.
 23. **Finite-energy corollary.** Only under finite expected energy of *both* weighted inputs, apply 02 to replace the two local terms in 22 by normalized finite-horizon integrals. Preserve the simultaneous equality.

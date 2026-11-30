@@ -967,6 +967,539 @@ proof -
   qed
 qed
 
+subsection \<open>Cross-increment sums on the capped dyadic grid\<close>
+
+definition ito_cross_qvar ::
+  "(real \<Rightarrow> 'a \<Rightarrow> real) \<Rightarrow> (real \<Rightarrow> 'a \<Rightarrow> real) \<Rightarrow>
+    real \<Rightarrow> nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" where
+  "ito_cross_qvar J K u n t w =
+    (let d = (\<lambda>k::nat. min t (u * real k / 2^n)) in
+      \<Sum>k<2^n. (J (d (Suc k)) w - J (d k) w) * (K (d (Suc k)) w - K (d k) w))"
+
+lemma ito_cross_qvar_polarization:
+  "ito_cross_qvar J K u n t w =
+    (capped_dyadic_qvar (\<lambda>s w. J s w + K s w) u n t w -
+     capped_dyadic_qvar (\<lambda>s w. J s w - K s w) u n t w) / 4"
+proof -
+  have cell: "((J (min t (u * (1 + real k) / 2 ^ n)) w
+        + K (min t (u * (1 + real k) / 2 ^ n)) w)
+      - (J (min t (u * real k / 2 ^ n)) w + K (min t (u * real k / 2 ^ n)) w))\<^sup>2
+      - ((J (min t (u * (1 + real k) / 2 ^ n)) w
+        - K (min t (u * (1 + real k) / 2 ^ n)) w)
+      - (J (min t (u * real k / 2 ^ n)) w - K (min t (u * real k / 2 ^ n)) w))\<^sup>2
+    = 4 * ((J (min t (u * (1 + real k) / 2 ^ n)) w - J (min t (u * real k / 2 ^ n)) w)
+      * (K (min t (u * (1 + real k) / 2 ^ n)) w - K (min t (u * real k / 2 ^ n)) w))"
+    for k :: nat
+    by algebra
+  show ?thesis
+    unfolding ito_cross_qvar_def capped_dyadic_qvar_def qvar_def
+    apply (simp add: sum_subtractf[symmetric] sum_distrib_right cell)
+    apply (rule sum.cong)
+    apply simp_all
+    done
+qed
+
+theorem ito_cross_qvar_uniform_in_probability:
+  assumes H: "predictable_process M F 0 H" and G: "predictable_process M F 0 G"
+    and H2: "case_prod H \<in> ito_L2_space bracket_energy"
+    and G2: "case_prod G \<in> ito_L2_space bracket_energy"
+    and J: "progressive_process M F 0 J" "\<And>t. T \<le> t \<Longrightarrow> J t = J T"
+      "\<And>t. t \<in> {0..T} \<Longrightarrow> J t \<in> ito_integral_at (case_prod H) t"
+      "AE w in M. continuous_on {0..T} (\<lambda>t. J t w)"
+    and K: "progressive_process M F 0 K" "\<And>t. T \<le> t \<Longrightarrow> K t = K T"
+      "\<And>t. t \<in> {0..T} \<Longrightarrow> K t \<in> ito_integral_at (case_prod G) t"
+      "AE w in M. continuous_on {0..T} (\<lambda>t. K t w)"
+    and C: "predictable_process M F 0 C"
+      "AE w in M. \<forall>t\<ge>0. C t w = ito_cross_prefix H G t w"
+  obtains S :: "nat \<Rightarrow> 'a \<Rightarrow> real" where
+    "\<And>n. S n \<in> borel_measurable M" "\<And>n w. 0 \<le> S n w"
+    "AE w in M. \<forall>n. S n w = (SUP t\<in>{0..T}. \<bar>ito_cross_qvar J K T n t w - C t w\<bar>)"
+    "\<And>e. 0 < e \<Longrightarrow> (\<lambda>n. measure M {w\<in>space M. e < S n w}) \<longlonglongrightarrow> 0"
+proof -
+  let ?U = "\<lambda>s w. H s w + G s w"
+  let ?V = "\<lambda>s w. H s w - G s w"
+  have U2: "case_prod ?U \<in> ito_L2_space bracket_energy"
+    using spaceN_add[OF H2 G2] by (simp add: case_prod_unfold plus_fun_def)
+  have V2: "case_prod ?V \<in> ito_L2_space bracket_energy"
+    using spaceN_diff[OF H2 G2] by (simp add: case_prod_unfold minus_fun_def)
+  obtain Zp Bp where p: "Zp 0 = 0" "Bp 0 = 0" "\<And>t. T \<le> t \<Longrightarrow> Zp t = Zp T"
+    "\<And>t. T \<le> t \<Longrightarrow> Bp t = Bp T" "progressive_process M F 0 Zp"
+    "\<And>t. t \<in> {0..T} \<Longrightarrow> Zp t \<in> ito_integral_at (case_prod ?U) t"
+    "ito_driver M F Zp Bp"
+    "AE w in M. \<forall>t\<ge>0. bracket.ito_path_energy ?U (min t T) w < top \<and>
+      Bp t w = enn2real (bracket.ito_path_energy ?U (min t T) w)"
+    by (rule ito_integral_process_bracket_exists[OF predictable_process.add_predictable[OF H G] U2]) blast
+  obtain Zm Bm where m: "Zm 0 = 0" "Bm 0 = 0" "\<And>t. T \<le> t \<Longrightarrow> Zm t = Zm T"
+    "\<And>t. T \<le> t \<Longrightarrow> Bm t = Bm T" "progressive_process M F 0 Zm"
+    "\<And>t. t \<in> {0..T} \<Longrightarrow> Zm t \<in> ito_integral_at (case_prod ?V) t"
+    "ito_driver M F Zm Bm"
+    "AE w in M. \<forall>t\<ge>0. bracket.ito_path_energy ?V (min t T) w < top \<and>
+      Bm t w = enn2real (bracket.ito_path_energy ?V (min t T) w)"
+    by (rule ito_integral_process_bracket_exists[OF predictable_process.diff_predictable[OF H G] V2]) blast
+  have jL2: "J t \<in> ito_L2_space M" if t: "t \<in> {0..T}" for t
+  proof -
+    from t have t': "0 \<le> t" "t \<le> T" by auto
+    interpret S: ito_horizon M F X A t by unfold_locales (rule t'(1))
+    note HS = horizon_input_L2[OF t' H2]
+    have "J t \<in> ito_L2_space M"
+      using J(3)[OF t] unfolding S.ito_terminal_integral_rep[OF HS] S.ito_terminal_approx_def by blast
+    then show ?thesis .
+  qed
+  have kL2: "K t \<in> ito_L2_space M" if t: "t \<in> {0..T}" for t
+  proof -
+    from t have t': "0 \<le> t" "t \<le> T" by auto
+    interpret S: ito_horizon M F X A t by unfold_locales (rule t'(1))
+    note GS = horizon_input_L2[OF t' G2]
+    have "K t \<in> ito_L2_space M"
+      using K(3)[OF t] unfolding S.ito_terminal_integral_rep[OF GS] S.ito_terminal_approx_def by blast
+    then show ?thesis .
+  qed
+  have plusrep: "(\<lambda>w. J t w + K t w) \<in> ito_integral_at (case_prod ?U) t" if t: "t \<in> {0..T}" for t
+  proof -
+    from t have t': "0 \<le> t" "t \<le> T" by auto
+    interpret S: ito_horizon M F X A t by unfold_locales (rule t'(1))
+    note HS = horizon_input_L2[OF t' H2] and GS = horizon_input_L2[OF t' G2]
+    have "ito_integral_at (case_prod H + case_prod G) t = ito_L2_class M (J t + K t)"
+      using S.ito_terminal_integral_linear[OF HS GS J(3)[OF t] K(3)[OF t], of 1 1] by simp
+    then show ?thesis using spaceN_add[OF jL2[OF t] kL2[OF t]]
+      by (simp add: ito_L2_class_def case_prod_unfold plus_fun_def)
+  qed
+  have minusrep: "(\<lambda>w. J t w - K t w) \<in> ito_integral_at (case_prod ?V) t" if t: "t \<in> {0..T}" for t
+  proof -
+    from t have t': "0 \<le> t" "t \<le> T" by auto
+    interpret S: ito_horizon M F X A t by unfold_locales (rule t'(1))
+    note HS = horizon_input_L2[OF t' H2] and GS = horizon_input_L2[OF t' G2]
+    have "ito_integral_at (case_prod H - case_prod G) t = ito_L2_class M (J t - K t)"
+      using S.ito_terminal_integral_linear[OF HS GS J(3)[OF t] K(3)[OF t], of 1 "-1"] by simp
+    then show ?thesis using spaceN_diff[OF jL2[OF t] kL2[OF t]]
+      by (simp add: ito_L2_class_def case_prod_unfold minus_fun_def)
+  qed
+  interpret P: ito_driver M F Zp Bp by (rule p(7))
+  interpret N: ito_driver M F Zm Bm by (rule m(7))
+  have zpc: "AE w in M. continuous_on {0..T} (\<lambda>t. Zp t w)"
+    using P.X_continuous by eventually_elim (auto intro: continuous_on_subset)
+  have zmc: "AE w in M. continuous_on {0..T} (\<lambda>t. Zm t w)"
+    using N.X_continuous by eventually_elim (auto intro: continuous_on_subset)
+  have sumc: "AE w in M. continuous_on {0..T} (\<lambda>t. J t w + K t w)"
+    using J(4) K(4) by eventually_elim (auto intro!: continuous_intros)
+  have diffc: "AE w in M. continuous_on {0..T} (\<lambda>t. J t w - K t w)"
+    using J(4) K(4) by eventually_elim (auto intro!: continuous_intros)
+  have eq_p: "AE w in M. \<forall>t\<in>{0..T}. Zp t w = J t w + K t w"
+  proof (rule ito_integral_process_unique[OF U2 _ _ zpc sumc])
+    fix t assume t: "t \<in> {0..T}"
+    from p show "Zp t \<in> ito_integral_at (case_prod ?U) t" using t by blast
+  next
+    fix t assume t: "t \<in> {0..T}"
+    show "(\<lambda>w. J t w + K t w) \<in> ito_integral_at (case_prod ?U) t" by (rule plusrep[OF t])
+  qed
+  have eq_m: "AE w in M. \<forall>t\<in>{0..T}. Zm t w = J t w - K t w"
+  proof (rule ito_integral_process_unique[OF V2 _ _ zmc diffc])
+    fix t assume t: "t \<in> {0..T}"
+    from m show "Zm t \<in> ito_integral_at (case_prod ?V) t" using t by blast
+  next
+    fix t assume t: "t \<in> {0..T}"
+    show "(\<lambda>w. J t w - K t w) \<in> ito_integral_at (case_prod ?V) t" by (rule minusrep[OF t])
+  qed
+  have pol4: "AE w in M. \<forall>t\<ge>0. (Bp t w - Bm t w) / 4 = ito_cross_prefix H G t w"
+    by (rule ito_cross_bracket_from_polarization(4)[OF H G H2 G2 p(7) p(2) p(4) p(8) m(7) m(2) m(4) m(8)])
+  have cpolar: "AE w in M. \<forall>t\<ge>0. C t w = (Bp t w - Bm t w) / 4"
+    using pol4 C(2) by eventually_elim auto
+  obtain Sp where Spm: "\<And>n. Sp n \<in> borel_measurable M" and Sp0: "\<And>n w. 0 \<le> Sp n w"
+    and Spsup: "AE w in M. \<forall>n. Sp n w =
+      (SUP t\<in>{0..T}. \<bar>capped_dyadic_qvar Zp T n t w - Bp t w\<bar>)"
+    and Sptail: "\<And>e. 0 < e \<Longrightarrow> (\<lambda>n. measure M {w\<in>space M. e < Sp n w}) \<longlonglongrightarrow> 0"
+    by (rule P.capped_dyadic_qvar_uniform_in_probability[OF horizon_nonnegative]) blast
+  obtain Sm where Smm: "\<And>n. Sm n \<in> borel_measurable M" and Sm0: "\<And>n w. 0 \<le> Sm n w"
+    and Smsup: "AE w in M. \<forall>n. Sm n w =
+      (SUP t\<in>{0..T}. \<bar>capped_dyadic_qvar Zm T n t w - Bm t w\<bar>)"
+    and Smtail: "\<And>e. 0 < e \<Longrightarrow> (\<lambda>n. measure M {w\<in>space M. e < Sm n w}) \<longlonglongrightarrow> 0"
+    by (rule N.capped_dyadic_qvar_uniform_in_probability[OF horizon_nonnegative]) blast
+  have qcont: "continuous_on {0..T} (\<lambda>t. ito_cross_qvar J K T n t w)"
+    if jc: "continuous_on {0..T} (\<lambda>t. J t w)"
+    and kc: "continuous_on {0..T} (\<lambda>t. K t w)" for n w
+  proof -
+    have capJ: "continuous_on {0..T} (\<lambda>t. J (min t (T * real j / 2^n)) w)" for j :: nat
+    proof -
+      let ?c = "\<lambda>t::real. min t (T * real j / 2^n)"
+      have "?c ` {0..T} \<subseteq> {0..T}" using horizon_nonnegative by auto
+      then have "continuous_on (?c ` {0..T}) (\<lambda>t. J t w)"
+        by (rule continuous_on_subset[OF jc])
+      then show ?thesis using continuous_on_compose[of "{0..T}" ?c "\<lambda>t. J t w"]
+        by (simp add: comp_def continuous_intros)
+    qed
+    have capK: "continuous_on {0..T} (\<lambda>t. K (min t (T * real j / 2^n)) w)" for j :: nat
+    proof -
+      let ?c = "\<lambda>t::real. min t (T * real j / 2^n)"
+      have "?c ` {0..T} \<subseteq> {0..T}" using horizon_nonnegative by auto
+      then have "continuous_on (?c ` {0..T}) (\<lambda>t. K t w)"
+        by (rule continuous_on_subset[OF kc])
+      then show ?thesis using continuous_on_compose[of "{0..T}" ?c "\<lambda>t. K t w"]
+        by (simp add: comp_def continuous_intros)
+    qed
+    show ?thesis unfolding ito_cross_qvar_def Let_def
+      by (intro continuous_intros capJ capK)
+  qed
+  show thesis
+  proof (cases "T = 0")
+    case True
+    show ?thesis
+    proof (rule that[of "\<lambda>_ _. 0"])
+      show "AE w in M. \<forall>n. 0 = (SUP t\<in>{0..T}. \<bar>ito_cross_qvar J K T n t w - C t w\<bar>)"
+        using cpolar
+      proof eventually_elim
+        fix w assume c: "\<forall>t\<ge>0. C t w = (Bp t w - Bm t w) / 4"
+        have "C 0 w = 0" using c[rule_format, of 0] p(2) m(2) by simp
+        then show "\<forall>n. 0 = (SUP t\<in>{0..T}. \<bar>ito_cross_qvar J K T n t w - C t w\<bar>)"
+          by (simp add: True ito_cross_qvar_def)
+      qed
+    qed simp_all
+  next
+    case False
+    then have pos: "0 < T" using horizon_nonnegative by simp
+    interpret G: horizon_sq_int_martingale M F X T
+      by (intro horizon_sq_int_martingale.intro[OF X_martingale]
+          horizon_sq_int_martingale_axioms.intro pos prob_space_axioms X_square_integrable)
+    interpret jP: progressive_process M F 0 J by (rule J(1))
+    interpret kP: progressive_process M F 0 K by (rule K(1))
+    interpret cP: predictable_process M F 0 C by (rule C(1))
+    have aJ: "adapted F J borel"
+      by (rule adapted_iff_afp_adapted_process[THEN iffD2]; rule jP.adapted_process_axioms)
+    have aK: "adapted F K borel"
+      by (rule adapted_iff_afp_adapted_process[THEN iffD2]; rule kP.adapted_process_axioms)
+    have aC: "adapted F C borel"
+      by (rule adapted_iff_afp_adapted_process[THEN iffD2]; rule cP.adapted_process_axioms)
+    have qm: "ito_cross_qvar J K T n t \<in> borel_measurable M" if t: "0 \<le> t" for n t
+    proof -
+      have pts: "0 \<le> min t (T * real k / 2^n)" for k :: nat
+        using t horizon_nonnegative by simp
+      have jm: "J (min t (T * real k / 2^n)) \<in> borel_measurable M" for k :: nat
+        by (rule measurable_F_imp_M[OF adaptedD[OF aJ pts]])
+      have km: "K (min t (T * real k / 2^n)) \<in> borel_measurable M" for k :: nat
+        by (rule measurable_F_imp_M[OF adaptedD[OF aK pts]])
+      show ?thesis unfolding ito_cross_qvar_def Let_def using jm km by measurable
+    qed
+    let ?I = "{(l,k::nat). k \<le> 2^l}"
+    let ?h = "\<lambda>n t w. \<bar>ito_cross_qvar J K T n t w - C t w\<bar>"
+    let ?S = "\<lambda>n w. enn2real (SUP (l,k)\<in>?I. ennreal (?h n (G.dy l k) w))"
+    have dp: "G.dy l k \<in> {0..T}" if "k \<le> 2^l" for l k
+      using G.dy_nonneg G.dy_le_u[OF that] by simp
+    have Sm: "?S n \<in> borel_measurable M" for n
+    proof (intro borel_measurable_enn2real borel_measurable_SUP)
+      show "countable ?I" by simp
+      fix z assume "z \<in> ?I"
+      then obtain l k where z: "z = (l,k)" by (cases z) auto
+      have t: "0 \<le> G.dy l k" by (rule G.dy_nonneg)
+      show "(\<lambda>w. case z of (l,k) \<Rightarrow> ennreal (?h n (G.dy l k) w)) \<in> borel_measurable M"
+        unfolding z case_prod_conv using qm[OF t] measurable_F_imp_M[OF adaptedD[OF aC t]] by measurable
+    qed
+    have S0: "0 \<le> ?S n w" for n w by simp
+    have seq: "AE w in M. \<forall>n. ?S n w = (SUP t\<in>{0..T}. ?h n t w)"
+      using cpolar J(4) K(4) P.A_paths N.A_paths
+    proof eventually_elim
+      fix w assume cp: "\<forall>t\<ge>0. C t w = (Bp t w - Bm t w) / 4"
+        and jc: "continuous_on {0..T} (\<lambda>t. J t w)"
+        and kc: "continuous_on {0..T} (\<lambda>t. K t w)"
+        and bp: "Bp 0 w = 0 \<and> continuous_on {0..} (\<lambda>t. Bp t w) \<and>
+          (\<forall>s t. 0 \<le> s \<longrightarrow> s \<le> t \<longrightarrow> Bp s w \<le> Bp t w)"
+        and bm: "Bm 0 w = 0 \<and> continuous_on {0..} (\<lambda>t. Bm t w) \<and>
+          (\<forall>s t. 0 \<le> s \<longrightarrow> s \<le> t \<longrightarrow> Bm s w \<le> Bm t w)"
+      have bpc: "continuous_on {0..T} (\<lambda>t. Bp t w)"
+        by (rule continuous_on_subset[OF bp[THEN conjunct2, THEN conjunct1]]) auto
+      have bmc: "continuous_on {0..T} (\<lambda>t. Bm t w)"
+        by (rule continuous_on_subset[OF bm[THEN conjunct2, THEN conjunct1]]) auto
+      have bc: "continuous_on {0..T} (\<lambda>t. (Bp t w - Bm t w) / 4)"
+        using bpc bmc by (intro continuous_intros; simp_all)
+      have cc: "continuous_on {0..T} (\<lambda>t. C t w)"
+        by (rule continuous_on_cong[THEN iffD2, OF refl _ bc]) (use cp in auto)
+      show "\<forall>n. ?S n w = (SUP t\<in>{0..T}. ?h n t w)"
+      proof
+        fix n
+        have c: "continuous_on {0..T} (\<lambda>t. ?h n t w)"
+          by (intro continuous_intros cc qcont[OF jc kc])
+        have ne: "{0..T} \<noteq> {}" using horizon_nonnegative by simp
+        from continuous_attains_sup[OF compact_Icc ne c]
+        obtain t where t: "t \<in> {0..T}" and max: "\<And>u. u \<in> {0..T} \<Longrightarrow> ?h n u w \<le> ?h n t w" by blast
+        let ?E = "SUP (l,k)\<in>?I. ennreal (?h n (G.dy l k) w)"
+        have upper: "?E \<le> ennreal (?h n t w)" by (rule SUP_least) (auto intro: ennreal_leI max dp)
+        let ?k = "\<lambda>l. nat \<lfloor>t * 2^l / T\<rfloor>"
+        have idx: "?k l \<le> 2^l" for l using G.dy_floor_idx[of t l] t by simp
+        have lim: "(\<lambda>l. ?h n (G.dy l (?k l)) w) \<longlonglongrightarrow> ?h n t w"
+          using c t dp[OF idx] G.dy_floor_tendsto[of t]
+          unfolding continuous_on_sequentially comp_def by simp
+        have "ennreal (?h n (G.dy l (?k l)) w) \<le> ?E" for l
+          by (rule SUP_upper2[where i="(l, ?k l)"]) (use idx in simp_all)
+        then have "ennreal (?h n t w) \<le> ?E"
+          by (intro LIMSEQ_le_const2[OF tendsto_ennrealI[OF lim]]) blast
+        then have "?E = ennreal (?h n t w)" by (rule antisym[OF upper])
+        moreover have "(SUP u\<in>{0..T}. ?h n u w) = ?h n t w"
+          by (rule cSup_eq_maximum) (use t max in auto)
+        ultimately show "?S n w = (SUP u\<in>{0..T}. ?h n u w)" by simp
+      qed
+    qed
+    let ?hp = "\<lambda>n t w. \<bar>capped_dyadic_qvar Zp T n t w - Bp t w\<bar>"
+    let ?hm = "\<lambda>n t w. \<bar>capped_dyadic_qvar Zm T n t w - Bm t w\<bar>"
+    have bound: "AE w in M. \<forall>n. ?S n w \<le> (Sp n w + Sm n w) / 4"
+      using seq Spsup Smsup eq_p eq_m cpolar J(4) K(4) P.X_continuous N.X_continuous P.A_paths N.A_paths
+    proof eventually_elim
+      fix w assume se: "\<forall>n. ?S n w = (SUP t\<in>{0..T}. ?h n t w)"
+        and pe: "\<forall>n. Sp n w = (SUP t\<in>{0..T}. ?hp n t w)"
+        and me: "\<forall>n. Sm n w = (SUP t\<in>{0..T}. ?hm n t w)"
+        and zp: "\<forall>t\<in>{0..T}. Zp t w = J t w + K t w"
+        and zm: "\<forall>t\<in>{0..T}. Zm t w = J t w - K t w"
+        and cp: "\<forall>t\<ge>0. C t w = (Bp t w - Bm t w) / 4"
+        and jc: "continuous_on {0..T} (\<lambda>t. J t w)"
+        and kc: "continuous_on {0..T} (\<lambda>t. K t w)"
+        and zpc': "continuous_on {0..} (\<lambda>t. Zp t w)"
+        and zmc': "continuous_on {0..} (\<lambda>t. Zm t w)"
+        and bp: "Bp 0 w = 0 \<and> continuous_on {0..} (\<lambda>t. Bp t w) \<and>
+          (\<forall>s t. 0 \<le> s \<longrightarrow> s \<le> t \<longrightarrow> Bp s w \<le> Bp t w)"
+        and bm: "Bm 0 w = 0 \<and> continuous_on {0..} (\<lambda>t. Bm t w) \<and>
+          (\<forall>s t. 0 \<le> s \<longrightarrow> s \<le> t \<longrightarrow> Bm s w \<le> Bm t w)"
+      have zpc: "continuous_on {0..T} (\<lambda>t. Zp t w)"
+        using zpc' by (auto intro: continuous_on_subset)
+      have zmc: "continuous_on {0..T} (\<lambda>t. Zm t w)"
+        using zmc' by (auto intro: continuous_on_subset)
+      have bpc: "continuous_on {0..T} (\<lambda>t. Bp t w)"
+        by (rule continuous_on_subset[OF bp[THEN conjunct2, THEN conjunct1]]) auto
+      have bmc: "continuous_on {0..T} (\<lambda>t. Bm t w)"
+        by (rule continuous_on_subset[OF bm[THEN conjunct2, THEN conjunct1]]) auto
+      have bc: "continuous_on {0..T} (\<lambda>t. (Bp t w - Bm t w) / 4)"
+        using bpc bmc by (intro continuous_intros; simp_all)
+      have cc: "continuous_on {0..T} (\<lambda>t. C t w)"
+        by (rule continuous_on_cong[THEN iffD2, OF refl _ bc]) (use cp in auto)
+      have pbd: "?hp n t w \<le> Sp n w" if t: "t \<in> {0..T}" for n t
+        unfolding pe[rule_format]
+        by (intro cSUP_upper that bounded_imp_bdd_above compact_imp_bounded
+            compact_continuous_image compact_Icc continuous_intros
+            capped_dyadic_qvar_continuous[where Y=Zp and w=w, OF horizon_nonnegative zpc] bpc)
+      have mbd: "?hm n t w \<le> Sm n w" if t: "t \<in> {0..T}" for n t
+        unfolding me[rule_format]
+        by (intro cSUP_upper that bounded_imp_bdd_above compact_imp_bounded
+            compact_continuous_image compact_Icc continuous_intros
+            capped_dyadic_qvar_continuous[where Y=Zm and w=w, OF horizon_nonnegative zmc] bmc)
+      have point: "?h n t w \<le> (Sp n w + Sm n w) / 4" if t: "t \<in> {0..T}" for n t
+      proof -
+        have cap: "min t (T * real k / 2^n) \<in> {0..T}" for k :: nat
+          using t horizon_nonnegative by auto
+        have qp: "capped_dyadic_qvar (\<lambda>s w. J s w + K s w) T n t w = capped_dyadic_qvar Zp T n t w"
+          unfolding capped_dyadic_qvar_def qvar_def by (simp only: zp[rule_format, OF cap])
+        have qm': "capped_dyadic_qvar (\<lambda>s w. J s w - K s w) T n t w = capped_dyadic_qvar Zm T n t w"
+          unfolding capped_dyadic_qvar_def qvar_def by (simp only: zm[rule_format, OF cap])
+        have tri: "\<bar>(a-b)/4\<bar> \<le> (\<bar>a\<bar> + \<bar>b\<bar>) / 4" for a b :: real
+          using abs_triangle_ineq4[of a b] by (simp add: abs_divide)
+        have err0: "ito_cross_qvar J K T n t w - C t w =
+          ((capped_dyadic_qvar Zp T n t w - Bp t w) -
+            (capped_dyadic_qvar Zm T n t w - Bm t w))/4"
+          using cp[rule_format, of t] t
+          by (simp add: ito_cross_qvar_polarization qp qm'; algebra)
+        have err: "?h n t w = \<bar>((capped_dyadic_qvar Zp T n t w - Bp t w) -
+          (capped_dyadic_qvar Zm T n t w - Bm t w))/4\<bar>"
+          by (simp add: err0)
+        have "\<bar>(capped_dyadic_qvar Zp T n t w - Bp t w -
+          (capped_dyadic_qvar Zm T n t w - Bm t w))/4\<bar>
+          \<le> (\<bar>capped_dyadic_qvar Zp T n t w - Bp t w\<bar> +
+            \<bar>capped_dyadic_qvar Zm T n t w - Bm t w\<bar>)/4"
+          by (rule tri)
+        also have "\<dots> \<le> (Sp n w + Sm n w)/4"
+          by (intro divide_right_mono add_mono pbd[OF t, of n] mbd[OF t, of n]) simp
+        finally show ?thesis unfolding err .
+      qed
+      show "\<forall>n. ?S n w \<le> (Sp n w + Sm n w) / 4"
+      proof
+        fix n
+        have c: "continuous_on {0..T} (\<lambda>t. ?h n t w)"
+          by (intro continuous_intros cc qcont[OF jc kc])
+        have ne: "{0..T} \<noteq> {}" using horizon_nonnegative by simp
+        from continuous_attains_sup[OF compact_Icc ne c]
+        obtain t where t: "t \<in> {0..T}" and max: "\<And>u. u \<in> {0..T} \<Longrightarrow> ?h n u w \<le> ?h n t w" by blast
+        have "(SUP u\<in>{0..T}. ?h n u w) = ?h n t w"
+          by (rule cSup_eq_maximum) (use t max in auto)
+        then show "?S n w \<le> (Sp n w + Sm n w) / 4"
+          using se[rule_format, of n] point[OF t] by simp
+      qed
+    qed
+    let ?E = "\<lambda>e n. {w\<in>space M. e < ?S n w}"
+    let ?EP = "\<lambda>e n. {w\<in>space M. e < Sp n w}"
+    let ?EM = "\<lambda>e n. {w\<in>space M. e < Sm n w}"
+    have Em: "?E e n \<in> sets M" for e n using Sm[of n] by measurable
+    have EPm: "?EP e n \<in> sets M" for e n using Spm[of n] by measurable
+    have EMm: "?EM e n \<in> sets M" for e n using Smm[of n] by measurable
+    have sub: "AE w in M. w \<in> ?E e n \<longrightarrow> w \<in> ?EP (2*e) n \<union> ?EM (2*e) n" for e n
+      using bound
+    proof eventually_elim
+      fix w assume b: "\<forall>n. ?S n w \<le> (Sp n w + Sm n w) / 4"
+      show "w \<in> ?E e n \<longrightarrow> w \<in> ?EP (2*e) n \<union> ?EM (2*e) n"
+      proof
+        assume we: "w \<in> ?E e n"
+        then have lt: "e < ?S n w" by simp
+        have "2*e < Sp n w \<or> 2*e < Sm n w"
+        proof (cases "2*e < Sp n w")
+          case True then show ?thesis by simp
+        next
+          case False
+          have sb: "4 * ?S n w \<le> Sp n w + Sm n w"
+            using mult_left_mono[OF b[rule_format, of n], of 4] by simp
+          have eb: "4 * e < 4 * ?S n w"
+            by (rule mult_strict_left_mono[OF lt]) simp
+          have sp: "Sp n w \<le> 2*e" using False by simp
+          have "2*e < Sm n w" using sb eb sp by linarith
+          then show ?thesis by simp
+        qed
+        then show "w \<in> ?EP (2*e) n \<union> ?EM (2*e) n" using we by auto
+      qed
+    qed
+    have measure_bound: "measure M (?E e n) \<le> measure M (?EP (2*e) n) + measure M (?EM (2*e) n)" for e n
+    proof -
+      have "measure M (?E e n) \<le> measure M (?EP (2*e) n \<union> ?EM (2*e) n)"
+        by (rule finite_measure_mono_AE[OF sub sets.Un[OF EPm EMm]])
+      also have "\<dots> \<le> measure M (?EP (2*e) n) + measure M (?EM (2*e) n)"
+        by (rule measure_subadditive[OF EPm EMm]) simp_all
+      finally show ?thesis .
+    qed
+    have limit: "(\<lambda>n. measure M (?E e n)) \<longlonglongrightarrow> 0" if e: "0 < e" for e
+    proof -
+      have lp: "(\<lambda>n. measure M (?EP (2*e) n)) \<longlonglongrightarrow> 0"
+        by (rule Sptail) (use e in simp)
+      have lm: "(\<lambda>n. measure M (?EM (2*e) n)) \<longlonglongrightarrow> 0"
+        by (rule Smtail) (use e in simp)
+      have ls: "(\<lambda>n. measure M (?EP (2*e) n) + measure M (?EM (2*e) n)) \<longlonglongrightarrow> 0"
+        using tendsto_add[OF lp lm] by simp
+      show ?thesis by (rule tendsto_sandwich[OF _ _ tendsto_const ls])
+        (intro always_eventually allI measure_nonneg measure_bound)+
+    qed
+    show ?thesis using Sm S0 seq limit by (rule that)
+  qed
+qed
+
+theorem ito_cross_qvar_uniform_AE_subsequence:
+  assumes H: "predictable_process M F 0 H" and G: "predictable_process M F 0 G"
+    and H2: "case_prod H \<in> ito_L2_space bracket_energy"
+    and G2: "case_prod G \<in> ito_L2_space bracket_energy"
+    and J: "progressive_process M F 0 J" "\<And>t. T \<le> t \<Longrightarrow> J t = J T"
+      "\<And>t. t \<in> {0..T} \<Longrightarrow> J t \<in> ito_integral_at (case_prod H) t"
+      "AE w in M. continuous_on {0..T} (\<lambda>t. J t w)"
+    and K: "progressive_process M F 0 K" "\<And>t. T \<le> t \<Longrightarrow> K t = K T"
+      "\<And>t. t \<in> {0..T} \<Longrightarrow> K t \<in> ito_integral_at (case_prod G) t"
+      "AE w in M. continuous_on {0..T} (\<lambda>t. K t w)"
+    and C: "predictable_process M F 0 C"
+      "AE w in M. \<forall>t\<ge>0. C t w = ito_cross_prefix H G t w"
+  obtains r where "strict_mono r"
+    "AE w in M. uniform_limit {0..T} (\<lambda>j t. ito_cross_qvar J K T (r j) t w)
+      (\<lambda>t. C t w) sequentially"
+proof -
+  obtain S where Sm [measurable]: "\<And>n. S n \<in> borel_measurable M" and S:
+    "AE w in M. \<forall>n. S n w = (SUP t\<in>{0..T}. \<bar>ito_cross_qvar J K T n t w - C t w\<bar>)"
+    and tail: "\<And>e. 0 < e \<Longrightarrow> (\<lambda>n. measure M {w\<in>space M. e < S n w}) \<longlonglongrightarrow> 0"
+    by (rule ito_cross_qvar_uniform_in_probability[OF H G H2 G2
+      J(1) J(2) J(3) J(4) K(1) K(2) K(3) K(4) C(1) C(2)]) (assumption | rule that)+
+  let ?a = "\<lambda>j::nat. (1/2::real)^j"
+  let ?E = "\<lambda>j n. {w\<in>space M. ?a j < S n w}"
+  have Em: "?E j n \<in> sets M" for j n by measurable
+  have choose: "\<exists>n>b. measure M (?E j n) \<le> ?a j" for j b :: nat
+  proof -
+    have "eventually (\<lambda>n. measure M (?E j n) < ?a j) sequentially"
+      by (rule order_tendstoD(2)[OF tail]) simp_all
+    then obtain N where "\<forall>n\<ge>N. measure M (?E j n) < ?a j"
+      unfolding eventually_sequentially by blast
+    then have "measure M (?E j (max N (Suc b))) < ?a j" by simp
+    then show ?thesis by (intro exI[of _ "max N (Suc b)"] conjI less_imp_le) simp_all
+  qed
+  have "\<exists>r. \<forall>j. measure M (?E j (r j)) \<le> ?a j \<and> r j < r (Suc j)"
+    by (rule dependent_nat_choice[where P="\<lambda>j n. measure M (?E j n) \<le> ?a j"]) (use choose in blast)+
+  then obtain r where m: "\<And>j. measure M (?E j (r j)) \<le> ?a j" and r: "strict_mono r"
+    by (auto simp: strict_mono_Suc_iff)
+  have summable: "summable (\<lambda>j. measure M (?E j (r j)))"
+    by (rule summable_comparison_test'[where g="?a" and N=0]) (simp_all add: summable_geometric m)
+  have ev: "AE w in M. eventually (\<lambda>j. w \<in> space M - ?E j (r j)) sequentially"
+    by (rule borel_cantelli_AE1[OF Em _ summable]) (simp add: emeasure_eq_measure)
+  have a0: "?a \<longlonglongrightarrow> 0" by (rule LIMSEQ_power_zero) simp
+  obtain D where D: "predictable_process M F 0 D" "D 0 = 0" "\<And>t. T \<le> t \<Longrightarrow> D t = D T"
+    "AE w in M. \<forall>t\<ge>0. D t w = ito_cross_prefix H G t w"
+    "AE w in M. continuous_on {0..} (\<lambda>t. D t w) \<and>
+      (\<forall>u\<in>{0..T}. ito_bounded_variation (\<lambda>s. D s w) u \<and>
+        Sup (ito_variation_sums (\<lambda>s. D s w) 0 u) \<le> ito_abs_cross_prefix H G u w)"
+    by (rule ito_predictable_cross_bracket_exists[OF H G H2 G2]) blast
+  have cd: "AE w in M. \<forall>t\<ge>0. C t w = D t w"
+    by (rule ito_cross_bracket_unique[OF C(2) D(4)])
+  have cc: "AE w in M. continuous_on {0..T} (\<lambda>t. C t w)"
+    using cd D(5) by eventually_elim
+      (subst continuous_on_cong[where g="\<lambda>t. D t w"], auto intro: continuous_on_subset)
+  have qcont: "continuous_on {0..T} (\<lambda>t. ito_cross_qvar J K T n t w)"
+    if jc: "continuous_on {0..T} (\<lambda>t. J t w)"
+    and kc: "continuous_on {0..T} (\<lambda>t. K t w)" for n w
+  proof -
+    have capJ: "continuous_on {0..T} (\<lambda>t. J (min t (T * real j / 2^n)) w)" for j :: nat
+    proof -
+      let ?c = "\<lambda>t::real. min t (T * real j / 2^n)"
+      have "?c ` {0..T} \<subseteq> {0..T}" using horizon_nonnegative by auto
+      then have "continuous_on (?c ` {0..T}) (\<lambda>t. J t w)"
+        by (rule continuous_on_subset[OF jc])
+      then show ?thesis using continuous_on_compose[of "{0..T}" ?c "\<lambda>t. J t w"]
+        by (simp add: comp_def continuous_intros)
+    qed
+    have capK: "continuous_on {0..T} (\<lambda>t. K (min t (T * real j / 2^n)) w)" for j :: nat
+    proof -
+      let ?c = "\<lambda>t::real. min t (T * real j / 2^n)"
+      have "?c ` {0..T} \<subseteq> {0..T}" using horizon_nonnegative by auto
+      then have "continuous_on (?c ` {0..T}) (\<lambda>t. K t w)"
+        by (rule continuous_on_subset[OF kc])
+      then show ?thesis using continuous_on_compose[of "{0..T}" ?c "\<lambda>t. K t w"]
+        by (simp add: comp_def continuous_intros)
+    qed
+    show ?thesis unfolding ito_cross_qvar_def Let_def
+      by (intro continuous_intros capJ capK)
+  qed
+  show thesis
+  proof (rule that[OF r])
+    from ev S J(4) K(4) cc
+    show "AE w in M. uniform_limit {0..T} (\<lambda>j t. ito_cross_qvar J K T (r j) t w)
+      (\<lambda>t. C t w) sequentially"
+    proof eventually_elim
+      fix w assume ev: "eventually (\<lambda>j. w \<in> space M - ?E j (r j)) sequentially"
+        and S: "\<forall>n. S n w = (SUP t\<in>{0..T}. \<bar>ito_cross_qvar J K T n t w - C t w\<bar>)"
+        and jc: "continuous_on {0..T} (\<lambda>t. J t w)"
+        and kc: "continuous_on {0..T} (\<lambda>t. K t w)"
+        and cc: "continuous_on {0..T} (\<lambda>t. C t w)"
+      have bd: "\<bar>ito_cross_qvar J K T n t w - C t w\<bar> \<le> S n w" if "t \<in> {0..T}" for n t
+        unfolding S[rule_format]
+        by (intro cSUP_upper that bounded_imp_bdd_above compact_imp_bounded
+            compact_continuous_image compact_Icc continuous_intros qcont[OF jc kc] cc)
+      show "uniform_limit {0..T} (\<lambda>j t. ito_cross_qvar J K T (r j) t w) (\<lambda>t. C t w) sequentially"
+      proof (rule uniform_limitI)
+        fix e :: real assume e: "0 < e"
+        have ea: "eventually (\<lambda>j. ?a j < e) sequentially"
+          by (rule order_tendstoD(2)[OF a0 e])
+        show "eventually (\<lambda>j. \<forall>t\<in>{0..T}.
+          dist (ito_cross_qvar J K T (r j) t w) (C t w) < e) sequentially"
+          using ev ea
+        proof eventually_elim
+          fix j assume evj: "w \<in> space M - ?E j (r j)" and aj: "?a j < e"
+          have bound: "\<bar>ito_cross_qvar J K T (r j) t w - C t w\<bar> \<le> ?a j"
+            if t: "t \<in> {0..T}" for t
+          proof -
+            have "\<bar>ito_cross_qvar J K T (r j) t w - C t w\<bar> \<le> S (r j) w"
+              by (rule bd[OF t])
+            also have "S (r j) w \<le> ?a j"
+            proof -
+              have "\<not> ?a j < S (r j) w" using evj by auto
+              then show ?thesis by simp
+            qed
+            finally show ?thesis .
+          qed
+          show "\<forall>t\<in>{0..T}. dist (ito_cross_qvar J K T (r j) t w) (C t w) < e"
+          proof
+            fix t assume t: "t \<in> {0..T}"
+            have "\<bar>ito_cross_qvar J K T (r j) t w - C t w\<bar> < e"
+              using bound[OF t] aj by linarith
+            then show "dist (ito_cross_qvar J K T (r j) t w) (C t w) < e"
+              by (simp add: dist_real_def)
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
+
 end
 
 end
