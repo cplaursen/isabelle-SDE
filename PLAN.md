@@ -6,7 +6,7 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 ## Verification status
 
-**Last verified: 07. Next open: 08.**
+**Last verified: 08. Next open: 09.**
 
 01. **Horizon cutoff.** `thys/Ito_Local_Bridge.thy` imports only `Ito_Localization` and is registered immediately after it in `ROOT`. The curried `ito_horizon_cut` has the following public results:
     - `filtered_probability_space.predictable_ito_horizon_cut` and `ito_horizon.ito_horizon_cut_bracket_energy_AE`: predictability and agreement in bracket energy on each prefix of `[0,T]`.
@@ -64,9 +64,16 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
     Verification (2026-11-29): Isabelle2025-2 `./scripts/proof.sh check thys/Ito_Brownian_Local_Uniqueness.thy --command-timeout 20` and `./scripts/proof.sh check-wait` on the `Brownian_Motion` parent returned terminal `ok` (34/34 theories, 2402 ms). Diagnostics found 0 errors and the admission query found 0 `sorry`/`oops`. Cached Isabelle/REPL smoke checks proved the zero-horizon cutoff, zero cutoff at an initially equal threshold, and retention of a positive stopping endpoint. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:24 session elapsed). No separate dependent-example source check was run; the next checkpoint is 12.
 
-## 08–12. Prove local Brownian pathwise uniqueness
+08. **Stopped energy.** Proved in `thys/Ito_Brownian_Local_Uniqueness.thy` in `brownian_picard`; no new theory or session entry:
+    - `brownian_common_state_cutoff` applies the common raw stop to `ito_horizon_cut T H`, in the order used by `local_ito_integral_rep_cutoff_finite`. It is zero at time zero and vanishes on the horizon for an immediate stop.
+    - `brownian_local_drift_version` gives a predictable drift agreeing with the raw coefficient on one full event for all of `[0,T]`. In `thys/Ito_Brownian_Picard.thy`, `filtered_probability_space.ito_predictable_state_on` factors out the adapted, a.s. continuous state version used by `ito_S2_predictable_state`, whose interface is unchanged.
+    - `brownian_stopped_coefficient_bound` bounds the two active cutoffs and their difference simultaneously on `[0,T]`, by `d = K * (1 + real (Suc n))` and `2*d`, respectively. `brownian_stopped_coefficient_estimates` gives predictability, bracket-energy L² membership, the squared energy bound `T*a²`, time integrability of the fixed-time second moment, integrability of the path-square integral with the same expectation bound, and a.s. pathwise square integrability (`a = d, d, 2*d`). Its three groups of eight facts concern the left cutoff, the right cutoff, and their difference in that order.
+    - `brownian_stopped_drift_estimates` specializes to the predictable drift versions. `brownian_stopped_diffusion_estimates` takes the actual diffusion witnesses from the local equations, so the same inputs feed the stopped finite-integral comparison in 09. Neither specialization requires S² or finite expected energy for either unstopped solution.
 
-08. **Stopped energy.** Use linear growth, the active-interval bounds and the Brownian clock to bound expected diffusion energy and squared time-integrability of the drift after cutoff. Output finite-energy estimates for each active coefficient and its difference. Do not assert either unstopped state is in S².
+    Verification (2026-11-30): Isabelle2025-2 `./scripts/proof.sh check` with `--command-timeout 20` and `./scripts/proof.sh check-wait` returned terminal `ok` on the `Brownian_Motion` parent for both `thys/Ito_Brownian_Picard.thy` (377 ms) and `thys/Ito_Brownian_Local_Uniqueness.thy` (436 ms). Both diagnostics queries found 0 errors, and both admission queries found 0 `sorry`/`oops`. Cached I/R smoke proofs checked direct diffusion use in the finite bridge, path-square integrability of the drift difference, and the zero-time, immediate-stop and zero-horizon cutoffs. Separately, Isabelle2026 `./scripts/build.sh` passed the `Ito_Integral` integration build (1:27 session elapsed). No separate dependent-example source check was run; the next checkpoint is 12.
+
+## 09–12. Prove local Brownian pathwise uniqueness
+
 09. **Stopped difference equation.** Apply 03 and 08 to the two local equations at `t ∧ τₙ`; use finite-integral linearity to express their difference as the sum of the two *difference* integrals (drift and diffusion), with initial term zero. Output an identity simultaneous on `[0,T]`. Stopping only the states but not the integrands gives the wrong equation.
 10. **Prefix estimate.** Define `Dₙ(u)` as the expected squared supremum of the stopped state difference on `[0,u]`, using the measurable prefix supremum in `Ito_S2`. Prove measurability and finiteness from 08–09. Derive `Dₙ(u) ≤ c(T,L) ∫₀ᵘ Dₙ(s) ds` by drift Cauchy–Schwarz, the factor-4 maximal inequality and state Lipschitzness on the active interval.
 11. **Remove localization.** Apply Gronwall to 10, evaluate at `u=T`, then use countability in `n` and exhaustion from 07. Output indistinguishability of the original competitors on `[0,T]`; neither has an expected-energy premise. Use 06 on integer horizons for equality on one full event for all nonnegative times.
@@ -94,4 +101,4 @@ Keep `M,F,X,A` explicit in generic statements; only the Brownian specialization 
 
 At each number, source-check the changed theory with `./scripts/proof.sh check thys/FILE.thy --command-timeout 20` then `./scripts/proof.sh check-wait`; require terminal `ok` on the Isabelle2025-2 `Brownian_Motion` parent. At 05, 12, 16 and 24, check dependent examples, inspect diagnostics and run `./scripts/build.sh` (Isabelle2026). Record theorem names, paths and separate checker/build verdicts before marking progress. If blocked, leave the exact missing lemma as prose at the current step; do not advance by adding an assumption. Move completed results out of this open-work list at handoff.
 
-Estimated effort: 01–12 together **2–5 weeks**, 13–16 **2–5 additional days**, 17–24 **1–3 weeks** for an experienced Isabelle contributor. The most uncertain remaining steps are 07 (common raw stops), 13 (available Gaussian moment API) and 21 (local linearity).
+Estimated effort: 01–12 together **2–5 weeks**, 13–16 **2–5 additional days**, 17–24 **1–3 weeks** for an experienced Isabelle contributor. The most uncertain remaining steps are 13 (available Gaussian moment API) and 21 (local linearity).

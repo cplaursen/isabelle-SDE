@@ -264,6 +264,169 @@ lemma brownian_common_state_cutoff_apply:
 
 end
 
+subsection \<open>Squared bounds for the active coefficients\<close>
+
+context
+begin
+
+abbreviation brownian_common_state_cutoff where
+  "brownian_common_state_cutoff Y Z n H s w \<equiv>
+    ito_cutoff M (brownian_common_state_stop Y Z n) (case_prod (ito_horizon_cut T H)) (s,w)"
+
+abbreviation brownian_stopped_growth_bound where
+  "brownian_stopped_growth_bound n \<equiv> K * (1 + real (Suc n))"
+
+lemma brownian_local_drift_version:
+  assumes Y: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Y"
+  obtains B where "predictable_process M F 0 B"
+    "AE w in M. \<forall>s\<in>{0..T}. B s w = b s (Y s w)"
+proof -
+  have ad: "adapted_on {0..T} F Y borel" and cont: "AE w in M. continuous_on {0..T} (\<lambda>s. Y s w)"
+    using Y by (blast elim: ito_local_strong_solution_onE)+
+  obtain V where V: "predictable_process M F 0 V" and eq: "AE w in M. \<forall>s\<in>{0..T}. V s w = Y s w"
+    by (rule ito_predictable_state_on[OF horizon_nonnegative ad cont]) blast
+  let ?c = "\<lambda>s x. if s \<in> {0..T} then b s x else 0"
+  have joint: "case_prod ?c \<in> borel_measurable borel"
+    by (rule ito_coefficient_joint_borel_on[OF time_borel(1) state_lipschitz(1) constants_nonnegative(1)])
+  have B: "predictable_process M F 0 (\<lambda>s w. ?c s (V s w))"
+    by (rule predictable_process.compose_predictable[OF V afp.measurable_predictable_sigma_fst' joint])
+  show thesis by (rule that[OF B]) (use eq in \<open>eventually_elim, auto\<close>)
+qed
+
+private lemma brownian_predictable_constant_square_bound:
+  assumes Q: "predictable_process M F 0 Q" and bd: "AE w in M. \<forall>s\<in>{0..T}. \<bar>Q s w\<bar> \<le> a"
+  shows "predictable_process M F 0 Q"
+    and "case_prod Q \<in> ito_L2_space energy.bracket_energy"
+    and "(\<integral>z. (case_prod Q z)^2 \<partial>energy.bracket_energy) \<le> T * a^2"
+    and "set_integrable lborel {0<..T} (\<lambda>s. \<integral>w. (Q s w)^2 \<partial>M)"
+    and "integrable M (\<lambda>w. LINT s:{0<..T}|lborel. (Q s w)^2)"
+    and "(\<integral>w. (LINT s:{0<..T}|lborel. (Q s w)^2) \<partial>M) =
+      (\<integral>z. (case_prod Q z)^2 \<partial>energy.bracket_energy)"
+    and "(\<integral>w. (LINT s:{0<..T}|lborel. (Q s w)^2) \<partial>M) \<le> T * a^2"
+    and "AE w in M. set_integrable lborel {0<..T} (\<lambda>s. (Q s w)^2)"
+proof -
+  show "predictable_process M F 0 Q" by (rule Q)
+  have const: "integrable M (\<lambda>_. a^2)" by (rule natural.integrable_const)
+  note en = brownian_predictable_L2_bound[OF Q const bd]
+  show L2: "case_prod Q \<in> ito_L2_space energy.bracket_energy" by (rule en(1))
+  show bound: "(\<integral>z. (case_prod Q z)^2 \<partial>energy.bracket_energy) \<le> T * a^2"
+    using en(2) by (simp add: natural.prob_space)
+  note sq = brownian_predictable_square_integrals[OF Q L2]
+  show "set_integrable lborel {0<..T} (\<lambda>s. \<integral>w. (Q s w)^2 \<partial>M)" by (rule sq(1))
+  show "integrable M (\<lambda>w. LINT s:{0<..T}|lborel. (Q s w)^2)" by (rule sq(2))
+  show "(\<integral>w. (LINT s:{0<..T}|lborel. (Q s w)^2) \<partial>M) =
+      (\<integral>z. (case_prod Q z)^2 \<partial>energy.bracket_energy)" by (rule sq(4))
+  show "(\<integral>w. (LINT s:{0<..T}|lborel. (Q s w)^2) \<partial>M) \<le> T * a^2"
+    unfolding sq(4) by (rule bound)
+  show "AE w in M. set_integrable lborel {0<..T} (\<lambda>s. (Q s w)^2)" by (rule sq(5))
+qed
+
+context
+  fixes Y Z H G c
+  assumes Y: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Y"
+    and Z: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Z"
+    and growth: "\<forall>s\<in>{0..T}. \<forall>x. \<bar>c s x\<bar> \<le> K * (1 + \<bar>x\<bar>)"
+    and H: "predictable_process M F 0 H" "AE w in M. \<forall>s\<in>{0..T}. H s w = c s (Y s w)"
+    and G: "predictable_process M F 0 G" "AE w in M. \<forall>s\<in>{0..T}. G s w = c s (Z s w)"
+begin
+
+private abbreviation (input) stopped_difference where
+  "stopped_difference n s w \<equiv>
+    brownian_common_state_cutoff Y Z n H s w - brownian_common_state_cutoff Y Z n G s w"
+
+lemma brownian_stopped_coefficient_bound:
+  "AE w in M. \<forall>s\<in>{0..T}.
+    \<bar>brownian_common_state_cutoff Y Z n H s w\<bar> \<le> brownian_stopped_growth_bound n \<and>
+    \<bar>brownian_common_state_cutoff Y Z n G s w\<bar> \<le> brownian_stopped_growth_bound n \<and>
+    \<bar>stopped_difference n s w\<bar> \<le> 2 * brownian_stopped_growth_bound n"
+proof -
+  let ?U = "brownian_common_state_cutoff Y Z n H"
+  let ?V = "brownian_common_state_cutoff Y Z n G"
+  let ?d = "brownian_stopped_growth_bound n"
+  have nonneg: "0 \<le> ?d" by (intro mult_nonneg_nonneg constants_nonnegative(2)) simp
+  show ?thesis using AE_space H(2) G(2) brownian_common_state_stop_active[OF Y Z]
+  proof eventually_elim
+    fix w assume w: "w \<in> space M"
+      and h: "\<forall>s\<in>{0..T}. H s w = c s (Y s w)" and g: "\<forall>s\<in>{0..T}. G s w = c s (Z s w)"
+      and active: "\<forall>n. \<forall>s\<in>{0<..T}. ennreal s \<le> brownian_common_state_stop Y Z n w \<longrightarrow>
+        \<bar>Y s w\<bar> \<le> real (Suc n) \<and> \<bar>Z s w\<bar> \<le> real (Suc n)"
+    show "\<forall>s\<in>{0..T}. \<bar>?U s w\<bar> \<le> ?d \<and> \<bar>?V s w\<bar> \<le> ?d \<and> \<bar>stopped_difference n s w\<bar> \<le> 2 * ?d"
+    proof
+      fix s assume s: "s \<in> {0..T}"
+      have uv: "\<bar>?U s w\<bar> \<le> ?d \<and> \<bar>?V s w\<bar> \<le> ?d"
+      proof (cases "s \<in> {0<..T} \<and> ennreal s \<le> brownian_common_state_stop Y Z n w")
+        case True
+        then have "\<bar>Y s w\<bar> \<le> real (Suc n) \<and> \<bar>Z s w\<bar> \<le> real (Suc n)" using active by blast
+        then show ?thesis
+          unfolding brownian_common_state_cutoff_apply[OF w] if_P[OF True] bspec[OF h s] bspec[OF g s]
+          by (intro conjI order_trans[OF growth[rule_format, OF s]] mult_left_mono add_left_mono constants_nonnegative(2)) auto
+      next
+        case False
+        show ?thesis unfolding brownian_common_state_cutoff_apply[OF w] if_not_P[OF False]
+          by (simp only: abs_zero nonneg simp_thms)
+      qed
+      have "\<bar>stopped_difference n s w\<bar> \<le> \<bar>?U s w\<bar> + \<bar>?V s w\<bar>" by (rule abs_triangle_ineq4)
+      also have "\<dots> \<le> 2 * ?d"
+        using add_mono[OF uv[THEN conjunct1] uv[THEN conjunct2]] by (simp only: mult_2)
+      finally show "\<bar>?U s w\<bar> \<le> ?d \<and> \<bar>?V s w\<bar> \<le> ?d \<and> \<bar>stopped_difference n s w\<bar> \<le> 2 * ?d"
+        using uv by blast
+    qed
+  qed
+qed
+
+private lemma brownian_stopped_coefficient_bound_components:
+  "AE w in M. \<forall>s\<in>{0..T}. \<bar>brownian_common_state_cutoff Y Z n H s w\<bar> \<le> brownian_stopped_growth_bound n"
+  "AE w in M. \<forall>s\<in>{0..T}. \<bar>brownian_common_state_cutoff Y Z n G s w\<bar> \<le> brownian_stopped_growth_bound n"
+  "AE w in M. \<forall>s\<in>{0..T}. \<bar>stopped_difference n s w\<bar> \<le> 2 * brownian_stopped_growth_bound n"
+proof -
+  let ?U = "brownian_common_state_cutoff Y Z n H"
+  let ?V = "brownian_common_state_cutoff Y Z n G"
+  let ?d = "brownian_stopped_growth_bound n"
+  note bd = brownian_stopped_coefficient_bound[of n]
+  show "AE w in M. \<forall>s\<in>{0..T}. \<bar>?U s w\<bar> \<le> ?d" using bd by eventually_elim blast
+  show "AE w in M. \<forall>s\<in>{0..T}. \<bar>?V s w\<bar> \<le> ?d" using bd by eventually_elim blast
+  show "AE w in M. \<forall>s\<in>{0..T}. \<bar>stopped_difference n s w\<bar> \<le> 2 * ?d" using bd by eventually_elim blast
+qed
+
+text \<open>Each group of eight estimates concerns one input: the left cutoff,
+  the right cutoff, then their difference. The cutoff is zero at time zero,
+  and an immediate stop also excludes every positive time.\<close>
+
+lemmas brownian_stopped_coefficient_estimates =
+  brownian_predictable_constant_square_bound[OF predictable_brownian_common_state_cutoff[OF Y Z H(1)]
+    brownian_stopped_coefficient_bound_components(1)]
+  brownian_predictable_constant_square_bound[OF predictable_brownian_common_state_cutoff[OF Y Z G(1)]
+    brownian_stopped_coefficient_bound_components(2)]
+  brownian_predictable_constant_square_bound[OF predictable_process.diff_predictable[OF
+    predictable_brownian_common_state_cutoff[OF Y Z H(1)] predictable_brownian_common_state_cutoff[OF Y Z G(1)]]
+    brownian_stopped_coefficient_bound_components(3)]
+
+end
+
+private lemma brownian_state_growth_on:
+  "\<forall>s\<in>{0..T}. \<forall>x. \<bar>b s x\<bar> \<le> K * (1 + \<bar>x\<bar>)"
+  "\<forall>s\<in>{0..T}. \<forall>x. \<bar>\<sigma> s x\<bar> \<le> K * (1 + \<bar>x\<bar>)"
+  using state_growth by blast+
+
+lemmas brownian_stopped_drift_estimates =
+  brownian_stopped_coefficient_estimates[where c=b, OF _ _ brownian_state_growth_on(1)]
+
+context
+  fixes Y Z P Q J I
+  assumes Y: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Y"
+    and Z: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Z"
+    and P: "ito_local_sde_integral_witness M F X (\<lambda>t _. t) T \<sigma> Y P J"
+    and Q: "ito_local_sde_integral_witness M F X (\<lambda>t _. t) T \<sigma> Z Q I"
+begin
+
+lemmas brownian_stopped_diffusion_estimates =
+  brownian_stopped_coefficient_estimates[where c=\<sigma>, OF Y Z brownian_state_growth_on(2)
+    ito_local_sde_integral_witnessD(1,2)[OF P] ito_local_sde_integral_witnessD(1,2)[OF Q]]
+
+end
+
+end
+
 end
 
 end

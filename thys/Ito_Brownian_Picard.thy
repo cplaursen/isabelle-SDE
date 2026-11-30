@@ -44,8 +44,10 @@ qed
 context filtered_probability_space
 begin
 
-lemma ito_S2_predictable_state:
-  assumes T: "0 \<le> T" and Y: "Y \<in> ito_S2_space T"
+lemma ito_predictable_state_on:
+  fixes Y :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes T: "0 \<le> T" and Y: "adapted_on {0..T} F Y borel"
+    and cont: "AE w in M. continuous_on {0..T} (\<lambda>t. Y t w)"
   obtains V where "predictable_process M F 0 V" "AE w in M. \<forall>t\<in>{0..T}. V t w = Y t w"
 proof -
   let ?Y = "\<lambda>t. Y (min t T)"
@@ -55,10 +57,10 @@ proof -
     fix t :: real assume "t \<in> {0..}"
     then have t: "min t T \<in> {0..T}" by (simp add: T)
     show "?Y t \<in> borel_measurable (F t)"
-      by (rule measurable_F_mono[OF min.cobounded1 adapted_onD[OF ito_S2_spaceD(1)[OF Y] t]])
+      by (rule measurable_F_mono[OF min.cobounded1 adapted_onD[OF Y t]])
   qed
   have c: "AE w in M. continuous_on {0..} (\<lambda>t. ?Y t w)"
-    using ito_S2_spaceD(2)[OF Y]
+    using cont
   proof eventually_elim
     fix w assume "continuous_on {0..T} (\<lambda>t. Y t w)"
     then show "continuous_on {0..} (\<lambda>t. ?Y t w)"
@@ -68,6 +70,11 @@ proof -
     by (rule AE_continuous_adapted_predictable_version[OF a c]) blast
   show thesis by (rule that[OF V]) (use eq in \<open>eventually_elim, auto simp: min.absorb1\<close>)
 qed
+
+lemma ito_S2_predictable_state:
+  assumes T: "0 \<le> T" and Y: "Y \<in> ito_S2_space T"
+  obtains V where "predictable_process M F 0 V" "AE w in M. \<forall>t\<in>{0..T}. V t w = Y t w"
+  using ito_predictable_state_on[OF T ito_S2_spaceD(1,2)[OF Y]] that by blast
 
 lemma ito_S2_predictable_coefficients:
   assumes T: "0 \<le> T" and Y: "Y \<in> ito_S2_space T"
