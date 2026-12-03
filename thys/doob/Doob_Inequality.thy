@@ -84,8 +84,6 @@ proof -
     using A sets_F_subset[OF le0] by blast
   have int_k: "set_integrable M A (\<lambda>x. \<bar>X k x\<bar>)"
     using AM by (rule set_integrable_abs_X)
-  have int_n: "set_integrable M A (\<lambda>x. \<bar>X n x\<bar>)"
-    using AM by (rule set_integrable_abs_X)
   have int_ce: "set_integrable M A (cond_exp M (F k) (\<lambda>x. \<bar>X n x\<bar>))"
     unfolding set_integrable_def
     by (intro integrable_mult_indicator AM integrable_cond_exp)

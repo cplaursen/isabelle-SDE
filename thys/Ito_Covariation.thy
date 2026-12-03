@@ -1321,7 +1321,6 @@ proof -
     let ?E = "\<lambda>e n. {w\<in>space M. e < ?S n w}"
     let ?EP = "\<lambda>e n. {w\<in>space M. e < Sp n w}"
     let ?EM = "\<lambda>e n. {w\<in>space M. e < Sm n w}"
-    have Em: "?E e n \<in> sets M" for e n using Sm[of n] by measurable
     have EPm: "?EP e n \<in> sets M" for e n using Spm[of n] by measurable
     have EMm: "?EM e n \<in> sets M" for e n using Smm[of n] by measurable
     have sub: "AE w in M. w \<in> ?E e n \<longrightarrow> w \<in> ?EP (2*e) n \<union> ?EM (2*e) n" for e n

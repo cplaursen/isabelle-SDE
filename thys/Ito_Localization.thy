@@ -1573,8 +1573,6 @@ proof (unfold ito_stopping_time_def, intro allI impI)
   have m: "0 < ?m" by simp
   have q0: "0 \<le> ?q" by (intro divide_nonneg_nonneg of_int_0_le_iff[THEN iffD2] floor_mono[of 0, unfolded floor_zero]) (simp_all add: t)
   have qt: "?q \<le> t" by (subst pos_divide_le_eq[OF m]) simp
-  have nonneg: "0 \<le> of_int \<lceil>?c w * ?m\<rceil> / ?m" for w
-    by (intro divide_nonneg_nonneg of_int_0_le_iff[THEN iffD2] ceiling_mono[of 0, unfolded ceiling_zero]) simp_all
   show "{w \<in> space M. ito_stop_ceiling T \<tau> n w \<le> ennreal t} \<in> sets (F t)"
   proof (cases "T \<le> t")
     case True
