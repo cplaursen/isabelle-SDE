@@ -150,6 +150,7 @@ thys/
   Ito_SDE.thy                 # solution contracts, horizon restriction, additive equations
   Ito_Brownian_Picard.thy      # Brownian S² Picard map, existence and uniqueness, horizon pasting
   Ito_Examples.thy            # regression examples
+  Ito_Exit_Time.thy           # hitting/exit times as raw-filtration stopping times
 scripts/build.sh
 ```
 
