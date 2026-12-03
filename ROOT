@@ -23,3 +23,4 @@ session Ito_Integral = Brownian_Motion +
     Ito_Brownian_Picard
     Ito_Brownian_Local_Uniqueness
     Ito_Examples
+    Ito_Exit_Time
