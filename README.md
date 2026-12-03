@@ -151,6 +151,7 @@ thys/
   Ito_Brownian_Picard.thy      # Brownian S² Picard map, existence and uniqueness, horizon pasting
   Ito_Examples.thy            # regression examples
   Ito_Exit_Time.thy           # hitting/exit times as raw-filtration stopping times
+  Ito_Local_Lipschitz_SDE.thy # augmented filtration; locally Lipschitz SDEs up to exit/explosion
 scripts/build.sh
 ```
 
