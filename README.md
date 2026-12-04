@@ -154,6 +154,8 @@ thys/
   Ito_Local_Lipschitz_SDE.thy # augmented filtration; locally Lipschitz SDEs up to exit/explosion
   Ito_Dynkin.thy              # C² cut-offs, Dynkin martingale/supermartingale, Ville along LSDE solutions
   Ito_Strong_Markov.thy       # strong Markov property: restart of a relative Brownian motion at a stopping time
+  Dyadic_Extras.thy           # Kolmogorov chaining for random pseudo-distances on dyadic intervals (extends AFP Kolmogorov_Chentsov)
+  Ito_Flow.thy                # stochastic flow of a Lipschitz SDE: L² stability, continuous flow, random initial values
 scripts/build.sh
 ```
 
