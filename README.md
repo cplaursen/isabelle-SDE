@@ -152,6 +152,7 @@ thys/
   Ito_Examples.thy            # regression examples
   Ito_Exit_Time.thy           # hitting/exit times as raw-filtration stopping times
   Ito_Local_Lipschitz_SDE.thy # augmented filtration; locally Lipschitz SDEs up to exit/explosion
+  Ito_Dynkin.thy              # C² cut-offs, Dynkin martingale/supermartingale, Ville along LSDE solutions
 scripts/build.sh
 ```
 

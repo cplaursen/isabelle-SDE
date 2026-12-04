@@ -26,3 +26,4 @@ session Ito_Integral = Brownian_Motion +
     Ito_Exit_Time
     Ito_Local_Lipschitz_SDE
     "doob/Ville_Inequality"
+    Ito_Dynkin
