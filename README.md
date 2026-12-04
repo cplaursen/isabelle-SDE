@@ -156,6 +156,7 @@ thys/
   Ito_Strong_Markov.thy       # strong Markov property: restart of a relative Brownian motion at a stopping time
   Dyadic_Extras.thy           # Kolmogorov chaining for random pseudo-distances on dyadic intervals (extends AFP Kolmogorov_Chentsov)
   Ito_Flow.thy                # stochastic flow of a Lipschitz SDE: L² stability, continuous flow, random initial values
+  Ito_Local_Flow.thy          # flow of a locally Lipschitz SDE up to its lifetime: joint progressivity, continuity, substitution
 scripts/build.sh
 ```
 

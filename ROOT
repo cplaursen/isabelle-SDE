@@ -30,3 +30,4 @@ session Ito_Integral = Brownian_Motion +
     Ito_Strong_Markov
     Dyadic_Extras
     Ito_Flow
+    Ito_Local_Flow
