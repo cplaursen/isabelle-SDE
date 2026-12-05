@@ -160,6 +160,7 @@ thys/
   Indep_Freeze.thy            # freezing an independent parameter: E f(π, ·) integrates the fixed-parameter expectations
   Param_Limit.thy             # jointly measurable a.s.-continuous limits of processes depending on a parameter
   Ito_Param_Integral.thy      # Itô integrals with jointly measurable versions in a parameter (Stricker–Yor)
+  Wiener_Shift_Markov.thy     # simple Markov property of the Wiener shift; Wiener space x uniform stream as a relative Brownian motion
 scripts/build.sh
 ```
 

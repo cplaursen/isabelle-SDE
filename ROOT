@@ -34,3 +34,4 @@ session Ito_Integral = Brownian_Motion +
     Indep_Freeze
     Param_Limit
     Ito_Param_Integral
+    Wiener_Shift_Markov
