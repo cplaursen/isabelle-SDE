@@ -925,6 +925,41 @@ qed
 
 end
 
+text \<open>The indicator of an initial event times a supermartingale is a supermartingale.\<close>
+
+lemma supermartingale_indicator_initial:
+  fixes F :: "real \<Rightarrow> 'a measure" and X :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes "supermartingale M F 0 X" "A \<in> sets (F 0)"
+  shows "supermartingale M F 0 (\<lambda>t w. indicator A w * X t w)"
+  \<comment> \<open>Sketch. Adaptedness: product with an F 0 \<subseteq> F t measurable function. Integrability:
+    bounded factor. Supermartingale inequality: for s \<le> t and B \<in> F s, A \<inter> B \<in> F s, so
+    \<integral>_B 1_A X_t = \<integral>_(A\<inter>B) X_t \<le> \<integral>_(A\<inter>B) X_s = \<integral>_B 1_A X_s; use the set-integral
+    characterisation of supermartingales (afp supermartingale_of_set_integral_ge, or its
+    converse) as in dynkin_supermartingale.\<close>
+proof -
+  interpret S: supermartingale M F 0 X by fact
+  interpret L: supermartingale_linorder M F 0 X by unfold_locales
+  have A0: "\<And>s. 0 \<le> s \<Longrightarrow> A \<in> sets (F s)" using assms(2) S.sets_F_mono by blast
+  have AM: "A \<in> sets M" using A0[of 0] S.sets_F_subset[of 0] by blast
+  have ind: "\<And>s. 0 \<le> s \<Longrightarrow> indicator A \<in> borel_measurable (F s)"
+    using A0 by (simp add: borel_measurable_indicator)
+  show ?thesis
+  proof (rule S.supermartingale_of_set_integral_ge)
+    show "adapted_process M F 0 (\<lambda>t w. indicator A w * X t w)"
+      by (unfold_locales) (intro borel_measurable_times ind S.adapted, simp_all)
+    fix i :: real assume i: "0 \<le> i"
+    show "integrable M (\<lambda>w. indicator A w * X i w)"
+      using integrable_mult_indicator[OF AM S.integrable[OF i]] by (simp add: mult.commute)
+  next
+    fix B and i j :: real assume i: "0 \<le> i" and ij: "i \<le> j" and B: "B \<in> sets (F i)"
+    have AB: "A \<inter> B \<in> sets (F i)" using A0[OF i] B by blast
+    have eq: "\<And>k. set_lebesgue_integral M B (\<lambda>w. indicator A w * X k w) = set_lebesgue_integral M (A \<inter> B) (X k)"
+      unfolding set_lebesgue_integral_def by (intro Bochner_Integration.integral_cong) (auto simp: indicator_def)
+    show "set_lebesgue_integral M B (\<lambda>w. indicator A w * X j w) \<le> set_lebesgue_integral M B (\<lambda>w. indicator A w * X i w)"
+      unfolding eq using L.set_integral_ge[OF AB i ij] by simp
+  qed
+qed
+
 context ito_lsde_process
 begin
 
@@ -1678,23 +1713,24 @@ next
   then show ?thesis by (simp add: min_less_iff_disj)
 qed
 
-lemma ville_lsde_strict:
+lemma ville_lsde_strict_event:
   assumes V: "open V" "G \<subseteq> V" and f: "ito_c2_on V f f' f''"
     and nn: "\<And>x. x \<in> G \<Longrightarrow> 0 \<le> f x"
     and gen: "\<And>x. x \<in> G \<Longrightarrow> ito_generator b \<sigma> f' f'' x \<le> 0"
     and int: "integrable M (\<lambda>w. f (\<xi> w))" and c: "0 < c"
-  shows "{w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<in> sets M"
-    and "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
+    and A: "A \<in> sets (Fa 0)"
+  shows "{w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w))} \<in> sets M"
+    and "c * measure M {w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w))} \<le> (\<integral>w. indicator A w * f (\<xi> w) \<partial>M)"
 proof -
   let ?U = "ito_lsde_exhaust G"
   let ?\<tau> = "\<lambda>n. ito_exit_time Y (?U n)"
   let ?X = "\<lambda>n t w. f (Y (ito_stop (?\<tau> n) t w) w)"
-  let ?E = "\<lambda>n. {w\<in>space M. \<exists>t\<ge>0. c < ?X n t w}"
-  let ?Eall = "{w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)}"
+  let ?E = "\<lambda>n. {w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. c < ?X n t w)}"
+  let ?Eall = "{w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w))}"
   have Uin: "\<And>n. ?U n \<in> ito_lsde_inner G" by (rule ito_lsde_exhaust_inner[OF open_G])
   have UG: "\<And>n. ?U n \<subseteq> G" using Uin closure_subset unfolding ito_lsde_inner_def by blast
   have nn0: "\<And>w. 0 \<le> f (\<xi> w)" using nn initial_G by blast
-  have ville: "?E n \<in> sets M" "c * measure M (?E n) \<le> (\<integral>w. f (\<xi> w) \<partial>M)" for n
+  have ville: "?E n \<in> sets M" "c * measure M (?E n) \<le> (\<integral>w. indicator A w * f (\<xi> w) \<partial>M)" for n
   proof -
     have sm: "supermartingale M Fa 0 (?X n)" and nnX: "\<And>t w. 0 \<le> ?X n t w"
       and cX: "\<And>w. continuous_on {0..} (\<lambda>t. ?X n t w)"
@@ -1707,10 +1743,17 @@ proof -
         by (rule continuous_within_subset) (use t0 in auto)
       then show ?thesis .
     qed
-    have X0: "?X n 0 w = f (\<xi> w)" for w by (simp add: initial)
-    note v = ville_continuous[OF sm c _ rc]
-    show "?E n \<in> sets M" using v(3)[OF nnX] by simp
-    show "c * measure M (?E n) \<le> (\<integral>w. f (\<xi> w) \<partial>M)" using v(4)[OF nnX] by (simp add: initial)
+    have smA: "supermartingale M Fa 0 (\<lambda>t w. indicator A w * ?X n t w)"
+      by (rule supermartingale_indicator_initial[OF sm A])
+    have nnA: "\<And>t w. 0 \<le> t \<Longrightarrow> w \<in> space M \<Longrightarrow> 0 \<le> indicator A w * ?X n t w"
+      using nnX by (simp add: indicator_def)
+    have rcA: "\<And>w t. w \<in> space M \<Longrightarrow> 0 \<le> t \<Longrightarrow> continuous (at_right t) (\<lambda>s. indicator A w * ?X n s w)"
+      by (intro continuous_intros rc)
+    have eq: "{w\<in>space M. \<exists>t\<ge>0. c < indicator A w * ?X n t w} = ?E n"
+      using c by (auto simp: indicator_def)
+    note v = ville_continuous[OF smA c nnA rcA]
+    show "?E n \<in> sets M" using v(3) eq by simp
+    show "c * measure M (?E n) \<le> (\<integral>w. indicator A w * f (\<xi> w) \<partial>M)" using v(4) eq by (simp add: initial)
   qed
   have fm: "finite_measure M" by intro_locales
   have zeta_SUP: "\<zeta> w = (\<Squnion>n. ?\<tau> n w)" for w
@@ -1718,28 +1761,28 @@ proof -
   have EU: "?Eall = (\<Union>n. ?E n)"
   proof (intro set_eqI iffI)
     fix w assume "w \<in> ?Eall"
-    then obtain t where w: "w \<in> space M" and t: "0 \<le> t" "ennreal t < \<zeta> w" "c < f (Y t w)" by blast
+    then obtain t where w: "w \<in> space M" and wA: "w \<in> A" and t: "0 \<le> t" "ennreal t < \<zeta> w" "c < f (Y t w)" by blast
     from t(2) have "ennreal t < (\<Squnion>n. ?\<tau> n w)" unfolding zeta_SUP .
     then obtain n where n: "ennreal t < ?\<tau> n w" unfolding less_SUP_iff by blast
     have "ito_stop (?\<tau> n) t w = t" by (rule ito_stop_unreached[where \<tau>="?\<tau> n", OF t(1) less_imp_le[OF n]])
-    then show "w \<in> (\<Union>n. ?E n)" using w t(1,3) by (auto intro!: exI[of _ n] exI[of _ t])
+    then show "w \<in> (\<Union>n. ?E n)" using w wA t(1,3) by (auto intro!: exI[of _ n] exI[of _ t])
   next
     fix w assume "w \<in> (\<Union>n. ?E n)"
-    then obtain n t where w: "w \<in> space M" and t: "0 \<le> t" "c < ?X n t w" by blast
+    then obtain n t where w: "w \<in> space M" and wA: "w \<in> A" and t: "0 \<le> t" "c < ?X n t w" by blast
     show "w \<in> ?Eall"
-      using w t(2) stop_less_zeta[OF Uin, of n t w] by (auto intro!: exI[of _ "ito_stop (?\<tau> n) t w"])
+      using w wA t(2) stop_less_zeta[OF Uin, of n t w] by (auto intro!: exI[of _ "ito_stop (?\<tau> n) t w"])
   qed
   have inc: "incseq ?E"
   proof (rule incseq_SucI, rule subsetI)
     fix n w assume "w \<in> ?E n"
-    then obtain t where w: "w \<in> space M" and t: "0 \<le> t" "c < ?X n t w" by blast
+    then obtain t where w: "w \<in> space M" and wA: "w \<in> A" and t: "0 \<le> t" "c < ?X n t w" by blast
     let ?t = "ito_stop (?\<tau> n) t w"
     have sub: "?U n \<subseteq> ?U (Suc n)" using incseq_ito_lsde_exhaust[of G] by (simp add: incseq_Suc_iff)
     have le: "?\<tau> n w \<le> ?\<tau> (Suc n) w" by (rule ito_exit_time_mono[OF sub])
     have "ennreal ?t \<le> ?\<tau> n w" by simp
     then have "ennreal ?t \<le> ?\<tau> (Suc n) w" by (rule order_trans[OF _ le])
     then have "ito_stop (?\<tau> (Suc n)) ?t w = ?t" by (rule ito_stop_unreached[where \<tau>="?\<tau> (Suc n)", OF ito_stop_nonneg])
-    then show "w \<in> ?E (Suc n)" using w t(2) by (auto intro!: exI[of _ ?t])
+    then show "w \<in> ?E (Suc n)" using w wA t(2) by (auto intro!: exI[of _ ?t])
   qed
   show "?Eall \<in> sets M" unfolding EU
     by (rule sets.countable_UN) (use ville(1) in auto)
@@ -1747,36 +1790,29 @@ proof -
     by (rule finite_measure.finite_Lim_measure_incseq[OF fm _ inc]) (use ville(1) in auto)
   have "(\<lambda>n. c * measure M (?E n)) \<longlonglongrightarrow> c * measure M (\<Union>n. ?E n)"
     by (intro tendsto_intros lim)
-  then show "c * measure M ?Eall \<le> (\<integral>w. f (\<xi> w) \<partial>M)" unfolding EU
+  then show "c * measure M ?Eall \<le> (\<integral>w. indicator A w * f (\<xi> w) \<partial>M)" unfolding EU
     by (rule LIMSEQ_le_const2) (use ville(2) in auto)
 qed
 
 
-theorem ville_lsde:
+theorem ville_lsde_event:
   assumes V: "open V" "G \<subseteq> V" and f: "ito_c2_on V f f' f''"
     and nn: "\<And>x. x \<in> G \<Longrightarrow> 0 \<le> f x"
     and gen: "\<And>x. x \<in> G \<Longrightarrow> ito_generator b \<sigma> f' f'' x \<le> 0"
     and int: "integrable M (\<lambda>w. f (\<xi> w))" and c: "0 < c"
-  shows "{w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<in> sets M"
-    and "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
-    and "{w\<in>space M. \<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w)} \<in> sets M"
-    and "c * measure M {w\<in>space M. \<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
-    and "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c \<le> f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
-  \<comment> \<open>Sketch (medium). U_n = ito_lsde_exhaust G n (ito_lsde_exhaust_inner), \<tau>_n its exit time.
-    dynkin_supermartingale + ville_continuous (right continuity from stopped paths) give
-    c\<cdot>P(E_n) \<le> \<integral>f(\<xi>) for E_n = {\<exists>t\<ge>0. c < f(Y(t\<and>\<tau>_n))}. E_n is increasing (\<tau>_n mono) and
-    \<Union>E_n = E := {\<exists>t\<ge>0. t < \<zeta> \<and> c < f(Y t)}: \<zeta> = SUP \<tau>_n (lifetime + ito_lsde_SUP_exhaust),
-    and t\<and>\<tau>_n < \<zeta> by exit_less_zeta / zeta_pos. Conclude by finite_Lim_measure_incseq.
-    Approximate event = \<Inter>_k E(c(1-1/(k+2))), limit in k. \<le>-event \<subseteq> approximate event
-    (if not measurable, its measure is 0).\<close>
+    and A: "A \<in> sets (Fa 0)"
+  shows "{w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w))} \<in> sets M"
+    and "c * measure M {w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w))} \<le> (\<integral>w. indicator A w * f (\<xi> w) \<partial>M)"
+    and "{w\<in>space M. w \<in> A \<and> (\<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w))} \<in> sets M"
+    and "c * measure M {w\<in>space M. w \<in> A \<and> (\<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w))} \<le> (\<integral>w. indicator A w * f (\<xi> w) \<partial>M)"
 proof -
-  let ?E = "\<lambda>d. {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> d < f (Y t w)}"
-  let ?F = "{w\<in>space M. \<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w)}"
+  let ?E = "\<lambda>d. {w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> d < f (Y t w))}"
+  let ?F = "{w\<in>space M. w \<in> A \<and> (\<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w))}"
   let ?d = "\<lambda>k. c * (1 + - inverse (real (Suc (Suc k))))"
-  let ?I = "\<integral>w. f (\<xi> w) \<partial>M"
+  let ?I = "\<integral>w. indicator A w * f (\<xi> w) \<partial>M"
   have fm: "finite_measure M" by intro_locales
   have st: "?E d \<in> sets M" "d * measure M (?E d) \<le> ?I" if "0 < d" for d
-    using ville_lsde_strict[OF V f nn gen int that] by blast+
+    using ville_lsde_strict_event[OF V f nn gen int that A] by blast+
   have inv: "inverse (real (Suc (Suc k))) \<le> 1 / 2" for k
   proof -
     have "(2::real) \<le> real (Suc (Suc k))" by simp
@@ -1791,7 +1827,7 @@ proof -
     then show "w \<in> (\<Inter>k. ?E (?d k))" using dlt by auto
   next
     fix w assume w: "w \<in> (\<Inter>k. ?E (?d k))"
-    then have ws: "w \<in> space M" by auto
+    then have ws: "w \<in> space M" and wA: "w \<in> A" by auto
     have "\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w)" if c': "c' < c" for c'
     proof -
       obtain k where k: "c / (c - c') < real k" using reals_Archimedean2 by blast
@@ -1802,7 +1838,7 @@ proof -
       moreover obtain t where "0 \<le> t" "ennreal t < \<zeta> w" "?d k < f (Y t w)" using w by blast
       ultimately show ?thesis by (auto intro!: exI[of _ t])
     qed
-    then show "w \<in> ?F" using ws by blast
+    then show "w \<in> ?F" using ws wA by blast
   qed
   have Fm: "?F \<in> sets M" unfolding FE
     by (rule sets.countable_INT) (use st(1)[OF dpos] in auto)
@@ -1823,6 +1859,53 @@ proof -
     show ?thesis by (rule LIMSEQ_le_const2[OF lim]) (use each in auto)
   qed
   show "?E c \<in> sets M" "c * measure M (?E c) \<le> ?I" using st[OF c] by blast+
+  show "?F \<in> sets M" by (rule Fm)
+  show "c * measure M ?F \<le> ?I" by (rule Fb)
+qed
+
+text \<open>The unweighted bounds are the case @{term "A = space M"}.\<close>
+
+lemma ville_lsde_space_weight: "space M \<in> sets (Fa 0)" "(\<integral>w. indicator (space M) w * g w \<partial>M) = (\<integral>w. g w \<partial>M)"
+  for g :: "'a \<Rightarrow> real"
+  by (metis sets.top space_ito_augment) (rule Bochner_Integration.integral_cong; simp)
+
+lemma ville_lsde_strict:
+  assumes V: "open V" "G \<subseteq> V" and f: "ito_c2_on V f f' f''"
+    and nn: "\<And>x. x \<in> G \<Longrightarrow> 0 \<le> f x"
+    and gen: "\<And>x. x \<in> G \<Longrightarrow> ito_generator b \<sigma> f' f'' x \<le> 0"
+    and int: "integrable M (\<lambda>w. f (\<xi> w))" and c: "0 < c"
+  shows "{w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<in> sets M"
+    and "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
+  using ville_lsde_strict_event[OF V f nn gen int c ville_lsde_space_weight(1)]
+  by (simp_all add: ville_lsde_space_weight(2))
+
+theorem ville_lsde:
+  assumes V: "open V" "G \<subseteq> V" and f: "ito_c2_on V f f' f''"
+    and nn: "\<And>x. x \<in> G \<Longrightarrow> 0 \<le> f x"
+    and gen: "\<And>x. x \<in> G \<Longrightarrow> ito_generator b \<sigma> f' f'' x \<le> 0"
+    and int: "integrable M (\<lambda>w. f (\<xi> w))" and c: "0 < c"
+  shows "{w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<in> sets M"
+    and "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
+    and "{w\<in>space M. \<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w)} \<in> sets M"
+    and "c * measure M {w\<in>space M. \<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
+    and "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c \<le> f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
+  \<comment> \<open>Sketch (medium). U_n = ito_lsde_exhaust G n (ito_lsde_exhaust_inner), \<tau>_n its exit time.
+    dynkin_supermartingale + ville_continuous (right continuity from stopped paths) give
+    c\<cdot>P(E_n) \<le> \<integral>f(\<xi>) for E_n = {\<exists>t\<ge>0. c < f(Y(t\<and>\<tau>_n))}. E_n is increasing (\<tau>_n mono) and
+    \<Union>E_n = E := {\<exists>t\<ge>0. t < \<zeta> \<and> c < f(Y t)}: \<zeta> = SUP \<tau>_n (lifetime + ito_lsde_SUP_exhaust),
+    and t\<and>\<tau>_n < \<zeta> by exit_less_zeta / zeta_pos. Conclude by finite_Lim_measure_incseq.
+    Approximate event = \<Inter>_k E(c(1-1/(k+2))), limit in k. \<le>-event \<subseteq> approximate event
+    (if not measurable, its measure is 0).\<close>
+proof -
+  let ?F = "{w\<in>space M. \<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w)}"
+  let ?I = "\<integral>w. f (\<xi> w) \<partial>M"
+  have fm: "finite_measure M" by intro_locales
+  note e = ville_lsde_event[OF V f nn gen int c ville_lsde_space_weight(1)]
+  have Fm: "?F \<in> sets M" and Fb: "c * measure M ?F \<le> ?I"
+    using e(3,4) by (simp_all add: ville_lsde_space_weight(2))
+  show "{w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<in> sets M"
+    "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<le> ?I"
+    using ville_lsde_strict[OF V f nn gen int c] by blast+
   show "?F \<in> sets M" by (rule Fm)
   show "c * measure M ?F \<le> ?I" by (rule Fb)
   have sub: "{w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c \<le> f (Y t w)} \<subseteq> ?F" by force
