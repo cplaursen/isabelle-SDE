@@ -157,6 +157,9 @@ thys/
   Dyadic_Extras.thy           # Kolmogorov chaining for random pseudo-distances on dyadic intervals (extends AFP Kolmogorov_Chentsov)
   Ito_Flow.thy                # stochastic flow of a Lipschitz SDE: L² stability, continuous flow, random initial values
   Ito_Local_Flow.thy          # flow of a locally Lipschitz SDE up to its lifetime: joint progressivity, continuity, substitution
+  Indep_Freeze.thy            # freezing an independent parameter: E f(π, ·) integrates the fixed-parameter expectations
+  Param_Limit.thy             # jointly measurable a.s.-continuous limits of processes depending on a parameter
+  Ito_Param_Integral.thy      # Itô integrals with jointly measurable versions in a parameter (Stricker–Yor)
 scripts/build.sh
 ```
 

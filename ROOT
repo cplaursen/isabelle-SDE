@@ -31,3 +31,6 @@ session Ito_Integral = Brownian_Motion +
     Dyadic_Extras
     Ito_Flow
     Ito_Local_Flow
+    Indep_Freeze
+    Param_Limit
+    Ito_Param_Integral
