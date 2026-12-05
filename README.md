@@ -161,6 +161,8 @@ thys/
   Param_Limit.thy             # jointly measurable a.s.-continuous limits of processes depending on a parameter
   Ito_Param_Integral.thy      # Itô integrals with jointly measurable versions in a parameter (Stricker–Yor)
   Wiener_Shift_Markov.thy     # simple Markov property of the Wiener shift; Wiener space x uniform stream as a relative Brownian motion
+  Ito_Filtration_Transfer.thy # strong solutions transfer from a smaller filtration (e.g. natural) to a larger one
+  Ito_Regular_Hitting.thy     # hitting times of regular (dyadically certified) paths as joint stopping times; certified flows
 scripts/build.sh
 ```
 
