@@ -1,5 +1,6 @@
 theory Ito_Param_Flow
-  imports Ito_Integral.Ito_Param_Integral Ito_Integral.Indep_Freeze
+  imports Ito_Integral.Ito_Param_Integral Ito_Integral.Indep_Freeze Ito_Integral.Ito_Regular_Hitting
+    Ito_Integral.Ito_Filtration_Transfer
 begin
 
 section \<open>Flows depending measurably on a parameter\<close>
@@ -120,6 +121,206 @@ proof -
     then show "(\<integral>r. ?g z r \<partial>lborel) = (\<lambda>(p, s, w). LINT r:{0<..s}|lborel. b p (Y p r w)) z"
       by (simp only: set_lebesgue_integral_def case_prod_unfold)
   qed
+qed
+
+text \<open>Cut-off coefficients chosen measurably in a parameter. The Lipschitz constant is the
+  supremum of the difference quotients at rational points of the set, and the cut-off is the
+  McShane extension (@{const ito_lsde_extend}) from those points. Unlike
+  @{const ito_lsde_cutoff_const}, which is chosen by @{text SOME}, both are measurable in the
+  parameter.\<close>
+
+lemma continuous_on_eq_rat_open:
+  fixes f g :: "real \<Rightarrow> real"
+  assumes U: "open U" and f: "continuous_on U f" and g: "continuous_on U g"
+    and eq: "\<And>q. q \<in> \<rat> \<Longrightarrow> q \<in> U \<Longrightarrow> f q = g q" and x: "x \<in> U"
+  shows "f x = g x"
+proof -
+  have "x \<in> closure (U \<inter> \<rat>)" using open_Int_closure_subset[OF U, of \<rat>] Rats_closure_real x by auto
+  then obtain s where s: "\<And>n. s n \<in> U \<inter> \<rat>" "s \<longlonglongrightarrow> x" by (auto simp: closure_sequential)
+  have "isCont f x" "isCont g x" using f g U x continuous_on_eq_continuous_at by blast+
+  then have "(\<lambda>n. f (s n)) \<longlonglongrightarrow> f x" "(\<lambda>n. g (s n)) \<longlonglongrightarrow> g x" using s(2) isCont_tendsto_compose by blast+
+  moreover have "(\<lambda>n. f (s n)) = (\<lambda>n. g (s n))" using s(1) eq by auto
+  ultimately show ?thesis using LIMSEQ_unique by metis
+qed
+
+definition ito_lsde_param_const :: "real set \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> real" where
+  "ito_lsde_param_const U b \<sigma> = real_of_ereal (\<Squnion>z\<in>\<rat> \<times> \<rat>. ereal
+     (if fst z \<in> U \<and> snd z \<in> U \<and> fst z \<noteq> snd z
+      then max (\<bar>b (fst z) - b (snd z)\<bar> / \<bar>fst z - snd z\<bar>) (\<bar>\<sigma> (fst z) - \<sigma> (snd z)\<bar> / \<bar>fst z - snd z\<bar>)
+      else 0))"
+
+definition ito_lsde_param_cut :: "real set \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> real \<Rightarrow> real" where
+  "ito_lsde_param_cut U b \<sigma> f = ito_lsde_extend (\<rat> \<inter> U) (ito_lsde_param_const U b \<sigma>) f"
+
+lemma ito_lsde_param_cut_cong:
+  assumes "\<And>x. x \<in> U \<Longrightarrow> b x = b' x \<and> \<sigma> x = \<sigma>' x \<and> f x = f' x"
+  shows "ito_lsde_param_cut U b \<sigma> f = ito_lsde_param_cut U b' \<sigma>' f'"
+proof -
+  have "ito_lsde_param_const U b \<sigma> = ito_lsde_param_const U b' \<sigma>'"
+    unfolding ito_lsde_param_const_def using assms by (intro arg_cong[where f = real_of_ereal] SUP_cong) auto
+  then show ?thesis unfolding ito_lsde_param_cut_def ito_lsde_extend_def fun_eq_iff using assms
+    by (auto intro!: INF_cong)
+qed
+
+lemma ito_lsde_param_cut:
+  assumes U: "open U" and lb: "L0-lipschitz_on U b" and ls: "L0-lipschitz_on U \<sigma>"
+  shows "(ito_lsde_param_const U b \<sigma>)-lipschitz_on (\<rat> \<inter> U) b"
+    and "(ito_lsde_param_const U b \<sigma>)-lipschitz_on (\<rat> \<inter> U) \<sigma>"
+    and "(ito_lsde_param_const U b \<sigma>)-lipschitz_on UNIV (ito_lsde_param_cut U b \<sigma> b)"
+    and "(ito_lsde_param_const U b \<sigma>)-lipschitz_on UNIV (ito_lsde_param_cut U b \<sigma> \<sigma>)"
+    and "\<And>x. x \<in> U \<Longrightarrow> ito_lsde_param_cut U b \<sigma> b x = b x"
+    and "\<And>x. x \<in> U \<Longrightarrow> ito_lsde_param_cut U b \<sigma> \<sigma> x = \<sigma> x"
+proof -
+  let ?S = "\<lambda>z. if fst z \<in> U \<and> snd z \<in> U \<and> fst z \<noteq> snd z
+      then max (\<bar>b (fst z) - b (snd z)\<bar> / \<bar>fst z - snd z\<bar>) (\<bar>\<sigma> (fst z) - \<sigma> (snd z)\<bar> / \<bar>fst z - snd z\<bar>)
+      else 0"
+  let ?L = "ito_lsde_param_const U b \<sigma>"
+  let ?E = "\<Squnion>z\<in>\<rat> \<times> \<rat>. ereal (?S z)"
+  have L0: "0 \<le> L0" by (rule lipschitz_on_nonneg[OF lb])
+  have Sle: "?S z \<le> L0" for z
+  proof (cases "fst z \<in> U \<and> snd z \<in> U \<and> fst z \<noteq> snd z")
+    case True
+    then have d: "0 < \<bar>fst z - snd z\<bar>" by simp
+    have "\<bar>b (fst z) - b (snd z)\<bar> \<le> L0 * \<bar>fst z - snd z\<bar>" "\<bar>\<sigma> (fst z) - \<sigma> (snd z)\<bar> \<le> L0 * \<bar>fst z - snd z\<bar>"
+      using lipschitz_onD[OF lb, of "fst z" "snd z"] lipschitz_onD[OF ls, of "fst z" "snd z"] True
+      by (auto simp: dist_real_def)
+    then show ?thesis using True d by (simp add: divide_le_eq)
+  next
+    case False
+    then show ?thesis using L0 by (simp only: if_not_P[OF False] if_False)
+  qed
+  have Eu: "?E \<le> ereal L0" by (rule SUP_least) (simp add: Sle)
+  have El: "ereal 0 \<le> ?E" by (rule SUP_upper2[of "(0, 0)"]) auto
+  have LE: "ereal ?L = ?E" unfolding ito_lsde_param_const_def using Eu El by (cases ?E) auto
+  have SL: "?S z \<le> ?L" if "z \<in> \<rat> \<times> \<rat>" for z
+  proof -
+    have "ereal (?S z) \<le> ?E" by (rule SUP_upper[OF that])
+    then show ?thesis unfolding LE[symmetric] by simp
+  qed
+  have Lnn: "0 \<le> ?L" using El unfolding LE[symmetric] by simp
+  have sl: "\<bar>h x - h y\<bar> \<le> ?L * \<bar>x - y\<bar>" if h: "h = b \<or> h = \<sigma>" and x: "x \<in> \<rat> \<inter> U" and y: "y \<in> \<rat> \<inter> U" for h x y
+  proof (cases "x = y")
+    case False
+    then have d: "0 < \<bar>x - y\<bar>" by simp
+    have "\<bar>h x - h y\<bar> / \<bar>x - y\<bar> \<le> ?S (x, y)" using h x y False by auto
+    also have "\<dots> \<le> ?L" using SL[of "(x, y)"] x y by auto
+    finally show ?thesis using d by (simp add: divide_le_eq mult.commute)
+  qed simp
+  show lb': "?L-lipschitz_on (\<rat> \<inter> U) b" and ls': "?L-lipschitz_on (\<rat> \<inter> U) \<sigma>"
+    using sl Lnn by (auto intro!: lipschitz_onI simp: dist_real_def)
+  show cb: "?L-lipschitz_on UNIV (ito_lsde_param_cut U b \<sigma> b)"
+    and cs: "?L-lipschitz_on UNIV (ito_lsde_param_cut U b \<sigma> \<sigma>)"
+    unfolding ito_lsde_param_cut_def by (intro ito_lsde_extend_lipschitz lb' ls')+
+  show "ito_lsde_param_cut U b \<sigma> b x = b x" if x: "x \<in> U" for x
+  proof (rule continuous_on_eq_rat_open[OF U _ _ _ x])
+    show "continuous_on U (ito_lsde_param_cut U b \<sigma> b)"
+      using lipschitz_on_continuous_on[OF cb] continuous_on_subset by blast
+    show "continuous_on U b" by (rule lipschitz_on_continuous_on[OF lb])
+    show "ito_lsde_param_cut U b \<sigma> b q = b q" if "q \<in> \<rat>" "q \<in> U" for q
+      unfolding ito_lsde_param_cut_def by (rule ito_lsde_extend_eq[OF lb']) (use that in blast)
+  qed
+  show "ito_lsde_param_cut U b \<sigma> \<sigma> x = \<sigma> x" if x: "x \<in> U" for x
+  proof (rule continuous_on_eq_rat_open[OF U _ _ _ x])
+    show "continuous_on U (ito_lsde_param_cut U b \<sigma> \<sigma>)"
+      using lipschitz_on_continuous_on[OF cs] continuous_on_subset by blast
+    show "continuous_on U \<sigma>" by (rule lipschitz_on_continuous_on[OF ls])
+    show "ito_lsde_param_cut U b \<sigma> \<sigma> q = \<sigma> q" if "q \<in> \<rat>" "q \<in> U" for q
+      unfolding ito_lsde_param_cut_def by (rule ito_lsde_extend_eq[OF ls']) (use that in blast)
+  qed
+qed
+
+lemma ito_lsde_param_cut_measurable:
+  fixes U :: "'p \<Rightarrow> real set" and b \<sigma> f :: "'p \<Rightarrow> real \<Rightarrow> real"
+  assumes Um: "{(p, x). p \<in> space P \<and> x \<in> U p} \<in> sets (P \<Otimes>\<^sub>M borel)"
+    and bm: "(\<lambda>(p, x). b p x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    and \<sigma>m: "(\<lambda>(p, x). \<sigma> p x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    and fm: "(\<lambda>(p, x). f p x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    and lip: "\<And>p. p \<in> space P \<Longrightarrow> (ito_lsde_param_const (U p) (b p) (\<sigma> p))-lipschitz_on (\<rat> \<inter> U p) (f p)"
+  shows "(\<lambda>(p, x). ito_lsde_param_cut (U p) (b p) (\<sigma> p) (f p) x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+proof -
+  let ?L = "\<lambda>p. ito_lsde_param_const (U p) (b p) (\<sigma> p)"
+  have sec: "(\<lambda>p. (p, q)) \<in> P \<rightarrow>\<^sub>M P \<Otimes>\<^sub>M (borel :: real measure)" for q :: real by measurable
+  have Up: "Measurable.pred (P \<Otimes>\<^sub>M borel) (\<lambda>(p, x). x \<in> U p)"
+  proof -
+    have "{z \<in> space (P \<Otimes>\<^sub>M borel). (\<lambda>(p, x). x \<in> U p) z} = {(p, x). p \<in> space P \<and> x \<in> U p}"
+      by (auto simp: space_pair_measure)
+    then show ?thesis using Um by (simp add: pred_def)
+  qed
+  have Uq: "Measurable.pred P (\<lambda>p. q \<in> U p)" for q
+    using measurable_compose[OF sec Up] by simp
+  have hq: "(\<lambda>p. h p q) \<in> borel_measurable P"
+    if "(\<lambda>(p, x). h p x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)" for h :: "'p \<Rightarrow> real \<Rightarrow> real" and q
+    using measurable_compose[OF sec that] by simp
+  have Lm: "?L \<in> borel_measurable P"
+    unfolding ito_lsde_param_const_def
+  proof (intro borel_measurable_real_of_ereal borel_measurable_SUP)
+    show "countable (\<rat> \<times> \<rat> :: (real \<times> real) set)" by (simp add: countable_rat)
+    fix z :: "real \<times> real"
+    note [measurable] = Uq[of "fst z"] Uq[of "snd z"] hq[OF bm, of "fst z"] hq[OF bm, of "snd z"]
+      hq[OF \<sigma>m, of "fst z"] hq[OF \<sigma>m, of "snd z"]
+    show "(\<lambda>p. ereal (if fst z \<in> U p \<and> snd z \<in> U p \<and> fst z \<noteq> snd z
+      then max (\<bar>b p (fst z) - b p (snd z)\<bar> / \<bar>fst z - snd z\<bar>) (\<bar>\<sigma> p (fst z) - \<sigma> p (snd z)\<bar> / \<bar>fst z - snd z\<bar>)
+      else 0)) \<in> borel_measurable P" by measurable
+  qed
+  define E where "E = (\<lambda>(p, x). \<Sqinter>y\<in>\<rat>. if y \<in> U p then ereal (f p y + ?L p * \<bar>x - y\<bar>) else \<infinity>)"
+  have Em: "E \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    unfolding E_def case_prod_unfold
+  proof (rule borel_measurable_INF[OF countable_rat])
+    fix y :: real
+    have [measurable]: "Measurable.pred (P \<Otimes>\<^sub>M borel) (\<lambda>z. y \<in> U (fst z))"
+      using Uq[of y] by measurable
+    have [measurable]: "(\<lambda>z. f (fst z) y) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+      using hq[OF fm, of y] by measurable
+    have [measurable]: "(\<lambda>z. ?L (fst z)) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+      using Lm by measurable
+    show "(\<lambda>z. if y \<in> U (fst z) then ereal (f (fst z) y + ?L (fst z) * \<bar>snd z - y\<bar>) else \<infinity>)
+      \<in> borel_measurable (P \<Otimes>\<^sub>M borel)" by measurable
+  qed
+  have eq: "ito_lsde_param_cut (U p) (b p) (\<sigma> p) (f p) x =
+      (if \<exists>q\<in>\<rat>. q \<in> U p then real_of_ereal (E (p, x)) else Inf {})" if p: "p \<in> space P" for p x
+  proof (cases "\<exists>q\<in>\<rat>. q \<in> U p")
+    case True
+    then obtain q where q: "q \<in> \<rat> \<inter> U p" by blast
+    have bdd: "bdd_below ((\<lambda>y. f p y + ?L p * \<bar>x - y\<bar>) ` (\<rat> \<inter> U p))"
+      by (rule ito_lsde_extend_bdd[OF lip[OF p] q])
+    have ne: "(\<lambda>y. f p y + ?L p * \<bar>x - y\<bar>) ` (\<rat> \<inter> U p) \<noteq> {}" using q by blast
+    have "ereal (ito_lsde_param_cut (U p) (b p) (\<sigma> p) (f p) x) = (\<Sqinter>y\<in>\<rat> \<inter> U p. ereal (f p y + ?L p * \<bar>x - y\<bar>))"
+      unfolding ito_lsde_param_cut_def ito_lsde_extend_def using ereal_Inf'[OF bdd ne] by (simp add: image_image)
+    also have "\<dots> = E (p, x)" unfolding E_def case_prod_conv
+    proof (rule antisym)
+      show "(\<Sqinter>y\<in>\<rat> \<inter> U p. ereal (f p y + ?L p * \<bar>x - y\<bar>)) \<le>
+          (\<Sqinter>y\<in>\<rat>. if y \<in> U p then ereal (f p y + ?L p * \<bar>x - y\<bar>) else \<infinity>)"
+      proof (rule INF_greatest)
+        fix y :: real assume y: "y \<in> \<rat>"
+        show "(\<Sqinter>y\<in>\<rat> \<inter> U p. ereal (f p y + ?L p * \<bar>x - y\<bar>)) \<le>
+            (if y \<in> U p then ereal (f p y + ?L p * \<bar>x - y\<bar>) else \<infinity>)"
+          using y by (cases "y \<in> U p") (auto intro!: INF_lower)
+      qed
+      show "(\<Sqinter>y\<in>\<rat>. if y \<in> U p then ereal (f p y + ?L p * \<bar>x - y\<bar>) else \<infinity>) \<le>
+          (\<Sqinter>y\<in>\<rat> \<inter> U p. ereal (f p y + ?L p * \<bar>x - y\<bar>))"
+      proof (rule INF_greatest)
+        fix y :: real assume y: "y \<in> \<rat> \<inter> U p"
+        show "(\<Sqinter>y\<in>\<rat>. if y \<in> U p then ereal (f p y + ?L p * \<bar>x - y\<bar>) else \<infinity>) \<le>
+            ereal (f p y + ?L p * \<bar>x - y\<bar>)"
+          by (rule INF_lower2[of y]) (use y in auto)
+      qed
+    qed
+    finally have "E (p, x) = ereal (ito_lsde_param_cut (U p) (b p) (\<sigma> p) (f p) x)" by simp
+    then show ?thesis using True by simp
+  next
+    case False
+    then have "\<rat> \<inter> U p = {}" by blast
+    then show ?thesis using False by (simp add: ito_lsde_param_cut_def ito_lsde_extend_def)
+  qed
+  have Qm: "Measurable.pred (P \<Otimes>\<^sub>M borel) (\<lambda>z. \<exists>q\<in>\<rat>. q \<in> U (fst z))"
+  proof (rule measurable_pred_countable[OF countable_rat])
+    fix q show "Measurable.pred (P \<Otimes>\<^sub>M borel) (\<lambda>z. q \<in> U (fst z))"
+      using Uq[of q] by measurable
+  qed
+  have "(\<lambda>z. if \<exists>q\<in>\<rat>. q \<in> U (fst z) then real_of_ereal (E z) else Inf {}) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    using Qm Em by measurable
+  then show ?thesis
+    by (rule measurable_cong[THEN iffD1, rotated]) (auto simp: space_pair_measure eq)
 qed
 
 context relative_brownian_motion
@@ -602,16 +803,17 @@ definition ito_lsde_param_flow ::
        sets (restrict_space (P \<Otimes>\<^sub>M borel) {(p, x). p \<in> space P \<and> x \<in> G p} \<Otimes>\<^sub>M ito_augment M F t))"
 
 text \<open>The lifetime is required to be a joint optional time: the sets where it is below
-  t lie in the product of the parameter algebra with the algebra at time t. Whether the
-  stronger joint stopping-time form (the sets where the lifetime is at most t lie in that
-  product) can always be achieved is left open here. It does not follow by the usual
-  argument: the augmented filtration ito_augment M F is not assumed right-continuous, and
-  the optional-time form only places the sets where the lifetime is at most t in the
-  intersection over positive e of the products with the algebras at t + e, which in
-  general is larger than the product with the algebra at t (the product with a fixed
-  parameter algebra does not commute with the decreasing intersection). For each fixed
-  parameter the stronger form holds (it is part of ito_lsde_flow). The regular hitting
-  times of Ito_Regular_Hitting (regular_hitting_time_stopping) are a possible route.\<close>
+  t lie in the product of the parameter algebra with the algebra at time t. The stronger joint
+  stopping-time form (the sets where the lifetime is at most t lie in that product) does not
+  follow from it by the usual argument: the augmented filtration ito_augment M F is not assumed
+  right-continuous, and the optional-time form only places the sets where the lifetime is at
+  most t in the intersection over positive e of the products with the algebras at t + e, which
+  in general is larger than the product with the algebra at t (the product with a fixed
+  parameter algebra does not commute with the decreasing intersection). The stronger form is
+  nevertheless attained by the flow constructed below (@{text ito_lsde_param_flow_stopping}):
+  its lifetime is the supremum of regular hitting times
+  (@{thm [source] regular_hitting_time_stopping}), each a joint stopping time, so the set where
+  it is at most t is a countable intersection of sets of the product at time t.\<close>
 
 text \<open>Whether a section is the whole line is decided by countably many measurable
   conditions, so the canonical exhaustion is jointly measurable.\<close>
@@ -909,60 +1111,629 @@ proof -
   ultimately show thesis using that N(1) by simp
 qed
 
-theorem ito_lsde_param_flow_exists:
+text \<open>A flow from cut-off solutions given through their certified dyadic extensions. For each
+  n there are solutions from every initial value of an equation with Lipschitz coefficients that
+  agree with the given ones on the n-th exhaustion set; off a null set every time is certified,
+  and the glue of the certified extensions at their exit times is a flow. The comparison is with
+  the cut-off flows of @{thm [source] ito_lsde_flow_of_cutoff_flows}, through
+  @{thm [source] brownian_lipschitz_agree_until_exit} at rational initial values and
+  @{thm [source] ito_flow_agree_extend}.\<close>
+
+lemma ito_lsde_flow_of_certified:
+  fixes Y \<Psi> :: "nat \<Rightarrow> real \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and \<tau> :: "nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> ennreal"
+  assumes G: "open G" and coeffs: "ito_lsde_coeffs G b \<sigma>"
+    and lip: "\<And>n. \<exists>L. L-lipschitz_on UNIV (bh n) \<and> L-lipschitz_on UNIV (sh n)"
+    and agree: "\<And>n x. x \<in> ito_lsde_exhaust G n \<Longrightarrow> bh n x = b x \<and> sh n x = \<sigma> x"
+    and sol: "\<And>n x. ito_strong_solution M (ito_augment M F) X (\<lambda>t _. t) (\<lambda>_. x) (\<lambda>_. bh n) (\<lambda>_. sh n) (Y n x)"
+    and \<Psi>: "\<And>n x s w. (\<And>u. 0 \<le> u \<Longrightarrow> dyadic_certified (\<lambda>q r. Y n q r w) u) \<Longrightarrow> 0 \<le> s \<Longrightarrow>
+      \<Psi> n x s w = dyadic_ext (\<lambda>q r. Y n q r w) x s"
+    and \<tau>: "\<And>n x w. (\<And>u. 0 \<le> u \<Longrightarrow> dyadic_certified (\<lambda>q r. Y n q r w) u) \<Longrightarrow>
+      \<tau> n x w = ito_exit_time (\<lambda>s w. dyadic_ext (\<lambda>q r. Y n q r w) x s) (ito_lsde_exhaust G n) w"
+  obtains \<Phi> \<zeta> where "ito_lsde_flow G b \<sigma> \<Phi> \<zeta>"
+    and "AE w in M. \<forall>x\<in>G. \<zeta> x w = (\<Squnion>n. \<tau> n x w) \<and>
+      (\<forall>t\<ge>0. \<Phi> x t w = ito_lsde_glue (\<lambda>n. \<Psi> n x) (\<lambda>n. \<tau> n x) (\<lambda>_. x) t w)"
+proof -
+  let ?A = "ito_augment M F"
+  interpret A: relative_brownian_motion W ?A by (rule relative_brownian_motion_ito_augment)
+  let ?U = "ito_lsde_exhaust G"
+  let ?b = "ito_lsde_bn G b \<sigma>" and ?s = "ito_lsde_sn G b \<sigma>"
+  \<comment> \<open>Certified flows of the given cut-off equations.\<close>
+  have "\<exists>\<Phi>' N. ito_flow (\<lambda>_. bh n) (\<lambda>_. sh n) \<Phi>' \<and> N \<in> null_sets M \<and>
+      (\<forall>w\<in>space M - N. \<forall>u\<ge>0. dyadic_certified (\<lambda>q r. Y n q r w) u) \<and>
+      (\<forall>w\<in>space M - N. \<forall>x s. 0 \<le> s \<longrightarrow> dyadic_ext (\<lambda>q r. Y n q r w) x s = \<Phi>' x s w)" for n
+  proof -
+    obtain L where L: "L-lipschitz_on UNIV (bh n)" "L-lipschitz_on UNIV (sh n)" using lip by blast
+    obtain L' K where c: "ito_lipschitz_coeffs (\<lambda>_. bh n) (\<lambda>_. sh n) L' K"
+      using ito_lipschitz_coeffs_of_lipschitz[OF L] by blast
+    obtain \<Phi>' N where "ito_flow (\<lambda>_. bh n) (\<lambda>_. sh n) \<Phi>'" "N \<in> null_sets M"
+      "\<And>w u. w \<in> space M - N \<Longrightarrow> 0 \<le> u \<Longrightarrow> dyadic_certified (\<lambda>q r. Y n q r w) u"
+      "\<And>w x s. w \<in> space M - N \<Longrightarrow> 0 \<le> s \<Longrightarrow> dyadic_ext (\<lambda>q r. Y n q r w) x s = \<Phi>' x s w"
+      by (rule ito_flow_certified[OF c sol]) blast
+    then show ?thesis by blast
+  qed
+  then obtain \<Phi>' N1 where fl': "\<And>n. ito_flow (\<lambda>_. bh n) (\<lambda>_. sh n) (\<Phi>' n)"
+    and N1: "\<And>n. N1 n \<in> null_sets M"
+    and cert: "\<And>n w u. w \<in> space M - N1 n \<Longrightarrow> 0 \<le> u \<Longrightarrow> dyadic_certified (\<lambda>q r. Y n q r w) u"
+    and ext: "\<And>n w x s. w \<in> space M - N1 n \<Longrightarrow> 0 \<le> s \<Longrightarrow> dyadic_ext (\<lambda>q r. Y n q r w) x s = \<Phi>' n x s w"
+    by metis
+  \<comment> \<open>Flows of the canonical cut-off equations.\<close>
+  have "\<exists>\<Psi>'. ito_flow (\<lambda>_. ?b n) (\<lambda>_. ?s n) \<Psi>'" for n
+  proof -
+    obtain L where L: "L-lipschitz_on UNIV (?b n)" "L-lipschitz_on UNIV (?s n)"
+      by (rule ito_lsde_bn_lipschitz[OF G coeffs])
+    obtain L' K where c: "ito_lipschitz_coeffs (\<lambda>_. ?b n) (\<lambda>_. ?s n) L' K"
+      using ito_lipschitz_coeffs_of_lipschitz[OF L] by blast
+    show ?thesis by (rule ito_flow_exists[OF c]) blast
+  qed
+  then obtain \<Psi>' where fl: "\<And>n. ito_flow (\<lambda>_. ?b n) (\<lambda>_. ?s n) (\<Psi>' n)" by metis
+  have cxt': "\<And>n w. continuous_on (UNIV \<times> {0..}) (\<lambda>(x, t). \<Phi>' n x t w)"
+    and init': "\<And>n x w. \<Phi>' n x 0 w = x"
+    and sol': "\<And>n x. ito_strong_solution M ?A X (\<lambda>t _. t) (\<lambda>_. x) (\<lambda>_. bh n) (\<lambda>_. sh n) (\<Phi>' n x)"
+    using fl' unfolding ito_flow_def by blast+
+  have cxt: "\<And>n w. continuous_on (UNIV \<times> {0..}) (\<lambda>(x, t). \<Psi>' n x t w)"
+    and init: "\<And>n x w. \<Psi>' n x 0 w = x"
+    and solb: "\<And>n x. ito_strong_solution M ?A X (\<lambda>t _. t) (\<lambda>_. x) (\<lambda>_. ?b n) (\<lambda>_. ?s n) (\<Psi>' n x)"
+    using fl unfolding ito_flow_def by blast+
+  have cpath: "continuous_on {0..} (\<lambda>t. \<Phi>' n x t w)" for n x w
+  proof -
+    have "continuous_on {0..} (\<lambda>t. (\<lambda>(x, t). \<Phi>' n x t w) (x, t))"
+      by (rule continuous_on_compose2[OF cxt'[of n w]]) (auto intro!: continuous_intros)
+    then show ?thesis by simp
+  qed
+  \<comment> \<open>Agreement up to the exit from the exhaustion set, first at rational initial values.\<close>
+  have agq: "AE w in M. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time (\<Phi>' n x) (?U n) w \<longrightarrow> \<Psi>' n x t w = \<Phi>' n x t w"
+    for n x
+  proof -
+    obtain L where L: "L-lipschitz_on UNIV (?b n)" "L-lipschitz_on UNIV (?s n)"
+      by (rule ito_lsde_bn_lipschitz[OF G coeffs])
+    have L2: "(\<lambda>_::'a. x) \<in> ito_L2_space M" by (simp add: ito_L2_space_iff)
+    show ?thesis
+    proof (rule A.brownian_lipschitz_agree_until_exit[OF L2 L solb sol' _ open_ito_lsde_exhaust])
+      show "continuous_on {0..} (\<lambda>t. \<Phi>' n x t w)" for w by (rule cpath)
+      fix y assume y: "y \<in> ?U n"
+      then have "y \<in> closure (?U n)" using closure_subset by blast
+      then show "bh n y = ?b n y \<and> sh n y = ?s n y"
+        using agree[OF y] ito_lsde_bn_eq[OF G coeffs] by simp
+    qed
+  qed
+  have "AE w in M. \<forall>n. \<forall>x\<in>\<rat>. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time (\<Phi>' n x) (?U n) w \<longrightarrow> \<Psi>' n x t w = \<Phi>' n x t w"
+    unfolding AE_all_countable AE_ball_countable[OF countable_rat] using agq by blast
+  then obtain N2 where N2: "N2 \<in> null_sets M"
+    and N2': "{w \<in> space M. \<not> (\<forall>n. \<forall>x\<in>\<rat>. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time (\<Phi>' n x) (?U n) w \<longrightarrow>
+      \<Psi>' n x t w = \<Phi>' n x t w)} \<subseteq> N2"
+    by (rule AE_E) blast
+  have D0: "openin (top_of_set (UNIV \<times> {0::real..})) (UNIV \<times> {0..})" by simp
+  have ag: "\<Phi>' n x t w = \<Psi>' n x t w"
+    if w: "w \<in> space M - N2" and t: "0 \<le> t" "ennreal t \<le> ito_exit_time (\<Phi>' n x) (?U n) w" for n x t w
+  proof (rule ito_flow_agree_extend[OF D0 cxt' cxt open_ito_lsde_exhaust open_UNIV UNIV_I _ _ _ _ t])
+    fix q t' assume q: "q \<in> \<rat>" and t': "0 \<le> t'" "ennreal t' \<le> ito_exit_time (\<Phi>' n q) (?U n) w"
+    have "w \<in> space M" "w \<notin> N2" using w by auto
+    then show "\<Phi>' n q t' w = \<Psi>' n q t' w" using N2' q t' by fastforce
+  qed (simp_all add: init init')
+  have exq: "ito_exit_time (\<Psi>' n x) (?U n) w = ito_exit_time (\<Phi>' n x) (?U n) w" if w: "w \<in> space M - N2" for n x w
+    by (rule ito_exit_time_agree[OF cpath open_ito_lsde_exhaust _ order_refl]) (use ag[OF w] in auto)
+  \<comment> \<open>The flow glued from the canonical cut-off flows.\<close>
+  obtain N3 where N3: "N3 \<in> null_sets M"
+    and flow: "ito_lsde_flow G b \<sigma>
+      (\<lambda>x t w. if w \<in> space M - N3 then ito_lsde_glue (\<lambda>n. \<Psi>' n x) (ito_lsde_tau G (\<lambda>n. \<Psi>' n x)) (\<lambda>_. x) t w else x)
+      (\<lambda>x w. if w \<in> space M - N3 then (\<Squnion>n. ito_lsde_tau G (\<lambda>n. \<Psi>' n x) n w) else \<infinity>)"
+    by (rule ito_lsde_flow_of_cutoff_flows[OF G coeffs fl])
+  let ?N = "(\<Union>n. N1 n) \<union> N2 \<union> N3"
+  have Nn: "?N \<in> null_sets M" using N1 N2 N3 by (intro null_sets.Un null_sets_UN) auto
+  have good: "(\<Squnion>n. ito_lsde_tau G (\<lambda>n. \<Psi>' n x) n w) = (\<Squnion>n. \<tau> n x w) \<and>
+      (\<forall>t\<ge>0. ito_lsde_glue (\<lambda>n. \<Psi>' n x) (ito_lsde_tau G (\<lambda>n. \<Psi>' n x)) (\<lambda>_. x) t w =
+        ito_lsde_glue (\<lambda>n. \<Psi> n x) (\<lambda>n. \<tau> n x) (\<lambda>_. x) t w)"
+    if w: "w \<in> space M - ?N" for x w
+  proof -
+    have w1: "w \<in> space M - N1 n" for n using w by auto
+    have w2: "w \<in> space M - N2" using w by auto
+    have tau: "\<tau> n x w = ito_lsde_tau G (\<lambda>n. \<Psi>' n x) n w" for n
+    proof -
+      have "\<tau> n x w = ito_exit_time (\<lambda>s w. dyadic_ext (\<lambda>q r. Y n q r w) x s) (?U n) w"
+        by (rule \<tau>) (rule cert[OF w1])
+      also have "\<dots> = ito_exit_time (\<Phi>' n x) (?U n) w"
+        by (rule ito_exit_time_cong) (rule ext[OF w1])
+      also have "\<dots> = ito_lsde_tau G (\<lambda>n. \<Psi>' n x) n w"
+        unfolding ito_lsde_tau_def by (rule exq[OF w2, symmetric])
+      finally show ?thesis .
+    qed
+    have seq: "\<Psi>' n x (ito_stop (ito_lsde_tau G (\<lambda>n. \<Psi>' n x) n) t w) w = \<Psi> n x (ito_stop (\<tau> n x) t w) w"
+      if t: "0 \<le> t" for n t
+    proof -
+      let ?r = "ito_stop (\<tau> n x) t w"
+      have r: "0 \<le> ?r" "ennreal ?r \<le> ito_exit_time (\<Phi>' n x) (?U n) w"
+        using tau[of n] exq[OF w2, of n x] by (simp_all add: ito_lsde_tau_def)
+      have "ito_stop (ito_lsde_tau G (\<lambda>n. \<Psi>' n x) n) t w = ?r"
+        unfolding ito_stop_def using tau[of n] by simp
+      moreover have "\<Psi> n x ?r w = \<Phi>' n x ?r w"
+        using \<Psi>[OF cert[OF w1] r(1)] ext[OF w1 r(1)] by simp
+      ultimately show ?thesis using ag[OF w2 r] by simp
+    qed
+    show ?thesis using tau seq unfolding ito_lsde_glue_def by simp
+  qed
+  show thesis
+  proof (rule that[OF flow])
+    show "AE w in M. \<forall>x\<in>G. (if w \<in> space M - N3 then (\<Squnion>n. ito_lsde_tau G (\<lambda>n. \<Psi>' n x) n w) else \<infinity>) = (\<Squnion>n. \<tau> n x w) \<and>
+      (\<forall>t\<ge>0. (if w \<in> space M - N3 then ito_lsde_glue (\<lambda>n. \<Psi>' n x) (ito_lsde_tau G (\<lambda>n. \<Psi>' n x)) (\<lambda>_. x) t w else x) =
+        ito_lsde_glue (\<lambda>n. \<Psi> n x) (\<lambda>n. \<tau> n x) (\<lambda>_. x) t w)"
+      using AE_not_in[OF Nn] AE_space
+    proof eventually_elim
+      case (elim w)
+      then have wg: "w \<in> space M - ?N" by blast
+      then have "w \<in> space M - N3" by blast
+      then show ?case using good[OF wg] by simp
+    qed
+  qed
+qed
+
+lemma ito_augment_pair_mono:
+  assumes "0 \<le> r" "r \<le> t" "f \<in> Q \<Otimes>\<^sub>M ito_augment M F r \<rightarrow>\<^sub>M N"
+  shows "f \<in> Q \<Otimes>\<^sub>M ito_augment M F t \<rightarrow>\<^sub>M N"
+proof -
+  interpret A: relative_brownian_motion W "ito_augment M F" by (rule relative_brownian_motion_ito_augment)
+  have "subalgebra (ito_augment M F t) (ito_augment M F r)"
+    unfolding subalgebra_def using A.sets_F_mono[OF assms(2)] by (simp add: A.space_F)
+  then have "(\<lambda>w. w) \<in> ito_augment M F t \<rightarrow>\<^sub>M ito_augment M F r"
+    by (rule measurable_from_subalg) simp
+  then have "(\<lambda>z. (fst z, snd z)) \<in> Q \<Otimes>\<^sub>M ito_augment M F t \<rightarrow>\<^sub>M Q \<Otimes>\<^sub>M ito_augment M F r"
+    by (intro measurable_Pair measurable_fst measurable_compose[OF measurable_snd])
+  then have "(\<lambda>z. z) \<in> Q \<Otimes>\<^sub>M ito_augment M F t \<rightarrow>\<^sub>M Q \<Otimes>\<^sub>M ito_augment M F r" by simp
+  from measurable_compose[OF this assms(3)] show ?thesis .
+qed
+
+text \<open>The parametric local flow, with a lifetime that is a joint stopping time. Construction:
+  measurable cut-offs (@{const ito_lsde_param_cut}); parametric solutions of the cut-off
+  equations with the initial value as part of the parameter
+  (@{thm [source] ito_lipschitz_solution_param}); their certified dyadic extensions; the
+  regular hitting times of the complements of the exhaustion sets
+  (@{thm [source] regular_hitting_time_stopping}), which are joint stopping times; the glue
+  at those times (@{thm [source] ito_lsde_glue_param_measurable}). The lifetime is the
+  supremum of the hitting times, so the set where it is at most t is a countable intersection
+  of joint sets. For each parameter, @{thm [source] ito_lsde_flow_of_certified} identifies the
+  glue almost surely with a flow.\<close>
+
+theorem ito_lsde_param_flow_stopping:
+  assumes coeffs: "ito_lsde_param_coeffs P G b \<sigma>"
+  obtains \<Phi> \<zeta> where "ito_lsde_param_flow P G b \<sigma> \<Phi> \<zeta>"
+    and "\<And>t. 0 \<le> t \<Longrightarrow> {((p, x), w). p \<in> space P \<and> x \<in> G p \<and> w \<in> space M \<and> \<zeta> p x w \<le> ennreal t} \<in>
+      sets (restrict_space (P \<Otimes>\<^sub>M borel) {(p, x). p \<in> space P \<and> x \<in> G p} \<Otimes>\<^sub>M ito_augment M F t)"
+proof -
+  let ?A = "ito_augment M F"
+  interpret A: relative_brownian_motion W ?A by (rule relative_brownian_motion_ito_augment)
+  let ?PB = "P \<Otimes>\<^sub>M (borel :: real measure)"
+  let ?Gs = "{(p, x). p \<in> space P \<and> x \<in> G p}"
+  let ?Q = "restrict_space ?PB ?Gs"
+  let ?U = "\<lambda>n p. ito_lsde_exhaust (G p) n"
+  have op: "\<And>p. p \<in> space P \<Longrightarrow> open (G p)"
+    and lc: "\<And>p. p \<in> space P \<Longrightarrow> ito_lsde_coeffs (G p) (b p) (\<sigma> p)"
+    and Gm: "?Gs \<in> sets ?PB" and dm: "(\<lambda>(p, x). infdist x (- G p)) \<in> borel_measurable ?PB"
+    and bm: "(\<lambda>(p, x). b p x) \<in> borel_measurable ?Q" and \<sigma>m: "(\<lambda>(p, x). \<sigma> p x) \<in> borel_measurable ?Q"
+    using coeffs unfolding ito_lsde_param_coeffs_def by blast+
+  \<comment> \<open>Step 1: cut-off coefficients, measurable in the parameter.\<close>
+  define b0 where "b0 p x = (if x \<in> G p then b p x else 0)" for p x
+  define \<sigma>0 where "\<sigma>0 p x = (if x \<in> G p then \<sigma> p x else 0)" for p x
+  have b0m: "(\<lambda>(p, x). b0 p x) \<in> borel_measurable ?PB" and \<sigma>0m: "(\<lambda>(p, x). \<sigma>0 p x) \<in> borel_measurable ?PB"
+  proof -
+    have GPB: "?Gs \<inter> space ?PB \<in> sets ?PB" using Gm by (simp add: Int_absorb2 sets.sets_into_space)
+    have bi: "(\<lambda>z. indicator ?Gs z *\<^sub>R (\<lambda>(p, x). b p x) z) \<in> borel_measurable ?PB"
+      and si: "(\<lambda>z. indicator ?Gs z *\<^sub>R (\<lambda>(p, x). \<sigma> p x) z) \<in> borel_measurable ?PB"
+      using bm \<sigma>m borel_measurable_restrict_space_iff[OF GPB] by blast+
+    show "(\<lambda>(p, x). b0 p x) \<in> borel_measurable ?PB"
+      by (rule measurable_cong[THEN iffD1, rotated, OF bi]) (auto simp: space_pair_measure b0_def indicator_def split: if_split_asm)
+    show "(\<lambda>(p, x). \<sigma>0 p x) \<in> borel_measurable ?PB"
+      by (rule measurable_cong[THEN iffD1, rotated, OF si]) (auto simp: space_pair_measure \<sigma>0_def indicator_def split: if_split_asm)
+  qed
+  define bh where "bh n p = ito_lsde_param_cut (?U n p) (b0 p) (\<sigma>0 p) (b0 p)" for n p
+  define sh where "sh n p = ito_lsde_param_cut (?U n p) (b0 p) (\<sigma>0 p) (\<sigma>0 p)" for n p
+  have cut: "(ito_lsde_param_const (?U n p) (b0 p) (\<sigma>0 p))-lipschitz_on (\<rat> \<inter> ?U n p) (b0 p) \<and>
+      (ito_lsde_param_const (?U n p) (b0 p) (\<sigma>0 p))-lipschitz_on (\<rat> \<inter> ?U n p) (\<sigma>0 p) \<and>
+      (ito_lsde_param_const (?U n p) (b0 p) (\<sigma>0 p))-lipschitz_on UNIV (bh n p) \<and>
+      (ito_lsde_param_const (?U n p) (b0 p) (\<sigma>0 p))-lipschitz_on UNIV (sh n p) \<and>
+      (\<forall>x\<in>?U n p. bh n p x = b p x \<and> sh n p x = \<sigma> p x)" if p: "p \<in> space P" for n p
+  proof -
+    have cc: "compact (closure (?U n p))" "closure (?U n p) \<subseteq> G p"
+      using ito_lsde_exhaust_closure_subset[OF op[OF p]] by blast+
+    obtain L0 where L0: "L0-lipschitz_on (closure (?U n p)) (b p)" "L0-lipschitz_on (closure (?U n p)) (\<sigma> p)"
+      using lc[OF p] cc unfolding ito_lsde_coeffs_def by blast
+    have UG: "?U n p \<subseteq> G p" using cc closure_subset by blast
+    have "L0-lipschitz_on (?U n p) (b p)" "L0-lipschitz_on (?U n p) (\<sigma> p)"
+      by (rule lipschitz_on_subset[OF L0(1) closure_subset], rule lipschitz_on_subset[OF L0(2) closure_subset])
+    moreover have "L0-lipschitz_on (?U n p) (b p) = L0-lipschitz_on (?U n p) (b0 p)"
+      "L0-lipschitz_on (?U n p) (\<sigma> p) = L0-lipschitz_on (?U n p) (\<sigma>0 p)"
+      using UG by (intro lipschitz_on_cong; force simp: b0_def \<sigma>0_def)+
+    ultimately have l: "L0-lipschitz_on (?U n p) (b0 p)" "L0-lipschitz_on (?U n p) (\<sigma>0 p)" by simp_all
+    note c = ito_lsde_param_cut[OF open_ito_lsde_exhaust l]
+    show ?thesis using c UG unfolding bh_def sh_def by (auto simp: b0_def \<sigma>0_def)
+  qed
+  have bhm: "(\<lambda>(p, x). bh n p x) \<in> borel_measurable ?PB" and shm: "(\<lambda>(p, x). sh n p x) \<in> borel_measurable ?PB" for n
+    unfolding bh_def sh_def
+    by (rule ito_lsde_param_cut_measurable[OF ito_lsde_param_exhaust_measurable[OF coeffs] b0m \<sigma>0m b0m],
+        use cut in blast, rule ito_lsde_param_cut_measurable[OF ito_lsde_param_exhaust_measurable[OF coeffs] b0m \<sigma>0m \<sigma>0m],
+        use cut in blast)
+  have lipc: "\<exists>L K. ito_lipschitz_coeffs (\<lambda>_. bh n p) (\<lambda>_. sh n p) L K" if "p \<in> space P" for n p
+    using cut[OF that, of n] ito_lipschitz_coeffs_of_lipschitz by blast
+  then have "\<forall>n z. \<exists>L K. z \<in> space ?PB \<longrightarrow> ito_lipschitz_coeffs (\<lambda>_. bh n (fst z)) (\<lambda>_. sh n (fst z)) L K"
+    by (auto simp: space_pair_measure)
+  then obtain Lc Kc where Lc: "\<And>n z. z \<in> space ?PB \<Longrightarrow> ito_lipschitz_coeffs (\<lambda>_. bh n (fst z)) (\<lambda>_. sh n (fst z)) (Lc n z) (Kc n z)"
+    by metis
+  \<comment> \<open>Step 2: parametric solutions, the initial value being part of the parameter.\<close>
+  have "\<exists>Y. ito_param_progressive ?PB Y \<and>
+      (\<forall>z\<in>space ?PB. ito_strong_solution M ?A X (\<lambda>t _. t) (\<lambda>_. snd z) (\<lambda>_. bh n (fst z)) (\<lambda>_. sh n (fst z)) (Y z))" for n
+  proof -
+    have pr: "(\<lambda>zy. (fst (fst zy), snd zy)) \<in> ?PB \<Otimes>\<^sub>M borel \<rightarrow>\<^sub>M ?PB" by measurable
+    have bm': "(\<lambda>(z, y). bh n (fst z) y) \<in> borel_measurable (?PB \<Otimes>\<^sub>M borel)"
+      using measurable_compose[OF pr bhm[of n]] by (simp add: case_prod_unfold)
+    have sm': "(\<lambda>(z, y). sh n (fst z) y) \<in> borel_measurable (?PB \<Otimes>\<^sub>M borel)"
+      using measurable_compose[OF pr shm[of n]] by (simp add: case_prod_unfold)
+    have \<xi>m: "(\<lambda>(z, w). (\<lambda>z (_::'a). snd z) z w) \<in> borel_measurable (?PB \<Otimes>\<^sub>M ?A 0)" by measurable
+    have \<xi>2: "integrable M (\<lambda>w. ((\<lambda>z (_::'a). snd z) z w)\<^sup>2)" for z :: "'b \<times> real" by simp
+    show ?thesis
+      by (rule ito_lipschitz_solution_param[where P = ?PB and b = "\<lambda>z. bh n (fst z)" and \<sigma> = "\<lambda>z. sh n (fst z)",
+            OF Lc bm' sm' \<xi>m \<xi>2]) (simp, blast)
+  qed
+  then obtain Y where Yp: "\<And>n. ito_param_progressive ?PB (Y n)"
+    and Ysol: "\<And>n z. z \<in> space ?PB \<Longrightarrow>
+      ito_strong_solution M ?A X (\<lambda>t _. t) (\<lambda>_. snd z) (\<lambda>_. bh n (fst z)) (\<lambda>_. sh n (fst z)) (Y n z)"
+    by metis
+  \<comment> \<open>Step 3: certified extensions and their regular hitting times of the complements of the
+    exhaustion sets, which are joint stopping times.\<close>
+  define cert where "cert n p s w \<longleftrightarrow> dyadic_certified (\<lambda>q r. Y n (p, q) r w) s" for n p s w
+  define Z where "Z n z s w = dyadic_ext (\<lambda>q r. Y n (fst z, q) r w) (snd z) s" for n z s w
+  define \<Psi>h where "\<Psi>h n z s w = (if cert n (fst z) s w then Z n z s w else snd z)" for n z s w
+  define isU where "isU p \<longleftrightarrow> (\<exists>q\<in>\<rat>. q \<in> G p \<and> infdist q (- G p) = 0)" for p
+  define g where "g n p = (\<lambda>y. min (real n - \<bar>y\<bar>)
+    (if isU p then 1 else infdist y (- G p) - inverse (real (Suc n))))" for n p
+  define \<tau>h where "\<tau>h n z w = regular_hitting_time (\<lambda>s. cert n (fst z) s w) (\<lambda>s. g n (fst z) (Z n z s w))" for n z w
+  have gU: "g n p y \<le> 0 \<longleftrightarrow> y \<notin> ?U n p" if "p \<in> space P" for n p y
+    using open_UNIV_iff_infdist[OF op[OF that]]
+    by (auto simp: g_def isU_def ito_lsde_exhaust_def min_le_iff_disj not_less)
+  have gc: "continuous_on UNIV (g n p)" for n p
+    unfolding g_def by (cases "isU p") (auto intro!: continuous_intros continuous_on_infdist)
+  have isUm: "Measurable.pred P isU"
+  proof -
+    have Gp: "Measurable.pred ?PB (\<lambda>(p, x). x \<in> G p)"
+    proof -
+      have "{z \<in> space ?PB. (\<lambda>(p, x). x \<in> G p) z} = ?Gs" by (auto simp: space_pair_measure)
+      then show ?thesis using Gm by (simp add: pred_def)
+    qed
+    have sec: "(\<lambda>p. (p, q)) \<in> P \<rightarrow>\<^sub>M ?PB" for q :: real by measurable
+    show ?thesis unfolding isU_def
+    proof (rule measurable_pred_countable[OF countable_rat])
+      fix q :: real
+      have "Measurable.pred P (\<lambda>p. (\<lambda>(p, x). x \<in> G p) (p, q))" by (rule measurable_compose[OF sec Gp])
+      moreover have "(\<lambda>p. (\<lambda>(p, x). infdist x (- G p)) (p, q)) \<in> borel_measurable P"
+        by (rule measurable_compose[OF sec dm])
+      ultimately show "Measurable.pred P (\<lambda>p. q \<in> G p \<and> infdist q (- G p) = 0)" by simp
+    qed
+  qed
+  have gm: "(\<lambda>(z, y). g n (fst z) y) \<in> borel_measurable (?PB \<Otimes>\<^sub>M borel)" for n
+  proof -
+    have pr: "(\<lambda>zy. (fst (fst zy), snd zy)) \<in> ?PB \<Otimes>\<^sub>M borel \<rightarrow>\<^sub>M ?PB" by measurable
+    have [measurable]: "(\<lambda>zy. infdist (snd zy) (- G (fst (fst zy)))) \<in> borel_measurable (?PB \<Otimes>\<^sub>M borel)"
+      using measurable_compose[OF pr dm] by (simp add: case_prod_unfold)
+    have [measurable]: "Measurable.pred (?PB \<Otimes>\<^sub>M borel) (\<lambda>zy. isU (fst (fst zy)))"
+      using isUm by measurable
+    show ?thesis unfolding g_def case_prod_unfold by measurable
+  qed
+  have Ym: "(\<lambda>(z, s, w). Y n z s w) \<in> borel_measurable (?PB \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t)"
+    if "0 \<le> t" for n t
+    using Yp[of n] that unfolding ito_param_progressive_def by blast
+  have Zm: "(\<lambda>(z, s, w). Z n z s w) \<in> borel_measurable (?PB \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t)"
+    if "0 \<le> t" for n t
+    unfolding Z_def by (rule dyadic_ext_param_measurable[OF Ym[OF that]])
+  have Cm: "Measurable.pred (?PB \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t) (\<lambda>(z, s, w). cert n (fst z) s w)"
+    if t: "0 \<le> t" for n t
+  proof -
+    have c: "Measurable.pred (P \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t) (\<lambda>(p, s, w). cert n p s w)"
+      unfolding cert_def by (rule dyadic_certified_param_measurable[OF Ym[OF t] t])
+    have "(\<lambda>v. (fst (fst v), snd v)) \<in> ?PB \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t \<rightarrow>\<^sub>M
+        P \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t" by measurable
+    from measurable_compose[OF this c] show ?thesis by (simp add: case_prod_unfold)
+  qed
+  have cdown: "cert n p s w" if "cert n p u w" "0 \<le> s" "s \<le> u" for n p u s w
+    using dyadic_certified_down that unfolding cert_def by blast
+  have ccont: "continuous_on {0..u} (\<lambda>s. g n p (Z n z s w))" if "cert n (fst z) u w" for n p z u w
+  proof -
+    have "continuous_on {0..u} (\<lambda>s. Z n z s w)"
+      using dyadic_ext_continuous_time that unfolding cert_def Z_def by blast
+    then show ?thesis by (rule continuous_on_compose2[OF gc]) simp
+  qed
+  have \<tau>m: "Measurable.pred (?PB \<Otimes>\<^sub>M ?A t) (\<lambda>(z, w). \<tau>h n z w \<le> ennreal t)" if t: "0 \<le> t" for n t
+    unfolding \<tau>h_def
+    by (rule A.regular_hitting_time_stopping[where V = "Z n" and N = "\<lambda>z s w. cert n (fst z) s w"
+          and g = "\<lambda>z. g n (fst z)", OF Zm[OF t] Cm[OF t] gm cdown ccont t])
+  \<comment> \<open>Step 4: the glued flow and its lifetime are jointly measurable.\<close>
+  define \<Phi> where "\<Phi> p x t w = ito_lsde_glue (\<lambda>n. \<Psi>h n (p, x)) (\<lambda>n. \<tau>h n (p, x)) (\<lambda>_. x) t w" for p x t w
+  define \<zeta> where "\<zeta> p x w = (\<Squnion>n. \<tau>h n (p, x) w)" for p x w
+  have idQ: "(\<lambda>z. z) \<in> ?Q \<Otimes>\<^sub>M N \<rightarrow>\<^sub>M ?PB \<Otimes>\<^sub>M N" for N :: "'c measure"
+  proof -
+    have "(\<lambda>z. z) \<in> ?Q \<rightarrow>\<^sub>M ?PB" by (rule measurable_restrict_space1[OF measurable_ident_sets[OF refl]])
+    then have "(\<lambda>z. (fst z, snd z)) \<in> ?Q \<Otimes>\<^sub>M N \<rightarrow>\<^sub>M ?PB \<Otimes>\<^sub>M N"
+      by (intro measurable_Pair measurable_compose[OF measurable_fst] measurable_snd)
+    then show ?thesis by simp
+  qed
+  have \<Psi>m: "(\<lambda>(z, s, w). \<Psi>h n z s w) \<in> borel_measurable (?PB \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t)"
+    if t: "0 \<le> t" for n t
+  proof -
+    note [measurable] = Zm[OF t, of n, unfolded case_prod_unfold] Cm[OF t, of n, unfolded case_prod_unfold]
+    show ?thesis unfolding \<Psi>h_def case_prod_unfold by measurable
+  qed
+  have \<Phi>m: "(\<lambda>((p, x), s, w). \<Phi> p x s w) \<in> borel_measurable (?Q \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t)"
+    if t: "0 \<le> t" for t
+  proof -
+    have "(\<lambda>(z, s, w). ito_lsde_glue (\<lambda>n. \<Psi>h n z) (\<lambda>n. \<tau>h n z) ((\<lambda>z _. snd z) z) s w) \<in>
+        borel_measurable (?PB \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t)"
+    proof (rule ito_lsde_glue_param_measurable[OF \<Psi>m[OF t] _ _ t])
+      fix n r assume r: "0 \<le> r" "r \<le> t"
+      show "Measurable.pred (?PB \<Otimes>\<^sub>M ?A t) (\<lambda>(z, w). \<tau>h n z w \<le> ennreal r)"
+        by (rule ito_augment_pair_mono[OF r \<tau>m[OF r(1)]])
+    next
+      show "(\<lambda>(z, w). (\<lambda>z _. snd z) z w) \<in> borel_measurable (?PB \<Otimes>\<^sub>M ?A t)" by measurable
+    qed
+    from measurable_compose[OF idQ this] show ?thesis by (simp add: \<Phi>_def case_prod_unfold)
+  qed
+  have \<zeta>p: "Measurable.pred (?Q \<Otimes>\<^sub>M ?A t) (\<lambda>v. \<zeta> (fst (fst v)) (snd (fst v)) (snd v) \<le> ennreal t)"
+    if t: "0 \<le> t" for t
+  proof -
+    have "Measurable.pred (?PB \<Otimes>\<^sub>M ?A t) (\<lambda>v. \<forall>n. \<tau>h n (fst v) (snd v) \<le> ennreal t)"
+      by (rule pred_intros_countable(1)) (use \<tau>m[OF t] in \<open>simp add: case_prod_unfold\<close>)
+    then have "Measurable.pred (?Q \<Otimes>\<^sub>M ?A t) (\<lambda>v. \<forall>n. \<tau>h n (fst v) (snd v) \<le> ennreal t)"
+      by (rule measurable_compose[OF idQ])
+    then show ?thesis by (simp add: \<zeta>_def SUP_le_iff)
+  qed
+  have sp: "space (?Q \<Otimes>\<^sub>M ?A t) = ?Gs \<times> space M" for t
+    by (auto simp: space_pair_measure space_restrict_space A.space_F)
+  have \<zeta>le: "{((p, x), w). p \<in> space P \<and> x \<in> G p \<and> w \<in> space M \<and> \<zeta> p x w \<le> ennreal t} \<in> sets (?Q \<Otimes>\<^sub>M ?A t)"
+    if t: "0 \<le> t" for t
+  proof -
+    have "{v \<in> space (?Q \<Otimes>\<^sub>M ?A t). \<zeta> (fst (fst v)) (snd (fst v)) (snd v) \<le> ennreal t} \<in> sets (?Q \<Otimes>\<^sub>M ?A t)"
+      using \<zeta>p[OF t] by (simp add: pred_def)
+    moreover have "{v \<in> space (?Q \<Otimes>\<^sub>M ?A t). \<zeta> (fst (fst v)) (snd (fst v)) (snd v) \<le> ennreal t} =
+        {((p, x), w). p \<in> space P \<and> x \<in> G p \<and> w \<in> space M \<and> \<zeta> p x w \<le> ennreal t}"
+      unfolding sp by auto
+    ultimately show ?thesis by simp
+  qed
+  have lt_iff: "e < ennreal t \<longleftrightarrow> (\<exists>r\<in>\<rat> \<inter> {0..<t}. e \<le> ennreal r)" if t: "0 \<le> t" for e :: ennreal and t :: real
+  proof
+    assume e: "e < ennreal t"
+    then obtain z0 where z0: "e = ennreal z0" "0 \<le> z0" "z0 < t"
+      by (cases e rule: ennreal_cases) (auto simp: ennreal_less_iff)
+    obtain r where "r \<in> \<rat>" "z0 < r" "r < t" using Rats_dense_in_real[OF z0(3)] by blast
+    then show "\<exists>r\<in>\<rat> \<inter> {0..<t}. e \<le> ennreal r" using z0 by (intro bexI[of _ r]) (auto intro: ennreal_leI)
+  next
+    assume "\<exists>r\<in>\<rat> \<inter> {0..<t}. e \<le> ennreal r"
+    then obtain r where r: "0 \<le> r" "r < t" "e \<le> ennreal r" by auto
+    then have "ennreal r < ennreal t" by (simp add: ennreal_lessI)
+    then show "e < ennreal t" using r(3) by (rule le_less_trans[rotated])
+  qed
+  have \<zeta>lt: "{((p, x), w). p \<in> space P \<and> x \<in> G p \<and> w \<in> space M \<and> \<zeta> p x w < ennreal t} \<in> sets (?Q \<Otimes>\<^sub>M ?A t)"
+    if t: "0 \<le> t" for t
+  proof -
+    have "Measurable.pred (?Q \<Otimes>\<^sub>M ?A t) (\<lambda>v. \<exists>r\<in>\<rat> \<inter> {0..<t}. \<zeta> (fst (fst v)) (snd (fst v)) (snd v) \<le> ennreal r)"
+    proof (rule measurable_pred_countable)
+      show "countable (\<rat> \<inter> {0..<t})" by (simp add: countable_rat)
+      fix r assume "r \<in> \<rat> \<inter> {0..<t}"
+      then have r: "0 \<le> r" "r \<le> t" by auto
+      show "Measurable.pred (?Q \<Otimes>\<^sub>M ?A t) (\<lambda>v. \<zeta> (fst (fst v)) (snd (fst v)) (snd v) \<le> ennreal r)"
+        by (rule ito_augment_pair_mono[OF r \<zeta>p[OF r(1)]])
+    qed
+    then have "{v \<in> space (?Q \<Otimes>\<^sub>M ?A t). \<exists>r\<in>\<rat> \<inter> {0..<t}. \<zeta> (fst (fst v)) (snd (fst v)) (snd v) \<le> ennreal r}
+        \<in> sets (?Q \<Otimes>\<^sub>M ?A t)" by (simp add: pred_def)
+    moreover have "{v \<in> space (?Q \<Otimes>\<^sub>M ?A t). \<exists>r\<in>\<rat> \<inter> {0..<t}. \<zeta> (fst (fst v)) (snd (fst v)) (snd v) \<le> ennreal r} =
+        {((p, x), w). p \<in> space P \<and> x \<in> G p \<and> w \<in> space M \<and> \<zeta> p x w < ennreal t}"
+      unfolding sp lt_iff[OF t] by auto
+    ultimately show ?thesis by simp
+  qed
+  \<comment> \<open>Step 5: for each parameter the glue agrees almost surely with a flow.\<close>
+  have perp: "\<exists>\<Phi>' \<zeta>'. ito_lsde_flow (G p) (b p) (\<sigma> p) \<Phi>' \<zeta>' \<and>
+      (AE w in M. \<forall>x\<in>G p. \<zeta>' x w = \<zeta> p x w \<and> (\<forall>t\<ge>0. \<Phi>' x t w = \<Phi> p x t w))" if p: "p \<in> space P" for p
+  proof -
+    have zsp: "(p, x) \<in> space ?PB" for x by (simp add: space_pair_measure p)
+    obtain \<Phi>' \<zeta>' where fl: "ito_lsde_flow (G p) (b p) (\<sigma> p) \<Phi>' \<zeta>'"
+      and ae: "AE w in M. \<forall>x\<in>G p. \<zeta>' x w = (\<Squnion>n. \<tau>h n (p, x) w) \<and>
+        (\<forall>t\<ge>0. \<Phi>' x t w = ito_lsde_glue (\<lambda>n. \<Psi>h n (p, x)) (\<lambda>n. \<tau>h n (p, x)) (\<lambda>_. x) t w)"
+    proof (rule ito_lsde_flow_of_certified[where bh = "\<lambda>n. bh n p" and sh = "\<lambda>n. sh n p" and Y = "\<lambda>n x. Y n (p, x)"
+          and \<Psi> = "\<lambda>n x. \<Psi>h n (p, x)" and \<tau> = "\<lambda>n x. \<tau>h n (p, x)", OF op[OF p] lc[OF p]])
+      show "\<exists>L. L-lipschitz_on UNIV (bh n p) \<and> L-lipschitz_on UNIV (sh n p)" for n
+        using cut[OF p, of n] by blast
+      show "bh n p x = b p x \<and> sh n p x = \<sigma> p x" if "x \<in> ?U n p" for n x
+        using cut[OF p, of n] that by blast
+      show "ito_strong_solution M ?A X (\<lambda>t _. t) (\<lambda>_. x) (\<lambda>_. bh n p) (\<lambda>_. sh n p) (Y n (p, x))" for n x
+        using Ysol[of "(p, x)" n] zsp[of x] by simp
+      show "\<Psi>h n (p, x) s w = dyadic_ext (\<lambda>q r. Y n (p, q) r w) x s"
+        if "\<And>u. 0 \<le> u \<Longrightarrow> dyadic_certified (\<lambda>q r. Y n (p, q) r w) u" "0 \<le> s" for n x s w
+        using that unfolding \<Psi>h_def cert_def Z_def by simp
+      show "\<tau>h n (p, x) w = ito_exit_time (\<lambda>s w. dyadic_ext (\<lambda>q r. Y n (p, q) r w) x s) (?U n p) w"
+        if c: "\<And>u. 0 \<le> u \<Longrightarrow> dyadic_certified (\<lambda>q r. Y n (p, q) r w) u" for n x w
+      proof -
+        have "\<tau>h n (p, x) w = (\<Sqinter>s\<in>{s. 0 \<le> s \<and> g n p (Z n (p, x) s w) \<le> 0}. ennreal s)"
+          unfolding \<tau>h_def fst_conv by (rule regular_hitting_time_all) (use c in \<open>simp add: cert_def\<close>)
+        also have "\<dots> = ito_exit_time (\<lambda>s w. dyadic_ext (\<lambda>q r. Y n (p, q) r w) x s) (?U n p) w"
+          unfolding ito_exit_time_INF Z_def using gU[OF p] by simp
+        finally show ?thesis .
+      qed
+    qed
+    show ?thesis using fl ae unfolding \<zeta>_def \<Phi>_def by blast
+  qed
+  show thesis
+  proof (rule that)
+    show "ito_lsde_param_flow P G b \<sigma> \<Phi> \<zeta>"
+      unfolding ito_lsde_param_flow_def using perp \<Phi>m \<zeta>lt by blast
+  qed (rule \<zeta>le)
+qed
+
+corollary ito_lsde_param_flow_exists:
   assumes "ito_lsde_param_coeffs P G b \<sigma>"
   obtains \<Phi> \<zeta> where "ito_lsde_param_flow P G b \<sigma> \<Phi> \<zeta>"
-  \<comment> \<open>Plan (optional-time form, 2026-12-05). Available: ito_lipschitz_solution_param,
-    ito_lsde_param_exhaust_measurable, ito_lsde_flow_of_cutoff_flows (above);
-    regular_hitting_time_stopping, ito_lsde_glue_param_measurable, dyadic_ext,
-    dyadic_certified and their parametric measurability, ito_flow_certified
-    (Ito_Regular_Hitting).
-    (1) Measurable cut-offs. ito_lsde_bn (G p) (b p) (sigma p) n is NOT usable: its
-    Lipschitz constant is chosen by SOME (ito_lsde_cutoff_const), so it need not be
-    measurable in p. Use instead, with U = ito_lsde_exhaust (G p) n and D = rationals in U,
-    L p = sup over distinct q, q' in D of the slopes of b p and sigma p (finite: Lipschitz on
-    the compact closure of U; measurable: countable sup), and
-    bh n p x = INF over q in D of b p q + L p * abs (x - q) (0 if D is empty), likewise sh.
-    Show: L p-Lipschitz on UNIV, equal to b p, sigma p on U (continuity of b p at
-    irrational points), jointly measurable on P times borel.
-    (2) Yh n: ito_lipschitz_solution_param with parameter space P times borel, initial
-    value x, coefficients bh n p, sh n p. Psih n p x s w = dyadic_ext of Yh n (p, -) where
-    dyadic_certified holds at s, and x otherwise; jointly progressive.
-    (3) Per p: ito_flow_certified gives a flow Psi' n of the bh/sh equation and a null set
-    off which Psih n p = Psi' n everywhere. ito_flow_exists gives flows Psi n of the
-    ito_lsde_bn equation; brownian_lipschitz_agree_until_exit (coefficients agree on U)
-    at rational x plus ito_flow_agree_extend give Psi' n = Psi n up to the exit from U,
-    for all x off a null set; hence equal exit times and equal glued processes.
-    ito_lsde_flow_of_cutoff_flows applied to Psi gives the per-p ito_lsde_flow.
-    (4) Parametric flow: glue of Psih with the exit times th n p x w of Psih from U.
-    Off certification Psih is the constant x, which stays in U, so th n equals the
-    regular hitting time of the certified path for the closed condition
-    min (n - abs y) (infdist y (- G p) - inverse (n + 1)) at most 0 (with the
-    G p = UNIV case decided measurably by open_UNIV_iff_infdist);
-    regular_hitting_time_stopping makes th n a joint stopping time, so the lifetime
-    SUP n. th n has measurable sets below t (union over rationals below t of the
-    sets at most r, intersected over n), and ito_lsde_glue_param_measurable gives the joint
-    progressivity of the glue.\<close>
-  sorry
+  using ito_lsde_param_flow_stopping[OF assms] by blast
+
+text \<open>Transfer from the augmented natural filtration of the Brownian motion to the augmentation
+  of F.\<close>
+
+lemma natural_augment_ident: "(\<lambda>w. w) \<in> ito_augment M F t \<rightarrow>\<^sub>M ito_augment M past t"
+proof -
+  interpret A: relative_brownian_motion W "ito_augment M F" by (rule relative_brownian_motion_ito_augment)
+  interpret N: relative_brownian_motion W "ito_augment M past"
+    by (rule natural_driver.relative_brownian_motion_ito_augment)
+  have "subalgebra (ito_augment M F t) (ito_augment M past t)"
+    unfolding subalgebra_def using natural_augment_sets_subset by (simp add: A.space_F N.space_F)
+  then show ?thesis by (rule measurable_from_subalg) simp
+qed
+
+lemma natural_pair_transfer:
+  assumes "f \<in> Q \<Otimes>\<^sub>M ito_augment M past t \<rightarrow>\<^sub>M N"
+  shows "f \<in> Q \<Otimes>\<^sub>M ito_augment M F t \<rightarrow>\<^sub>M N"
+proof -
+  have "(\<lambda>z. (fst z, snd z)) \<in> Q \<Otimes>\<^sub>M ito_augment M F t \<rightarrow>\<^sub>M Q \<Otimes>\<^sub>M ito_augment M past t"
+    by (intro measurable_Pair measurable_fst measurable_compose[OF measurable_snd natural_augment_ident])
+  from measurable_compose[OF this assms] show ?thesis by simp
+qed
+
+lemma natural_pair3_transfer:
+  assumes "f \<in> Q \<Otimes>\<^sub>M R \<Otimes>\<^sub>M ito_augment M past t \<rightarrow>\<^sub>M N"
+  shows "f \<in> Q \<Otimes>\<^sub>M R \<Otimes>\<^sub>M ito_augment M F t \<rightarrow>\<^sub>M N"
+proof -
+  have "(\<lambda>z. (fst z, fst (snd z), snd (snd z))) \<in> Q \<Otimes>\<^sub>M R \<Otimes>\<^sub>M ito_augment M F t \<rightarrow>\<^sub>M Q \<Otimes>\<^sub>M R \<Otimes>\<^sub>M ito_augment M past t"
+    by (intro measurable_Pair measurable_fst measurable_compose[OF measurable_snd measurable_fst]
+        measurable_compose[OF measurable_compose[OF measurable_snd measurable_snd] natural_augment_ident])
+  from measurable_compose[OF this assms] show ?thesis by simp
+qed
+
+lemma natural_pair_sets_transfer:
+  assumes S: "S \<in> sets (Q \<Otimes>\<^sub>M ito_augment M past t)"
+  shows "S \<in> sets (Q \<Otimes>\<^sub>M ito_augment M F t)"
+proof -
+  interpret A: relative_brownian_motion W "ito_augment M F" by (rule relative_brownian_motion_ito_augment)
+  interpret N: relative_brownian_motion W "ito_augment M past"
+    by (rule natural_driver.relative_brownian_motion_ito_augment)
+  have "(\<lambda>z. z) \<in> Q \<Otimes>\<^sub>M ito_augment M F t \<rightarrow>\<^sub>M Q \<Otimes>\<^sub>M ito_augment M past t"
+    by (rule natural_pair_transfer[OF measurable_ident_sets[OF refl]])
+  from measurable_sets[OF this S] have "S \<inter> space (Q \<Otimes>\<^sub>M ito_augment M F t) \<in> sets (Q \<Otimes>\<^sub>M ito_augment M F t)"
+    by simp
+  moreover have "S \<subseteq> space (Q \<Otimes>\<^sub>M ito_augment M F t)"
+    using sets.sets_into_space[OF S] by (simp add: space_pair_measure A.space_F N.space_F)
+  ultimately show ?thesis by (simp add: Int_absorb2)
+qed
+
+lemma ito_lsde_flow_natural_transfer:
+  assumes "natural_driver.ito_lsde_flow G b \<sigma> \<Phi> \<zeta>"
+  shows "ito_lsde_flow G b \<sigma> \<Phi> \<zeta>"
+proof -
+  have sub: "sets (ito_augment M past t) \<subseteq> sets (ito_augment M F t)" for t
+    by (rule natural_augment_sets_subset)
+  have props: "ito_lsde_props G b \<sigma> (\<lambda>_. x) (\<Phi> x) (\<zeta> x)"
+    if "natural_driver.ito_lsde_props G b \<sigma> (\<lambda>_. x) (\<Phi> x) (\<zeta> x)" for x
+  proof -
+    have sol: "ito_lsde_solution M (ito_augment M past) X G (\<lambda>_. x) b \<sigma> (\<Phi> x) (\<zeta> x)"
+      and st: "ito_stopping_time M (ito_augment M past) (\<zeta> x)"
+      and pr: "progressive_process M (ito_augment M past) 0 (\<Phi> x)"
+      using that unfolding natural_driver.ito_lsde_props_def by blast+
+    have "ito_lsde_solution M (ito_augment M F) X G (\<lambda>_. x) b \<sigma> (\<Phi> x) (\<zeta> x)"
+      using sol unfolding ito_lsde_solution_def by (blast intro: ito_strong_solution_natural_transfer)
+    moreover have "ito_stopping_time M (ito_augment M F) (\<zeta> x)"
+      using st sub unfolding ito_stopping_time_def by blast
+    moreover have "progressive_process M (ito_augment M F) 0 (\<Phi> x)"
+      by (rule transfer_progressive[OF natural_driver.relative_brownian_motion_ito_augment
+            relative_brownian_motion_ito_augment natural_augment_sets_subset pr])
+    ultimately show ?thesis using that unfolding natural_driver.ito_lsde_props_def ito_lsde_props_def by blast
+  qed
+  show ?thesis
+    using assms props natural_pair3_transfer natural_pair_sets_transfer
+    unfolding natural_driver.ito_lsde_flow_def ito_lsde_flow_def by meson
+qed
+
+end
+
+text \<open>A new context, so that the results above are available for the natural filtration
+  through the interpretation natural_driver.\<close>
+
+context relative_brownian_motion
+begin
 
 text \<open>The flow can be built in the augmented natural filtration of the Brownian motion, so
   that it is independent of the initial algebra. A random parameter chosen at time 0 is then
   handled by freezing (@{text indep_freeze} in @{theory Ito_Integral.Indep_Freeze}) instead of random coefficients.\<close>
 
 theorem ito_lsde_param_flow_exists_natural:
-  assumes "ito_lsde_param_coeffs P G b \<sigma>"
+  assumes coeffs: "ito_lsde_param_coeffs P G b \<sigma>"
   obtains \<Phi> \<zeta> where "ito_lsde_param_flow P G b \<sigma> \<Phi> \<zeta>"
     and "\<And>p x t. p \<in> space P \<Longrightarrow> x \<in> G p \<Longrightarrow>
       (\<lambda>w. \<Phi> p x t w) \<in> borel_measurable (ito_augment M (real_natural_filtration M W) (max 0 t))"
     and "\<And>p x. p \<in> space P \<Longrightarrow> x \<in> G p \<Longrightarrow>
       ito_stopping_time M (ito_augment M (real_natural_filtration M W)) (\<zeta> p x)"
-  \<comment> \<open>Plan: W is a relative Brownian motion for its own natural filtration
-    (canonical.natural_driver in Ito_Brownian). Repeat the construction of
-    ito_lsde_param_flow_exists for that filtration (the parametric solutions are then
-    measurable for the augmented natural filtration), and transfer the per-p flows to
-    ito_augment M F with ito_strong_solution_natural_transfer (Ito_Filtration_Transfer);
-    the measurability conjuncts transfer by natural_augment_sets_subset.\<close>
-  sorry
+proof -
+  let ?Gs = "{(p, x). p \<in> space P \<and> x \<in> G p}"
+  let ?Q = "restrict_space (P \<Otimes>\<^sub>M borel) ?Gs"
+  obtain \<Phi> \<zeta> where fl: "natural_driver.ito_lsde_param_flow P G b \<sigma> \<Phi> \<zeta>"
+    and st: "\<And>t. 0 \<le> t \<Longrightarrow> {((p, x), w). p \<in> space P \<and> x \<in> G p \<and> w \<in> space M \<and> \<zeta> p x w \<le> ennreal t} \<in>
+      sets (?Q \<Otimes>\<^sub>M ito_augment M past t)"
+    by (rule natural_driver.ito_lsde_param_flow_stopping[OF coeffs]) blast
+  have pf: "\<And>p. p \<in> space P \<Longrightarrow> \<exists>\<Phi>' \<zeta>'. natural_driver.ito_lsde_flow (G p) (b p) (\<sigma> p) \<Phi>' \<zeta>' \<and>
+       (AE w in M. \<forall>x\<in>G p. \<zeta>' x w = \<zeta> p x w \<and> (\<forall>t\<ge>0. \<Phi>' x t w = \<Phi> p x t w))"
+    and jm: "\<And>t. 0 \<le> t \<Longrightarrow> (\<lambda>((p, x), s, w). \<Phi> p x s w) \<in>
+      borel_measurable (?Q \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ito_augment M past t)"
+    and lt: "\<And>t. 0 \<le> t \<Longrightarrow> {((p, x), w). p \<in> space P \<and> x \<in> G p \<and> w \<in> space M \<and> \<zeta> p x w < ennreal t} \<in>
+      sets (?Q \<Otimes>\<^sub>M ito_augment M past t)"
+    using fl unfolding natural_driver.ito_lsde_param_flow_def by blast+
+  \<comment> \<open>Negative times are moved to time 0, as the measurability claim covers all times.\<close>
+  define \<Phi>n where "\<Phi>n p x t w = \<Phi> p x (max 0 t) w" for p x t w
+  have jmn: "(\<lambda>((p, x), s, w). \<Phi>n p x s w) \<in>
+      borel_measurable (?Q \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ito_augment M past t)" if t: "0 \<le> t" for t
+    by (rule measurable_cong[THEN iffD1, OF _ jm[OF t]])
+      (auto simp: space_pair_measure space_restrict_space \<Phi>n_def)
+  show thesis
+  proof (rule that[of \<Phi>n \<zeta>])
+    show "ito_lsde_param_flow P G b \<sigma> \<Phi>n \<zeta>"
+      unfolding ito_lsde_param_flow_def
+    proof (intro conjI ballI allI impI)
+      fix p assume "p \<in> space P"
+      then obtain \<Phi>' \<zeta>' where f: "natural_driver.ito_lsde_flow (G p) (b p) (\<sigma> p) \<Phi>' \<zeta>'"
+        and ae: "AE w in M. \<forall>x\<in>G p. \<zeta>' x w = \<zeta> p x w \<and> (\<forall>t\<ge>0. \<Phi>' x t w = \<Phi> p x t w)"
+        using pf by blast
+      have "ito_lsde_flow (G p) (b p) (\<sigma> p) \<Phi>' \<zeta>'" by (rule ito_lsde_flow_natural_transfer[OF f])
+      moreover have "AE w in M. \<forall>x\<in>G p. \<zeta>' x w = \<zeta> p x w \<and> (\<forall>t\<ge>0. \<Phi>' x t w = \<Phi>n p x t w)"
+        using ae by (simp add: \<Phi>n_def)
+      ultimately show "\<exists>\<Phi>' \<zeta>'. ito_lsde_flow (G p) (b p) (\<sigma> p) \<Phi>' \<zeta>' \<and>
+          (AE w in M. \<forall>x\<in>G p. \<zeta>' x w = \<zeta> p x w \<and> (\<forall>t\<ge>0. \<Phi>' x t w = \<Phi>n p x t w))"
+        by blast
+    next
+      fix t :: real assume t: "0 \<le> t"
+      show "(\<lambda>((p, x), s, w). \<Phi>n p x s w) \<in>
+          borel_measurable (?Q \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ito_augment M F t)"
+        by (rule natural_pair3_transfer[OF jmn[OF t]])
+    next
+      fix t :: real assume t: "0 \<le> t"
+      show "{((p, x), w). p \<in> space P \<and> x \<in> G p \<and> w \<in> space M \<and> \<zeta> p x w < ennreal t} \<in>
+          sets (?Q \<Otimes>\<^sub>M ito_augment M F t)"
+        by (rule natural_pair_sets_transfer[OF lt[OF t]])
+    qed
+  next
+    fix p x and t :: real assume p: "p \<in> space P" "x \<in> G p"
+    let ?t = "max 0 t"
+    have "(\<lambda>w. ((p, x), ?t, w)) \<in> ito_augment M past ?t \<rightarrow>\<^sub>M
+        ?Q \<Otimes>\<^sub>M restrict_space borel {0..?t} \<Otimes>\<^sub>M ito_augment M past ?t"
+      using p by (intro measurable_Pair measurable_const measurable_ident_sets[OF refl])
+        (auto simp: space_pair_measure space_restrict_space)
+    from measurable_compose[OF this jm[of ?t]]
+    show "(\<lambda>w. \<Phi>n p x t w) \<in> borel_measurable (ito_augment M (real_natural_filtration M W) (max 0 t))"
+      by (simp add: \<Phi>n_def)
+  next
+    fix p x assume p: "p \<in> space P" "x \<in> G p"
+    show "ito_stopping_time M (ito_augment M (real_natural_filtration M W)) (\<zeta> p x)"
+      unfolding ito_stopping_time_def
+    proof (intro allI impI)
+      fix t :: real assume t: "0 \<le> t"
+      have "Pair (p, x) -` {((p, x), w). p \<in> space P \<and> x \<in> G p \<and> w \<in> space M \<and> \<zeta> p x w \<le> ennreal t} \<in>
+          sets (ito_augment M past t)"
+        by (rule sets_Pair1[OF st[OF t]])
+      moreover have "Pair (p, x) -` {((p, x), w). p \<in> space P \<and> x \<in> G p \<and> w \<in> space M \<and> \<zeta> p x w \<le> ennreal t} =
+          {w \<in> space M. \<zeta> p x w \<le> ennreal t}"
+        using p by auto
+      ultimately show "{w \<in> space M. \<zeta> p x w \<le> ennreal t} \<in> sets (ito_augment M (real_natural_filtration M W) t)"
+        by simp
+    qed
+  qed
+qed
 
 end
 

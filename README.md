@@ -163,6 +163,7 @@ thys/
   Wiener_Shift_Markov.thy     # simple Markov property of the Wiener shift; Wiener space x uniform stream as a relative Brownian motion
   Ito_Filtration_Transfer.thy # strong solutions transfer from a smaller filtration (e.g. natural) to a larger one
   Ito_Regular_Hitting.thy     # hitting times of regular (dyadically certified) paths as joint stopping times; certified flows
+  Ito_Param_Flow.thy          # flows of locally Lipschitz SDEs depending measurably on a parameter; lifetime a joint stopping time; natural-filtration version
 scripts/build.sh
 ```
 
