@@ -164,6 +164,7 @@ thys/
   Ito_Filtration_Transfer.thy # strong solutions transfer from a smaller filtration (e.g. natural) to a larger one
   Ito_Regular_Hitting.thy     # hitting times of regular (dyadically certified) paths as joint stopping times; certified flows
   Ito_Param_Flow.thy          # flows of locally Lipschitz SDEs depending measurably on a parameter; lifetime a joint stopping time; natural-filtration version
+  Shift_Strong_Markov.thy     # strong Markov property of a measure-preserving shift at optional times; null-set augmentation keeps independence
 scripts/build.sh
 ```
 
