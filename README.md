@@ -169,6 +169,7 @@ thys/
   Ito_Multi_Brownian.thy      # Brownian motion in several dimensions: scalar relative components coupled by joint independent increments
   Ito_Vector_Integral.thy     # vector Itô integrals: Euclidean-space-valued integrands against a finite family of scalar drivers, as sums of scalar integrals
   Ito_Multi_Formula.thy       # multivariate Itô formula (vector state, one scalar driver, Fréchet C², time-dependent); scalar formula as the real instance
+  Ito_Multi_Formula_Local.thy # local multivariate Itô formula (stages, one driver), dt-form drift, vector generator ito_generator_md, Brownian Dynkin formula
 scripts/build.sh
 ```
 
