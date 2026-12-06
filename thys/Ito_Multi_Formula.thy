@@ -1,0 +1,1423 @@
+theory Ito_Multi_Formula
+  imports Ito_Vector_Integral
+begin
+
+section \<open>The multivariate Itô formula for one driver\<close>
+
+subsection \<open>Common subsequences\<close>
+
+lemma finite_subseq_refine:
+  fixes P :: "'i \<Rightarrow> (nat \<Rightarrow> nat) \<Rightarrow> bool"
+  assumes S: "finite S"
+    and step: "\<And>i r. i \<in> S \<Longrightarrow> strict_mono r \<Longrightarrow> \<exists>q::nat \<Rightarrow> nat. strict_mono q \<and> P i (r \<circ> q)"
+    and sub: "\<And>i r (q::nat \<Rightarrow> nat). i \<in> S \<Longrightarrow> P i r \<Longrightarrow> strict_mono q \<Longrightarrow> P i (r \<circ> q)"
+  obtains r where "strict_mono r" "\<And>i. i \<in> S \<Longrightarrow> P i r"
+proof -
+  have "\<exists>r. strict_mono r \<and> (\<forall>i\<in>S'. P i r)" if "S' \<subseteq> S" for S'
+    using finite_subset[OF that S] that
+  proof (induction S' rule: finite_induct)
+    case empty
+    show ?case by (rule exI[of _ id]) (simp add: strict_mono_def)
+  next
+    case (insert x S')
+    then obtain r where r: "strict_mono r" "\<forall>i\<in>S'. P i r" by blast
+    obtain q where q: "strict_mono q" "P x (r \<circ> q)" using step[of x r] r(1) insert.prems by blast
+    have "strict_mono (r \<circ> q)" using r(1) q(1) by (simp add: strict_mono_def)
+    moreover have "\<forall>i\<in>insert x S'. P i (r \<circ> q)" using q(2) r(2) sub[OF _ _ q(1)] insert.prems by blast
+    ultimately show ?case by blast
+  qed
+  then show thesis using that by blast
+qed
+
+subsection \<open>Second-order Taylor expansion along a segment\<close>
+
+text \<open>The spatial derivatives are Fréchet derivatives: the first is a
+  bounded linear functional and the second a bounded bilinear form, given
+  as a bounded linear map into the functionals.\<close>
+
+lemma md_taylor_segment:
+  fixes f :: "'v::real_normed_vector \<Rightarrow> real"
+  assumes dx: "\<And>u. (f has_derivative blinfun_apply (Df u)) (at u)"
+    and dxx: "\<And>u. (Df has_derivative blinfun_apply (D2f u)) (at u)"
+  obtains \<theta> where "\<theta> \<in> {0..1}"
+    "f z = f x + Df x (z - x) + D2f (x + \<theta> *\<^sub>R (z - x)) (z - x) (z - x) / 2"
+proof (cases "z = x")
+  case True
+  show thesis by (rule that[of 0]) (simp_all add: True)
+next
+  case False
+  let ?h = "z - x"
+  let ?p = "\<lambda>\<theta>::real. x + \<theta> *\<^sub>R ?h"
+  let ?D = "\<lambda>m::nat. if m = 0 then (\<lambda>\<theta>. f (?p \<theta>)) else if m = 1 then (\<lambda>\<theta>. Df (?p \<theta>) ?h)
+    else (\<lambda>\<theta>. D2f (?p \<theta>) ?h ?h)"
+  have path: "(?p has_derivative (\<lambda>d. d *\<^sub>R ?h)) (at \<theta>)" for \<theta>
+    by (auto intro!: derivative_eq_intros)
+  have d0: "((\<lambda>\<theta>. f (?p \<theta>)) has_real_derivative Df (?p \<theta>) ?h) (at \<theta>)" for \<theta>
+    unfolding has_field_derivative_def
+    by (rule has_derivative_eq_rhs[OF has_derivative_compose[OF path dx]])
+      (simp add: fun_eq_iff blinfun.scaleR_right)
+  have d1: "((\<lambda>\<theta>. Df (?p \<theta>) ?h) has_real_derivative D2f (?p \<theta>) ?h ?h) (at \<theta>)" for \<theta>
+    unfolding has_field_derivative_def
+    by (rule has_derivative_eq_rhs[OF blinfun.FDERIV[OF has_derivative_compose[OF path dxx] has_derivative_const[of ?h]]])
+      (simp add: fun_eq_iff blinfun.scaleR_right blinfun.scaleR_left)
+  have der: "\<forall>m t. m < 2 \<and> 0 \<le> t \<and> t \<le> 1 \<longrightarrow> (?D m has_real_derivative ?D (Suc m) t) (at t)"
+    using d0 d1 by (auto simp: numeral_2_eq_2 less_Suc_eq)
+  obtain t where t: "0 < t" "t < 1"
+    and eq: "?D 0 1 = (\<Sum>m<2. ?D m 0 / fact m * (1 - 0) ^ m) + ?D 2 t / fact 2 * (1 - 0) ^ 2"
+    using Taylor[of 2 ?D "?D 0" 0 1 0 1, OF _ refl der] by auto
+  show thesis
+    by (rule that[of t]) (use t eq in \<open>auto simp: numeral_2_eq_2\<close>)
+qed
+
+lemma blinfun_bilinear_bound:
+  fixes L :: "'v::real_normed_vector \<Rightarrow>\<^sub>L 'v \<Rightarrow>\<^sub>L real"
+  shows "\<bar>L h k\<bar> \<le> norm L * norm h * norm k"
+proof -
+  have "\<bar>L h k\<bar> \<le> norm (L h) * norm k" using norm_blinfun[of "L h" k] by simp
+  also have "\<dots> \<le> norm L * norm h * norm k"
+    by (intro mult_right_mono norm_blinfun) simp
+  finally show ?thesis .
+qed
+
+text \<open>A bilinear form evaluated on a vector, expanded in the basis.\<close>
+lemma blinfun_bilinear_Basis:
+  fixes L :: "'v::euclidean_space \<Rightarrow>\<^sub>L 'v \<Rightarrow>\<^sub>L real"
+  shows "L h k = (\<Sum>b\<in>Basis. \<Sum>c\<in>Basis. (h \<bullet> b) * (k \<bullet> c) * L b c)"
+proof -
+  have "L h k = L (\<Sum>b\<in>Basis. (h \<bullet> b) *\<^sub>R b) (\<Sum>c\<in>Basis. (k \<bullet> c) *\<^sub>R c)"
+    by (simp only: euclidean_representation)
+  also have "\<dots> = (\<Sum>b\<in>Basis. \<Sum>c\<in>Basis. (h \<bullet> b) * (k \<bullet> c) * L b c)"
+    by (simp add: blinfun.sum_left blinfun.sum_right blinfun.scaleR_left blinfun.scaleR_right
+        sum_distrib_left mult.assoc) (subst sum.swap, simp add: ac_simps)
+  finally show ?thesis .
+qed
+
+lemma blinfun_linear_Basis:
+  fixes L :: "'v::euclidean_space \<Rightarrow>\<^sub>L real"
+  shows "L h = (\<Sum>b\<in>Basis. (h \<bullet> b) * L b)"
+proof -
+  have "L h = L (\<Sum>b\<in>Basis. (h \<bullet> b) *\<^sub>R b)" by (simp only: euclidean_representation)
+  then show ?thesis by (simp add: blinfun.sum_right blinfun.scaleR_right)
+qed
+
+lemma norm_square_Basis:
+  fixes h :: "'v::euclidean_space"
+  shows "(norm h)^2 = (\<Sum>b\<in>Basis. (h \<bullet> b)^2)"
+  unfolding power2_norm_eq_inner by (subst euclidean_inner) (simp add: power2_eq_square)
+
+subsection \<open>Deterministic capped Taylor expansion in several variables\<close>
+
+definition md_capped_qvar :: "real \<Rightarrow> (real \<Rightarrow> 'v::real_normed_vector) \<Rightarrow> nat \<Rightarrow> real \<Rightarrow> real" where
+  "md_capped_qvar T Y n t =
+    (let c = (\<lambda>k::nat. min t (T * real k / 2^n)) in \<Sum>k<2^n. (norm (Y (c (Suc k)) - Y (c k)))^2)"
+
+definition md_taylor_remainder ::
+  "real \<Rightarrow> (real \<Rightarrow> 'v::real_normed_vector) \<Rightarrow> (real \<Rightarrow> 'v \<Rightarrow> real) \<Rightarrow> (real \<Rightarrow> 'v \<Rightarrow> real) \<Rightarrow>
+    (real \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow>\<^sub>L real) \<Rightarrow> (real \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow>\<^sub>L 'v \<Rightarrow>\<^sub>L real) \<Rightarrow> nat \<Rightarrow> real \<Rightarrow> real" where
+  "md_taylor_remainder T Y f ft Df D2f n t =
+    (let c = (\<lambda>k::nat. min t (T * real k / 2^n)) in
+      \<Sum>k<2^n. (f (c (Suc k)) (Y (c (Suc k))) - f (c k) (Y (c (Suc k))) - ft (c k) (Y (c k)) * (c (Suc k) - c k)) +
+        (f (c k) (Y (c (Suc k))) - f (c k) (Y (c k)) - blinfun_apply (Df (c k) (Y (c k))) (Y (c (Suc k)) - Y (c k)) -
+          blinfun_apply (blinfun_apply (D2f (c k) (Y (c k))) (Y (c (Suc k)) - Y (c k))) (Y (c (Suc k)) - Y (c k)) / 2))"
+
+lemma md_capped_taylor_telescope:
+  fixes Y :: "real \<Rightarrow> 'v::real_normed_vector" and Df :: "real \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow>\<^sub>L real"
+    and D2f :: "real \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow>\<^sub>L 'v \<Rightarrow>\<^sub>L real"
+  assumes t: "t \<in> {0..T}"
+  shows "f t (Y t) - f 0 (Y 0) =
+    capped_dyadic_stieltjes_sum T (\<lambda>s. ft s (Y s)) id n t +
+    (let c = (\<lambda>k::nat. min t (T * real k / 2^n)) in
+      \<Sum>k<2^n. Df (c k) (Y (c k)) (Y (c (Suc k)) - Y (c k))) +
+    (let c = (\<lambda>k::nat. min t (T * real k / 2^n)) in
+      \<Sum>k<2^n. D2f (c k) (Y (c k)) (Y (c (Suc k)) - Y (c k)) (Y (c (Suc k)) - Y (c k))) / 2 +
+    md_taylor_remainder T Y f ft Df D2f n t"
+proof -
+  let ?c = "\<lambda>k::nat. min t (T * real k / 2^n)"
+  let ?F = "\<lambda>k. f (?c k) (Y (?c k))"
+  let ?A = "\<lambda>k. ft (?c k) (Y (?c k)) * (?c (Suc k) - ?c k)"
+  let ?B = "\<lambda>k. Df (?c k) (Y (?c k)) (Y (?c (Suc k)) - Y (?c k))"
+  let ?C = "\<lambda>k. D2f (?c k) (Y (?c k)) (Y (?c (Suc k)) - Y (?c k)) (Y (?c (Suc k)) - Y (?c k))"
+  let ?R = "\<lambda>k. (f (?c (Suc k)) (Y (?c (Suc k))) - f (?c k) (Y (?c (Suc k))) - ft (?c k) (Y (?c k)) * (?c (Suc k) - ?c k)) +
+        (f (?c k) (Y (?c (Suc k))) - f (?c k) (Y (?c k)) - Df (?c k) (Y (?c k)) (Y (?c (Suc k)) - Y (?c k)) -
+          D2f (?c k) (Y (?c k)) (Y (?c (Suc k)) - Y (?c k)) (Y (?c (Suc k)) - Y (?c k)) / 2)"
+  have c: "?c 0 = 0" "?c (2^n) = t" using t by (simp_all add: min.absorb1 min.absorb2)
+  have "f t (Y t) - f 0 (Y 0) = (\<Sum>k<2^n. ?F (Suc k) - ?F k)"
+    by (simp only: sum_lessThan_telescope[where f="?F"] c)
+  also have "\<dots> = (\<Sum>k<2^n. ?A k + ?B k + ?C k / 2 + ?R k)"
+    by (rule sum.cong[OF refl]) (simp add: algebra_simps)
+  also have "\<dots> = (\<Sum>k<2^n. ?A k) + (\<Sum>k<2^n. ?B k) + (\<Sum>k<2^n. ?C k) / 2 + (\<Sum>k<2^n. ?R k)"
+    by (simp only: sum.distrib sum_divide_distrib)
+  finally show ?thesis
+    unfolding capped_dyadic_stieltjes_sum_def md_taylor_remainder_def Let_def using t by simp
+qed
+
+context
+begin
+
+private lemma md_taylor_time_witness:
+  assumes pq: "p \<le> q" and der: "\<And>s. s \<in> {p..q} \<Longrightarrow> ((\<lambda>u. f u z) has_real_derivative ft s z) (at s)"
+  obtains s where "s \<in> {p..q}" "f q z - f p z - ft p x * (q - p) = (ft s z - ft p x) * (q - p)"
+proof (cases "p = q")
+  case True
+  show thesis by (rule that[of p]) (simp_all add: True)
+next
+  case False
+  then have lt: "p < q" using pq by simp
+  obtain s where s: "p < s" "s < q" and eq: "f q z - f p z = (q - p) * ft s z"
+    using MVT2[OF lt, of "\<lambda>u. f u z" "\<lambda>s. ft s z"] der by auto
+  show thesis by (rule that[of s]) (use s eq in \<open>auto simp: algebra_simps\<close>)
+qed
+
+lemma md_capped_taylor_remainder_bound:
+  fixes Y :: "real \<Rightarrow> 'v::real_normed_vector" and Df :: "real \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow>\<^sub>L real"
+    and D2f :: "real \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow>\<^sub>L 'v \<Rightarrow>\<^sub>L real"
+  assumes t: "t \<in> {0..T}" and Y: "Y ` {0..T} \<subseteq> K" and K: "convex K"
+    and dt: "\<And>s x. s \<in> {0..T} \<Longrightarrow> ((\<lambda>u. f u x) has_real_derivative ft s x) (at s)"
+    and dx: "\<And>s x. s \<in> {0..T} \<Longrightarrow> (f s has_derivative blinfun_apply (Df s x)) (at x)"
+    and dxx: "\<And>s x. s \<in> {0..T} \<Longrightarrow> (Df s has_derivative blinfun_apply (D2f s x)) (at x)"
+    and path_osc: "\<And>s u. s \<in> {0..T} \<Longrightarrow> u \<in> {0..T} \<Longrightarrow> dist u s \<le> T / 2^n \<Longrightarrow> dist (Y u) (Y s) \<le> hY"
+    and time_osc: "\<And>s u x z. (s,x) \<in> {0..T} \<times> K \<Longrightarrow> (u,z) \<in> {0..T} \<times> K \<Longrightarrow>
+      dist (u,z) (s,x) \<le> T / 2^n + hY \<Longrightarrow> dist (ft u z) (ft s x) \<le> bt"
+    and space_osc: "\<And>s x z. (s,x) \<in> {0..T} \<times> K \<Longrightarrow> (s,z) \<in> {0..T} \<times> K \<Longrightarrow>
+      dist z x \<le> hY \<Longrightarrow> dist (D2f s z) (D2f s x) \<le> bx"
+  shows "\<bar>md_taylor_remainder T Y f ft Df D2f n t\<bar> \<le> bt * T + bx / 2 * md_capped_qvar T Y n t"
+proof -
+  let ?p = "\<lambda>k::nat. T * real k / 2^n"
+  let ?c = "\<lambda>k. min t (?p k)"
+  let ?x = "\<lambda>k. Y (?c k)"
+  let ?d = "\<lambda>k. ?c (Suc k) - ?c k" and ?e = "\<lambda>k. ?x (Suc k) - ?x k"
+  let ?rt = "\<lambda>k. f (?c (Suc k)) (?x (Suc k)) - f (?c k) (?x (Suc k)) - ft (?c k) (?x k) * ?d k"
+  let ?rx = "\<lambda>k. f (?c k) (?x (Suc k)) - f (?c k) (?x k) - Df (?c k) (?x k) (?e k) -
+    D2f (?c k) (?x k) (?e k) (?e k) / 2"
+  have T: "0 \<le> T" using t by auto
+  have p: "mono ?p" using T by (intro monoI) (simp add: divide_right_mono mult_left_mono)
+  have c: "mono ?c" by (intro monoI min.mono order_refl monoD[OF p])
+  have cv: "?c k \<in> {0..T}" for k using t T by auto
+  then have xv: "?x k \<in> K" for k using Y by blast
+  have step: "0 \<le> ?d k" "?d k \<le> T / 2^n" for k
+  proof -
+    show "0 \<le> ?d k" using monoD[OF c, of k "Suc k"] by simp
+    have "?d k \<le> ?p (Suc k) - ?p k" using monoD[OF p, of k "Suc k"] by (auto simp: min_def)
+    also have "\<dots> = T / 2^n" by (simp add: diff_divide_distrib[symmetric] algebra_simps)
+    finally show "?d k \<le> T / 2^n" .
+  qed
+  have cell: "\<bar>?rt k + ?rx k\<bar> \<le> bt * ?d k + bx / 2 * (norm (?e k))^2" for k
+  proof -
+    let ?a = "?c k" and ?b = "?c (Suc k)" and ?y = "?x k" and ?z = "?x (Suc k)"
+    have ev: "dist ?z ?y \<le> hY" by (rule path_osc[OF cv cv]) (simp only: dist_real_def abs_of_nonneg[OF step(1)] step(2))
+    obtain s where s: "s \<in> {?a..?b}" and rt: "?rt k = (ft s ?z - ft ?a ?y) * ?d k"
+    proof (rule md_taylor_time_witness)
+      show "?a \<le> ?b" by (rule monoD[OF c]) simp
+      show "((\<lambda>u. f u ?z) has_real_derivative ft s ?z) (at s)" if "s \<in> {?a..?b}" for s
+        by (rule dt) (use cv[of k] cv[of "Suc k"] that in auto)
+    qed
+    obtain \<theta> where \<theta>: "\<theta> \<in> {0..1}"
+      and tay: "f ?a ?z = f ?a ?y + Df ?a ?y (?z - ?y) + D2f ?a (?y + \<theta> *\<^sub>R (?z - ?y)) (?z - ?y) (?z - ?y) / 2"
+      by (rule md_taylor_segment[where f="f ?a" and Df="Df ?a" and D2f="D2f ?a", OF dx[OF cv] dxx[OF cv]])
+    let ?u = "?y + \<theta> *\<^sub>R (?z - ?y)"
+    have uK: "?u \<in> K"
+    proof -
+      have "?u = (1 - \<theta>) *\<^sub>R ?y + \<theta> *\<^sub>R ?z" by (simp add: algebra_simps)
+      then show ?thesis using convexD[OF K xv[of k] xv[of "Suc k"], of "1 - \<theta>" \<theta>] \<theta> by simp
+    qed
+    have uv: "dist ?u ?y \<le> hY"
+    proof -
+      have "dist ?u ?y = \<theta> * norm (?z - ?y)" using \<theta> by (simp add: dist_norm)
+      also have "\<dots> \<le> norm (?z - ?y)" using \<theta> by (simp add: mult_left_le_one_le)
+      finally show ?thesis using ev by (simp add: dist_norm)
+    qed
+    have rx: "?rx k = (D2f ?a ?u - D2f ?a ?y) (?e k) (?e k) / 2"
+      using tay by (simp add: blinfun.diff_left diff_divide_distrib)
+    have sr: "s \<in> {0..T}" using s cv[of k] cv[of "Suc k"] by auto
+    have sd: "dist s ?a \<le> T / 2^n" using s step(2)[of k] by (auto simp: dist_real_def)
+    have dis: "dist (s,?z) (?a,?y) \<le> T / 2^n + hY"
+      unfolding dist_Pair_Pair by (rule order_trans[OF sqrt_sum_squares_le_sum add_mono[OF sd ev]]) simp_all
+    have at: "\<bar>ft s ?z - ft ?a ?y\<bar> \<le> bt"
+      unfolding dist_real_def[symmetric]
+      by (rule time_osc[OF _ _ dis]) (use cv[of k] xv[of k] xv[of "Suc k"] sr in simp_all)
+    have ax: "norm (D2f ?a ?u - D2f ?a ?y) \<le> bx"
+      unfolding dist_norm[symmetric] by (rule space_osc) (use cv[of k] xv[of k] uK uv in auto)
+    have "\<bar>?rx k\<bar> \<le> norm (D2f ?a ?u - D2f ?a ?y) * norm (?e k) * norm (?e k) / 2"
+      unfolding rx abs_divide by (simp only: abs_numeral, intro divide_right_mono blinfun_bilinear_bound) simp
+    also have "\<dots> \<le> bx / 2 * (norm (?e k))^2"
+      using mult_right_mono[OF ax, of "norm (?e k) * norm (?e k)"] by (simp add: power2_eq_square mult.assoc)
+    finally have bx: "\<bar>?rx k\<bar> \<le> bx / 2 * (norm (?e k))^2" .
+    have "\<bar>?rt k\<bar> \<le> bt * ?d k"
+      unfolding rt abs_mult abs_of_nonneg[OF step(1)] by (intro mult_right_mono at step(1))
+    then show ?thesis using bx by linarith
+  qed
+  have ends: "?c 0 = 0" "?c (2^n) = t" using t by (simp_all add: min.absorb1 min.absorb2)
+  have "\<bar>(\<Sum>k<2^n. ?rt k + ?rx k)\<bar> \<le> (\<Sum>k<2^n. \<bar>?rt k + ?rx k\<bar>)" by (rule sum_abs)
+  also have "\<dots> \<le> (\<Sum>k<2^n. bt * ?d k + bx / 2 * (norm (?e k))^2)" by (intro sum_mono cell)
+  also have "\<dots> = bt * t + bx / 2 * md_capped_qvar T Y n t"
+    unfolding sum.distrib sum_distrib_left[symmetric] md_capped_qvar_def Let_def
+    by (simp only: sum_lessThan_telescope[where f="?c"] ends diff_zero)
+  also have "\<dots> \<le> bt * T + bx / 2 * md_capped_qvar T Y n t"
+  proof (intro add_right_mono mult_left_mono)
+    show "t \<le> T" using t by simp
+    have "0 \<le> hY" using path_osc[OF cv[of 0] cv[of 0]] T by simp
+    then have "dist (ft 0 (Y 0)) (ft 0 (Y 0)) \<le> bt"
+      by (intro time_osc) (use cv[of 0] xv[of 0] T ends in auto)
+    then show "0 \<le> bt" by simp
+  qed
+  finally show ?thesis unfolding md_taylor_remainder_def Let_def .
+qed
+
+end
+
+lemma md_capped_taylor_remainder_uniform:
+  fixes Y :: "real \<Rightarrow> 'v::euclidean_space" and Df :: "real \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow>\<^sub>L real"
+    and D2f :: "real \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow>\<^sub>L 'v \<Rightarrow>\<^sub>L real"
+  assumes T: "0 \<le> T" and Y: "continuous_on {0..T} Y" "Y ` {0..T} \<subseteq> cball 0 R"
+    and dt: "\<And>s x. s \<in> {0..T} \<Longrightarrow> ((\<lambda>u. f u x) has_real_derivative ft s x) (at s)"
+    and dx: "\<And>s x. s \<in> {0..T} \<Longrightarrow> (f s has_derivative blinfun_apply (Df s x)) (at x)"
+    and dxx: "\<And>s x. s \<in> {0..T} \<Longrightarrow> (Df s has_derivative blinfun_apply (D2f s x)) (at x)"
+    and ct: "continuous_on ({0..T} \<times> cball 0 R) (case_prod ft)"
+    and cxx: "continuous_on ({0..T} \<times> cball 0 R) (case_prod D2f)"
+    and r: "strict_mono r"
+    and B: "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}. md_capped_qvar T Y (r j) t \<le> B"
+  shows "uniform_limit {0..T} (\<lambda>j t. md_taylor_remainder T Y f ft Df D2f (r j) t) (\<lambda>_. 0) sequentially"
+proof (rule uniform_limitI)
+  fix e :: real assume e: "0 < e"
+  let ?Q = "\<lambda>j t. md_capped_qvar T Y (r j) t"
+  let ?D = "{0..T} \<times> cball (0::'v) R"
+  let ?C = "T + \<bar>B\<bar> + 1"
+  let ?a = "e / ?C"
+  have C: "0 < ?C" using T by simp
+  have a: "0 < ?a" using C e by simp
+  have scale: "?a * T + ?a / 2 * B < e"
+  proof -
+    have "T + B / 2 < ?C" using abs_ge_self[of B] abs_ge_zero[of B] by linarith
+    then have "?a * (T + B / 2) < ?a * ?C" by (rule mult_strict_left_mono[OF _ a])
+    then have "?a * (T + B / 2) < e"
+      by (simp only: times_divide_eq_left nonzero_mult_div_cancel_right[OF less_imp_neq[OF C, symmetric]])
+    then show ?thesis by (simp only: distrib_left times_divide_eq_left times_divide_eq_right)
+  qed
+  have D: "compact ?D" by (intro compact_Times compact_Icc compact_cball)
+  obtain dtol where dtol: "0 < dtol"
+    and tosc: "\<And>v u. v \<in> ?D \<Longrightarrow> u \<in> ?D \<Longrightarrow> dist u v < dtol \<Longrightarrow> dist (case_prod ft u) (case_prod ft v) < ?a"
+    using compact_uniformly_continuous[OF ct D, unfolded uniformly_continuous_on_def, rule_format, OF a] by blast
+  obtain xtol where xtol: "0 < xtol"
+    and xosc: "\<And>v u. v \<in> ?D \<Longrightarrow> u \<in> ?D \<Longrightarrow> dist u v < xtol \<Longrightarrow> dist (case_prod D2f u) (case_prod D2f v) < ?a"
+    using compact_uniformly_continuous[OF cxx D, unfolded uniformly_continuous_on_def, rule_format, OF a] by blast
+  let ?hY = "min dtol xtol / 2"
+  have hY: "0 < ?hY" using dtol xtol by simp
+  obtain h where h: "0 < h" and inc:
+    "\<And>s u. s \<in> {0..T} \<Longrightarrow> u \<in> {0..T} \<Longrightarrow> dist u s < h \<Longrightarrow> dist (Y u) (Y s) < ?hY"
+    using uniformly_continuous_onE[OF compact_uniformly_continuous[OF Y(1) compact_Icc] hY] by blast
+  have hmin: "0 < min h ?hY" using h hY by simp
+  have "(\<lambda>n. T / (2::real)^n) \<longlonglongrightarrow> 0" by (rule LIMSEQ_divide_realpow_zero) simp
+  from tendstoD[OF this hmin] have mesh: "\<forall>\<^sub>F n in sequentially. T / 2^n < min h ?hY"
+    using T by (auto elim!: eventually_mono simp: dist_real_def abs_of_nonneg)
+  from eventually_subseq[OF r mesh] B
+  show "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}. dist (md_taylor_remainder T Y f ft Df D2f (r j) t) 0 < e"
+  proof eventually_elim
+    fix j assume mesh: "T / 2^r j < min h ?hY" and Q: "\<forall>t\<in>{0..T}. ?Q j t \<le> B"
+    show "\<forall>t\<in>{0..T}. dist (md_taylor_remainder T Y f ft Df D2f (r j) t) 0 < e"
+    proof (intro ballI)
+      fix t assume t: "t \<in> {0..T}"
+      have "\<bar>md_taylor_remainder T Y f ft Df D2f (r j) t\<bar> \<le> ?a * T + ?a / 2 * ?Q j t"
+      proof (rule md_capped_taylor_remainder_bound[OF t Y(2) convex_cball dt dx dxx, where hY="?hY"])
+        show "dist (Y u) (Y s) \<le> ?hY" if su: "s \<in> {0..T}" "u \<in> {0..T}" and d: "dist u s \<le> T / 2^r j" for s u
+          by (rule less_imp_le[OF inc[OF su]]) (use d mesh in linarith)
+        show "dist (ft u z) (ft s x) \<le> ?a" if su: "(s,x) \<in> ?D" "(u,z) \<in> ?D"
+          and d: "dist (u,z) (s,x) \<le> T / 2^r j + ?hY" for s u x z
+        proof -
+          have "dist (u,z) (s,x) < dtol" using d mesh by linarith
+          from tosc[OF su this] show ?thesis by simp
+        qed
+        show "dist (D2f s z) (D2f s x) \<le> ?a" if xz: "(s,x) \<in> ?D" "(s,z) \<in> ?D"
+          and d: "dist z x \<le> ?hY" for s x z
+        proof -
+          have "dist z x < xtol" using d xtol by linarith
+          then have "dist (s,z) (s,x) < xtol" by (simp add: dist_Pair_Pair)
+          from xosc[OF xz this] show ?thesis by simp
+        qed
+      qed (simp_all add: dt dx dxx)
+      also have "\<dots> \<le> ?a * T + ?a / 2 * B"
+        by (intro add_left_mono mult_left_mono Q[rule_format, OF t]) (rule divide_nonneg_nonneg[OF less_imp_le[OF a]], simp only: zero_le_numeral)
+      also have "\<dots> < e" by (rule scale)
+      finally show "dist (md_taylor_remainder T Y f ft Df D2f (r j) t) 0 < e" by (simp add: dist_real_def)
+    qed
+  qed
+qed
+
+subsection \<open>Coordinate form of the expansion\<close>
+
+definition sgn_bool :: "bool \<Rightarrow> real" where "sgn_bool b = (if b then 1 else -1)"
+
+lemma md_capped_qvar_Basis:
+  fixes Y :: "real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+  shows "md_capped_qvar T (\<lambda>s. Y s w) n t = (\<Sum>b\<in>Basis. capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T n t w)"
+  unfolding md_capped_qvar_def capped_dyadic_qvar_def qvar_def Let_def norm_square_Basis
+  by (subst sum.swap) (simp add: inner_diff_left)
+
+lemma md_capped_first_order_Basis:
+  fixes Y :: "real \<Rightarrow> 'v::euclidean_space" and Df :: "real \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow>\<^sub>L real"
+  assumes t: "0 \<le> t"
+  shows "(let c = (\<lambda>k::nat. min t (T * real k / 2^n)) in
+      \<Sum>k<2^n. Df (c k) (Y (c k)) (Y (c (Suc k)) - Y (c k))) =
+    (\<Sum>b\<in>Basis. capped_dyadic_stieltjes_sum T (\<lambda>s. Df s (Y s) b) (\<lambda>s. Y s \<bullet> b) n t)"
+  unfolding capped_dyadic_stieltjes_sum_def Let_def using t
+  by (subst blinfun_linear_Basis, subst sum.swap) (simp add: inner_diff_left mult.commute)
+
+lemma md_capped_second_order_Basis:
+  fixes Y :: "real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space" and D2f :: "real \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow>\<^sub>L 'v \<Rightarrow>\<^sub>L real"
+  shows "(let c = (\<lambda>k::nat. min t (T * real k / 2^n)) in
+      \<Sum>k<2^n. D2f (c k) (Y (c k) w) (Y (c (Suc k)) w - Y (c k) w) (Y (c (Suc k)) w - Y (c k) w)) =
+    (\<Sum>b\<in>Basis. \<Sum>c\<in>Basis.
+      (capped_dyadic_weighted_qvar (\<lambda>s w. Y s w \<bullet> b + sgn_bool True * (Y s w \<bullet> c)) T (\<lambda>s w. D2f s (Y s w) b c) n t w -
+       capped_dyadic_weighted_qvar (\<lambda>s w. Y s w \<bullet> b + sgn_bool False * (Y s w \<bullet> c)) T (\<lambda>s w. D2f s (Y s w) b c) n t w) / 4)"
+proof -
+  have polar: "((u' + v') - (u + v))^2 - ((u' - v') - (u - v))^2 = 4 * ((u' - u) * (v' - v))" for u u' v v' :: real
+    by algebra
+  show ?thesis
+    unfolding capped_dyadic_weighted_qvar_def Let_def sgn_bool_def
+    apply (subst blinfun_bilinear_Basis)
+    apply (simp add: sum_subtractf[symmetric] sum_divide_distrib[symmetric] right_diff_distrib[symmetric] polar)
+    apply (simp add: sum_distrib_left sum_distrib_right)
+    apply (subst sum.swap, rule sum.cong[OF refl], subst sum.swap, rule sum.cong[OF refl])
+    apply (rule sum.cong[OF refl]; simp add: inner_diff_left ac_simps)
+    done
+qed
+
+subsection \<open>Refining subsequences for dyadic sums\<close>
+
+lemma (in prob_space) tail_AE_subsequence:
+  fixes S :: "nat \<Rightarrow> 'a \<Rightarrow> real"
+  assumes Sm: "\<And>n. S n \<in> borel_measurable M"
+    and tail: "\<And>e. 0 < e \<Longrightarrow> (\<lambda>n. measure M {w\<in>space M. e < S n w}) \<longlonglongrightarrow> 0"
+  obtains q where "strict_mono q" "AE w in M. eventually (\<lambda>j. S (q j) w \<le> (1/2)^j) sequentially"
+proof -
+  let ?a = "\<lambda>j::nat. (1/2::real)^j"
+  let ?E = "\<lambda>j n. {w\<in>space M. ?a j < S n w}"
+  have Em: "?E j n \<in> sets M" for j n using Sm[of n] by measurable
+  have choose: "\<exists>n>b. measure M (?E j n) \<le> ?a j" for j b :: nat
+  proof -
+    have "eventually (\<lambda>n. measure M (?E j n) < ?a j) sequentially"
+      by (rule order_tendstoD(2)[OF tail]) simp_all
+    then obtain N where "\<forall>n\<ge>N. measure M (?E j n) < ?a j"
+      unfolding eventually_sequentially by blast
+    then have "measure M (?E j (max N (Suc b))) < ?a j" by simp
+    then show ?thesis by (intro exI[of _ "max N (Suc b)"] conjI less_imp_le) simp_all
+  qed
+  have "\<exists>r. \<forall>j. measure M (?E j (r j)) \<le> ?a j \<and> r j < r (Suc j)"
+    by (rule dependent_nat_choice[where P="\<lambda>j n. measure M (?E j n) \<le> ?a j"]) (use choose in blast)+
+  then obtain r where m: "\<And>j. measure M (?E j (r j)) \<le> ?a j" and r: "strict_mono r"
+    by (auto simp: strict_mono_Suc_iff)
+  have summable: "summable (\<lambda>j. measure M (?E j (r j)))"
+    by (rule summable_comparison_test'[where g="?a" and N=0]) (simp_all add: summable_geometric m)
+  have ev: "AE w in M. eventually (\<lambda>j. w \<in> space M - ?E j (r j)) sequentially"
+    by (rule borel_cantelli_AE1[OF Em _ summable]) (simp add: emeasure_eq_measure)
+  show thesis
+  proof (rule that[OF r])
+    from ev show "AE w in M. eventually (\<lambda>j. S (r j) w \<le> (1/2)^j) sequentially"
+      by eventually_elim (auto elim!: eventually_mono)
+  qed
+qed
+
+lemma (in ito_driver) capped_dyadic_qvar_uniform_AE_refine:
+  fixes r :: "nat \<Rightarrow> nat"
+  assumes T: "0 \<le> T" and r: "strict_mono r"
+  obtains q where "strict_mono q"
+    "AE w in M. uniform_limit {0..T} (\<lambda>j t. capped_dyadic_qvar X T (r (q j)) t w) (\<lambda>t. A t w) sequentially"
+proof -
+  obtain S where Sm [measurable]: "\<And>n. S n \<in> borel_measurable M" and S:
+    "AE w in M. \<forall>n. S n w = (SUP t\<in>{0..T}. \<bar>capped_dyadic_qvar X T n t w - A t w\<bar>)"
+    and tail: "\<And>e. 0 < e \<Longrightarrow> (\<lambda>n. measure M {w\<in>space M. e < S n w}) \<longlonglongrightarrow> 0"
+    by (rule capped_dyadic_qvar_uniform_in_probability[OF T]) blast
+  have tail_r: "(\<lambda>n. measure M {w\<in>space M. e < S (r n) w}) \<longlonglongrightarrow> 0" if "0 < e" for e
+    using LIMSEQ_subseq_LIMSEQ[OF tail[OF that] r] by (simp add: comp_def)
+  obtain q where q: "strict_mono q" and ev: "AE w in M. eventually (\<lambda>j. S (r (q j)) w \<le> (1/2)^j) sequentially"
+    by (rule tail_AE_subsequence[of "\<lambda>n. S (r n)", OF Sm tail_r]) blast
+  have a0: "(\<lambda>j. (1/2::real)^j) \<longlonglongrightarrow> 0" by (rule LIMSEQ_power_zero) simp
+  show thesis
+  proof (rule that[OF q])
+    from ev S X_continuous A_paths
+    show "AE w in M. uniform_limit {0..T} (\<lambda>j t. capped_dyadic_qvar X T (r (q j)) t w) (\<lambda>t. A t w) sequentially"
+    proof eventually_elim
+      fix w assume ev: "eventually (\<lambda>j. S (r (q j)) w \<le> (1/2)^j) sequentially"
+        and S: "\<forall>n. S n w = (SUP t\<in>{0..T}. \<bar>capped_dyadic_qvar X T n t w - A t w\<bar>)"
+        and Xc: "continuous_on {0..} (\<lambda>t. X t w)"
+        and A: "A 0 w = 0 \<and> continuous_on {0..} (\<lambda>t. A t w) \<and>
+          (\<forall>s t. 0 \<le> s \<longrightarrow> s \<le> t \<longrightarrow> A s w \<le> A t w)"
+      have c: "continuous_on {0..T} (\<lambda>t. X t w)" "continuous_on {0..T} (\<lambda>t. A t w)"
+        using Xc A by (auto intro: continuous_on_subset)
+      have bd: "\<bar>capped_dyadic_qvar X T n t w - A t w\<bar> \<le> S n w" if "t \<in> {0..T}" for n t
+        unfolding S[rule_format]
+        by (intro cSUP_upper that bounded_imp_bdd_above compact_imp_bounded compact_continuous_image compact_Icc
+            continuous_intros capped_dyadic_qvar_continuous[where Y=X and w=w, OF T c(1)] c(2))
+      show "uniform_limit {0..T} (\<lambda>j t. capped_dyadic_qvar X T (r (q j)) t w) (\<lambda>t. A t w) sequentially"
+      proof (rule uniform_limitI)
+        fix e :: real assume e: "0 < e"
+        from ev order_tendstoD(2)[OF a0 e] show "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}.
+          dist (capped_dyadic_qvar X T (r (q j)) t w) (A t w) < e"
+          by eventually_elim (auto simp: dist_real_def intro: le_less_trans[OF bd] order_trans)
+      qed
+    qed
+  qed
+qed
+
+lemma capped_dyadic_cell_points:
+  assumes T: "0 \<le> T" and t: "t \<in> {0..T}" and k: "k \<le> 2^n"
+  shows "min t (T * real k / 2^n) \<in> {0..T}"
+proof -
+  have k': "real k \<le> 2^n" using k by (metis of_nat_le_iff of_nat_numeral of_nat_power)
+  have "real k / 2^n \<le> 1" using k' by simp
+  from mult_left_mono[OF this T] have "T * real k / 2^n \<le> T * 1" by simp
+  then show ?thesis using t T by auto
+qed
+
+lemma capped_dyadic_weighted_qvar_cong_horizon:
+  assumes T: "0 \<le> T" and t: "t \<in> {0..T}" and eq: "\<And>s. s \<in> {0..T} \<Longrightarrow> Y s w = Z s w"
+  shows "capped_dyadic_weighted_qvar Y T G n t w = capped_dyadic_weighted_qvar Z T G n t w"
+  unfolding capped_dyadic_weighted_qvar_def Let_def
+  by (intro sum.cong refl arg_cong2[where f="(*)"] arg_cong[where f="\<lambda>x. x^2"] arg_cong2[where f="(-)"] eq
+      capped_dyadic_cell_points[OF T t]) auto
+
+lemma capped_dyadic_stieltjes_sum_cong_horizon:
+  assumes T: "0 \<le> T" and t: "t \<in> {0..T}" and eq: "\<And>s. s \<in> {0..T} \<Longrightarrow> v s = u s"
+  shows "capped_dyadic_stieltjes_sum T g v n t = capped_dyadic_stieltjes_sum T g u n t"
+proof -
+  have m: "max 0 t = t" using t by simp
+  show ?thesis
+    unfolding capped_dyadic_stieltjes_sum_def Let_def m
+    by (intro sum.cong refl arg_cong2[where f="(*)"] arg_cong2[where f="(-)"] eq
+        capped_dyadic_cell_points[OF T t]) auto
+qed
+
+context ito_horizon
+begin
+
+text \<open>Weighted quadratic sums of an integral, with a continuous
+  finite-variation drift and an initial value added. The integral is
+  compared with a driver version along a subsequence on which the driver's
+  quadratic sums converge; the weight and the drift are arbitrary.\<close>
+lemma integral_weighted_qvar_from_qvar:
+  fixes r :: "nat \<Rightarrow> nat"
+  assumes H: "predictable_process M F 0 H" and L2: "case_prod H \<in> ito_L2_space bracket_energy"
+    and L: "\<And>t. t \<in> {0..T} \<Longrightarrow> L t \<in> ito_integral_at (case_prod H) t"
+    and Lc: "AE w in M. continuous_on {0..T} (\<lambda>t. L t w)"
+    and D: "ito_driver M F J K"
+    and Jrep: "\<And>t. t \<in> {0..T} \<Longrightarrow> J t \<in> ito_integral_at (case_prod H) t"
+    and clock: "AE w in M. \<forall>t\<ge>0. bracket.ito_path_energy H (min t T) w < top \<and>
+      K t w = enn2real (bracket.ito_path_energy H (min t T) w)"
+    and r: "strict_mono r"
+    and Q: "AE w in M. uniform_limit {0..T} (\<lambda>j t. capped_dyadic_qvar J T (r j) t w) (\<lambda>t. K t w) sequentially"
+    and paths: "AE w in M. continuous_on {0..T} (\<lambda>s. V s w) \<and>
+        ito_bounded_variation (\<lambda>s. V s w) T \<and> continuous_on {0..T} (\<lambda>s. G s w)"
+  shows "AE w in M. continuous_on {0..T} (\<lambda>t. K t w) \<and>
+    uniform_limit {0..T} (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. y w + V s w + L s w) T (r j) t w)
+      (\<lambda>t. K t w) sequentially \<and>
+    (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H s w)^2)) \<and>
+    uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar (\<lambda>s w. y w + V s w + L s w) T G (r j) t w)
+      (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (H s w)^2) sequentially"
+proof -
+  interpret D: ito_driver M F J K by (rule D)
+  have Jc: "AE w in M. continuous_on {0..T} (\<lambda>t. J t w)"
+    using D.X_continuous by eventually_elim (auto intro: continuous_on_subset)
+  have JL: "AE w in M. \<forall>t\<in>{0..T}. J t w = L t w"
+    by (rule ito_integral_process_unique[OF L2 Jrep L Jc Lc])
+  have G: "AE w in M. continuous_on {0..T} (\<lambda>s. G s w)" using paths by eventually_elim simp
+  have W: "AE w in M. uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar J T G (r j) t w)
+    (\<lambda>t. LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M K T w. G s w) sequentially"
+    by (rule D.capped_dyadic_weighted_qvar_AE[OF horizon_nonnegative r Q G])
+  note subst = integral_bracket_signed_substitution[OF H D clock G]
+  from paths W subst JL Jc Q D.A_paths
+  show ?thesis
+  proof eventually_elim
+    fix w assume paths: "continuous_on {0..T} (\<lambda>s. V s w) \<and>
+        ito_bounded_variation (\<lambda>s. V s w) T \<and> continuous_on {0..T} (\<lambda>s. G s w)"
+      and W: "uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar J T G (r j) t w)
+        (\<lambda>t. LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M K T w. G s w) sequentially"
+      and subst: "\<forall>t\<in>{0..T}.
+        set_integrable (ito_bracket_prefix.bracket_kernel M K T w) {0<..t} (\<lambda>s. G s w) \<and>
+        set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H s w)^2) \<and>
+        (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M K T w. G s w) =
+          (LINT s:{0<..t}|bracket_kernel w. G s w * (H s w)^2)"
+      and JL: "\<forall>t\<in>{0..T}. J t w = L t w"
+      and Jc: "continuous_on {0..T} (\<lambda>t. J t w)"
+      and Q: "uniform_limit {0..T} (\<lambda>j t. capped_dyadic_qvar J T (r j) t w) (\<lambda>t. K t w) sequentially"
+      and K: "K 0 w = 0 \<and> continuous_on {0..} (\<lambda>t. K t w) \<and>
+          (\<forall>s t. 0 \<le> s \<longrightarrow> s \<le> t \<longrightarrow> K s w \<le> K t w)"
+    let ?E = "\<lambda>G n t. capped_dyadic_weighted_qvar (\<lambda>s w. y w + V s w + J s w) T G n t w -
+      capped_dyadic_weighted_qvar J T G n t w"
+    have Er: "uniform_limit {0..T} (\<lambda>j t. ?E G' (r j) t) (\<lambda>_. 0) sequentially"
+      if "continuous_on {0..T} (\<lambda>s. G' s w)" for G'
+    proof -
+      have E: "uniform_limit {0..T} (?E G') (\<lambda>_. 0) sequentially"
+        by (rule capped_dyadic_weighted_qvar_finite_variation_error[where J=J and w=w, OF horizon_nonnegative Jc])
+          (use paths that in auto)
+      show ?thesis by (rule uniform_limitI, rule eventually_subseq[OF r], rule uniform_limitD[OF E])
+    qed
+    have cong: "capped_dyadic_weighted_qvar (\<lambda>s w. y w + V s w + J s w) T G' n t w =
+        capped_dyadic_weighted_qvar (\<lambda>s w. y w + V s w + L s w) T G' n t w" if "t \<in> {0..T}" for n t G'
+      by (rule capped_dyadic_weighted_qvar_cong_horizon[OF horizon_nonnegative that]) (use JL in simp)
+    have lim: "uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar (\<lambda>s w. y w + V s w + J s w) T G (r j) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (H s w)^2) sequentially"
+      using uniform_limit_add[OF Er[of G, OF paths[THEN conjunct2, THEN conjunct2]] W]
+      by (rule uniform_limit_cong'[THEN iffD1, rotated 2]) (use subst in auto)
+    have lim1: "uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar (\<lambda>s w. y w + V s w + J s w) T (\<lambda>_ _. 1) (r j) t w)
+        (\<lambda>t. K t w) sequentially"
+      using uniform_limit_add[OF Er[of "\<lambda>_ _. 1", OF continuous_on_const] Q]
+      by (rule uniform_limit_cong'[THEN iffD1, rotated 2]) auto
+    show "continuous_on {0..T} (\<lambda>t. K t w) \<and>
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. y w + V s w + L s w) T (r j) t w)
+        (\<lambda>t. K t w) sequentially \<and>
+      (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H s w)^2)) \<and>
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar (\<lambda>s w. y w + V s w + L s w) T G (r j) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (H s w)^2) sequentially"
+    proof (intro conjI)
+      show "continuous_on {0..T} (\<lambda>t. K t w)" using K by (auto intro: continuous_on_subset)
+      show "uniform_limit {0..T} (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. y w + V s w + L s w) T (r j) t w)
+        (\<lambda>t. K t w) sequentially"
+        using lim1 by (rule uniform_limit_cong'[THEN iffD1, rotated 2]) (simp_all add: cong flip: capped_dyadic_weighted_qvar_one)
+      show "\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H s w)^2)" using subst by blast
+      show "uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar (\<lambda>s w. y w + V s w + L s w) T G (r j) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (H s w)^2) sequentially"
+        using lim by (rule uniform_limit_cong'[THEN iffD1, rotated 2]) (simp_all add: cong)
+    qed
+  qed
+qed
+
+text \<open>Left Riemann sums of a bounded adapted continuous weight against an
+  integral. The limit is the integral of the weight times the integrand
+  against the original driver, with an L2 error bound.\<close>
+lemma integral_riemann_exists:
+  assumes H: "predictable_process M F 0 H" and L2: "case_prod H \<in> ito_L2_space bracket_energy"
+    and L: "\<And>t. t \<in> {0..T} \<Longrightarrow> L t \<in> ito_integral_at (case_prod H) t"
+    and Lc: "AE w in M. continuous_on {0..T} (\<lambda>t. L t w)"
+    and G: "adapted_on {0..T} F G borel" and Gc: "AE w in M. continuous_on {0..T} (\<lambda>u. G u w)"
+    and B: "0 \<le> B" and bound: "AE w in M. \<forall>t\<in>{0..T}. \<bar>G t w\<bar> \<le> B"
+  obtains P I D where
+    "predictable_process M F 0 P" "AE w in M. \<forall>t\<in>{0..T}. P t w = G t w"
+    "(\<lambda>z. case_prod P z * case_prod H z) \<in> ito_L2_space bracket_energy"
+    "progressive_process M F 0 I" "I 0 = 0" "\<And>t. T \<le> t \<Longrightarrow> I t = I T"
+    "AE w in M. continuous_on {0..} (\<lambda>t. I t w)"
+    "\<And>t. t \<in> {0..T} \<Longrightarrow> I t \<in> ito_integral_at (\<lambda>z. case_prod P z * case_prod H z) t"
+    "\<And>n. D n \<in> ito_L2_space M"
+    "AE w in M. \<forall>n. \<forall>t\<in>{0..T}.
+      \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. G s w) (\<lambda>s. L s w) n t - I t w\<bar> \<le> D n w"
+    "(\<lambda>n. expectation (\<lambda>w. (D n w)^2)) \<longlonglongrightarrow> 0"
+proof -
+  obtain J K where J: "progressive_process M F 0 J" "\<And>t. t \<in> {0..T} \<Longrightarrow> J t \<in> ito_integral_at (case_prod H) t"
+    and D: "ito_driver M F J K"
+    and clock: "AE w in M. \<forall>t\<ge>0. bracket.ito_path_energy H (min t T) w < top \<and>
+      K t w = enn2real (bracket.ito_path_energy H (min t T) w)"
+    by (rule ito_integral_process_bracket_exists[OF H L2]) blast
+  interpret S: ito_horizon M F J K T
+    by (intro ito_horizon.intro[OF D] ito_horizon_axioms.intro horizon_nonnegative)
+  obtain P I D where P: "predictable_process M F 0 P" "AE w in M. \<forall>t\<in>{0..T}. P t w = G t w"
+    "case_prod P \<in> ito_L2_space S.bracket_energy"
+    and I: "progressive_process M F 0 I" "I 0 = 0" "\<And>t. T \<le> t \<Longrightarrow> I t = I T"
+      "AE w in M. continuous_on {0..} (\<lambda>t. I t w)"
+      "\<And>t. t \<in> {0..T} \<Longrightarrow> I t \<in> S.ito_integral_at (case_prod P) t"
+    and Dn: "\<And>n. D n \<in> ito_L2_space M"
+      "AE w in M. \<forall>n. \<forall>t\<in>{0..T}.
+        \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. G s w) (\<lambda>s. J s w) n t - I t w\<bar> \<le> D n w"
+      "(\<lambda>n. expectation (\<lambda>w. (D n w)^2)) \<longlonglongrightarrow> 0"
+    by (rule S.bounded_adapted_capped_dyadic_integral[OF G Gc B bound]) blast
+  have Jc: "AE w in M. continuous_on {0..T} (\<lambda>t. J t w)"
+    using S.X_continuous by eventually_elim (auto intro: continuous_on_subset)
+  have JL: "AE w in M. \<forall>t\<in>{0..T}. J t w = L t w"
+    by (rule ito_integral_process_unique[OF L2 J(2) L Jc Lc])
+  show thesis
+  proof (rule that[OF P(1,2) ito_associate_product_L2[OF H D clock P(3)] I(1,2) _ I(4) _ Dn(1) _ Dn(3)])
+    show "I t = I T" if "T \<le> t" for t by (rule I(3)[OF that])
+    show "I t \<in> ito_integral_at (\<lambda>z. case_prod P z * case_prod H z) t" if t: "t \<in> {0..T}" for t
+      using I(5)[OF t] ito_integral_at_associate[OF H L2 D J(2) clock P(3) t] by simp
+    from Dn(2) JL show "AE w in M. \<forall>n. \<forall>t\<in>{0..T}.
+      \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. G s w) (\<lambda>s. L s w) n t - I t w\<bar> \<le> D n w"
+    proof eventually_elim
+      fix w assume err: "\<forall>n. \<forall>t\<in>{0..T}.
+          \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. G s w) (\<lambda>s. J s w) n t - I t w\<bar> \<le> D n w"
+        and JL: "\<forall>t\<in>{0..T}. J t w = L t w"
+      show "\<forall>n. \<forall>t\<in>{0..T}. \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. G s w) (\<lambda>s. L s w) n t - I t w\<bar> \<le> D n w"
+      proof (intro allI ballI)
+        fix n t assume t: "t \<in> {0..T}"
+        have "capped_dyadic_stieltjes_sum T (\<lambda>s. G s w) (\<lambda>s. J s w) n t =
+            capped_dyadic_stieltjes_sum T (\<lambda>s. G s w) (\<lambda>s. L s w) n t"
+          by (rule capped_dyadic_stieltjes_sum_cong_horizon[OF horizon_nonnegative t]) (use JL in simp)
+        with err[rule_format, OF t, of n] show "\<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. G s w) (\<lambda>s. L s w) n t - I t w\<bar> \<le> D n w" by simp
+      qed
+    qed
+  qed
+qed
+
+end
+
+lemma (in prob_space) L2_tendsto_AE_refine:
+  fixes r :: "nat \<Rightarrow> nat"
+  assumes D: "\<And>n. D n \<in> ito_L2_space M"
+    and lim: "(\<lambda>n. expectation (\<lambda>w. (D n w)^2)) \<longlonglongrightarrow> 0" and r: "strict_mono r"
+  obtains q where "strict_mono q" "AE w in M. (\<lambda>j. D (r (q j)) w) \<longlonglongrightarrow> 0"
+proof -
+  have z: "(0 :: 'a \<Rightarrow> real) \<in> ito_L2_space M" by simp
+  have sq: "(ito_L2_dist M (D n) 0)^2 = expectation (\<lambda>w. (D n w)^2)" for n
+    unfolding ito_L2_dist_sq[OF D z] by (simp add: zero_fun_def)
+  have n0: "(\<lambda>n. ito_L2_dist M (D n) 0) \<longlonglongrightarrow> 0"
+    using tendsto_real_sqrt[OF lim] unfolding sq[symmetric] by simp
+  have conv: "tendsto_in\<^sub>N (Lp_space 2 M) (\<lambda>j. D (r j)) 0"
+    using LIMSEQ_subseq_LIMSEQ[OF n0 r] by (simp add: tendsto_in\<^sub>N_def comp_def)
+  obtain q where q: "strict_mono q" and ae: "AE w in M. (\<lambda>j. D (r (q j)) w) \<longlonglongrightarrow> 0"
+    using Lp_tendsto_AE_subseq[of 2 M, unfolded ennreal_numeral, OF _ conv D z] by (auto simp: zero_fun_def)
+  show thesis by (rule that[OF q ae])
+qed
+
+lemma capped_dyadic_stieltjes_sum_add_paths:
+  "capped_dyadic_stieltjes_sum T g (\<lambda>s. a + v s + u s) n t =
+    capped_dyadic_stieltjes_sum T g v n t + capped_dyadic_stieltjes_sum T g u n t"
+  unfolding capped_dyadic_stieltjes_sum_def Let_def sum.distrib[symmetric]
+  by (rule sum.cong) (simp_all add: algebra_simps)
+
+lemma capped_dyadic_time_sum_limit:
+  assumes T: "0 \<le> T" and g: "continuous_on {0..T} g"
+  shows "uniform_limit {0..T} (capped_dyadic_stieltjes_sum T g id)
+      (\<lambda>t. LINT s:{0<..t}|lborel. g s) sequentially"
+proof -
+  let ?Z = "interval_measure (\<lambda>_::real. 0)"
+  have zero: "(LINT s:{0<..t}|?Z. g s) = 0" for t
+  proof -
+    have "{0<..t} \<in> null_sets ?Z"
+      by (cases "0 \<le> t") (simp_all add: null_sets_def emeasure_interval_measure_Ioc continuous_const)
+    then have "AE s in ?Z. s \<notin> {0<..t}" by (rule AE_not_in)
+    then have "AE s in ?Z. indicator {0<..t} s *\<^sub>R g s = 0"
+      by eventually_elim (simp add: indicator_def)
+    then show ?thesis unfolding set_lebesgue_integral_def by (rule integral_eq_zero_AE)
+  qed
+  have "uniform_limit {0..T} (capped_dyadic_stieltjes_sum T g id)
+      (\<lambda>t. (LINT s:{0<..t}|interval_measure id. g s) - (LINT s:{0<..t}|?Z. g s)) sequentially"
+    by (rule capped_dyadic_stieltjes_sum_uniform_signed[OF T g])
+      (auto simp: mono_def id_def intro!: continuous_intros)
+  then show ?thesis by (simp add: zero lborel_eq_real id_def)
+qed
+
+context ito_horizon
+begin
+
+lemma ito_integral_at_sum:
+  fixes h :: "'i \<Rightarrow> real \<times> 'a \<Rightarrow> real" and Y :: "'i \<Rightarrow> 'a \<Rightarrow> real"
+  assumes S: "finite S" "S \<noteq> {}" and t: "t \<in> {0..T}"
+    and h: "\<And>i. i \<in> S \<Longrightarrow> h i \<in> ito_L2_space bracket_energy"
+    and Y: "\<And>i. i \<in> S \<Longrightarrow> Y i \<in> ito_integral_at (h i) t"
+  shows "(\<lambda>z. \<Sum>i\<in>S. h i z) \<in> ito_L2_space bracket_energy"
+    "(\<lambda>w. \<Sum>i\<in>S. Y i w) \<in> ito_integral_at (\<lambda>z. \<Sum>i\<in>S. h i z) t"
+proof -
+  have "(\<lambda>z. \<Sum>i\<in>S. h i z) \<in> ito_L2_space bracket_energy \<and>
+      (\<lambda>w. \<Sum>i\<in>S. Y i w) \<in> ito_integral_at (\<lambda>z. \<Sum>i\<in>S. h i z) t"
+    using S h Y
+  proof (induction S rule: finite_ne_induct)
+    case (singleton x)
+    then show ?case by simp
+  next
+    case (insert x S)
+    then have hx: "h x \<in> ito_L2_space bracket_energy" and Yx: "Y x \<in> ito_integral_at (h x) t"
+      and IH: "(\<lambda>z. \<Sum>i\<in>S. h i z) \<in> ito_L2_space bracket_energy"
+        "(\<lambda>w. \<Sum>i\<in>S. Y i w) \<in> ito_integral_at (\<lambda>z. \<Sum>i\<in>S. h i z) t" by auto
+    have "(\<lambda>w. 1 * Y x w + 1 * (\<Sum>i\<in>S. Y i w)) \<in> ito_integral_at (\<lambda>z. 1 * h x z + 1 * (\<Sum>i\<in>S. h i z)) t"
+      by (rule ito_integral_at_input_linear[OF t hx IH(1) Yx IH(2)])
+    moreover have "(\<lambda>z. h x z + (\<Sum>i\<in>S. h i z)) \<in> ito_L2_space bracket_energy"
+      using spaceN_add[OF hx IH(1)] by (simp add: plus_fun_def)
+    ultimately show ?case using insert.hyps by simp
+  qed
+  then show "(\<lambda>z. \<Sum>i\<in>S. h i z) \<in> ito_L2_space bracket_energy"
+    "(\<lambda>w. \<Sum>i\<in>S. Y i w) \<in> ito_integral_at (\<lambda>z. \<Sum>i\<in>S. h i z) t" by blast+
+qed
+
+
+end
+
+subsection \<open>Auxiliary facts\<close>
+
+lemma ito_bounded_variation_lincomb:
+  assumes v: "ito_bounded_variation v T" and u: "ito_bounded_variation u T"
+  shows "ito_bounded_variation (\<lambda>s. v s + c * u s) T"
+proof -
+  obtain Cv where Cv: "\<And>x. x \<in> ito_variation_sums v 0 T \<Longrightarrow> x \<le> Cv"
+    using v unfolding ito_bounded_variation_def bdd_above_def by blast
+  obtain Cu where Cu: "\<And>x. x \<in> ito_variation_sums u 0 T \<Longrightarrow> x \<le> Cu"
+    using u unfolding ito_bounded_variation_def bdd_above_def by blast
+  show ?thesis
+    unfolding ito_bounded_variation_def bdd_above_def
+  proof (intro exI ballI)
+    fix x assume "x \<in> ito_variation_sums (\<lambda>s. v s + c * u s) 0 T"
+    then obtain N p where p: "mono_on {..N} p" "0 \<le> p 0" "p N \<le> T"
+      and x: "x = (\<Sum>k<N. \<bar>(v (p (Suc k)) + c * u (p (Suc k))) - (v (p k) + c * u (p k))\<bar>)"
+      unfolding ito_variation_sums_def by blast
+    have sv: "(\<Sum>k<N. \<bar>v (p (Suc k)) - v (p k)\<bar>) \<le> Cv"
+      by (rule Cv) (unfold ito_variation_sums_def, use p in blast)
+    have su: "(\<Sum>k<N. \<bar>u (p (Suc k)) - u (p k)\<bar>) \<le> Cu"
+      by (rule Cu) (unfold ito_variation_sums_def, use p in blast)
+    have "x \<le> (\<Sum>k<N. \<bar>v (p (Suc k)) - v (p k)\<bar> + \<bar>c\<bar> * \<bar>u (p (Suc k)) - u (p k)\<bar>)"
+      unfolding x
+    proof (rule sum_mono)
+      fix k
+      have "\<bar>(v (p (Suc k)) + c * u (p (Suc k))) - (v (p k) + c * u (p k))\<bar> =
+          \<bar>(v (p (Suc k)) - v (p k)) + c * (u (p (Suc k)) - u (p k))\<bar>" by (simp add: algebra_simps)
+      also have "\<dots> \<le> \<bar>v (p (Suc k)) - v (p k)\<bar> + \<bar>c\<bar> * \<bar>u (p (Suc k)) - u (p k)\<bar>"
+        by (metis abs_mult abs_triangle_ineq)
+      finally show "\<bar>(v (p (Suc k)) + c * u (p (Suc k))) - (v (p k) + c * u (p k))\<bar> \<le>
+          \<bar>v (p (Suc k)) - v (p k)\<bar> + \<bar>c\<bar> * \<bar>u (p (Suc k)) - u (p k)\<bar>" .
+    qed
+    also have "\<dots> \<le> Cv + \<bar>c\<bar> * Cu"
+      unfolding sum.distrib sum_distrib_left[symmetric] by (intro add_mono sv mult_left_mono su) simp
+    finally show "x \<le> Cv + \<bar>c\<bar> * Cu" .
+  qed
+qed
+
+lemma set_integral_finite_sum:
+  fixes f :: "'i \<Rightarrow> 'b \<Rightarrow> real"
+  assumes "finite I" and int: "\<And>i. i \<in> I \<Longrightarrow> set_integrable N A (f i)"
+  shows "set_integrable N A (\<lambda>s. \<Sum>i\<in>I. f i s)"
+    "(LINT s:A|N. (\<Sum>i\<in>I. f i s)) = (\<Sum>i\<in>I. LINT s:A|N. f i s)"
+proof -
+  have eq: "(\<lambda>s. indicator A s *\<^sub>R (\<Sum>i\<in>I. f i s)) = (\<lambda>s. \<Sum>i\<in>I. indicator A s *\<^sub>R f i s)"
+    by (simp add: sum_distrib_left)
+  show "set_integrable N A (\<lambda>s. \<Sum>i\<in>I. f i s)"
+    unfolding set_integrable_def eq by (rule Bochner_Integration.integrable_sum) (use int in \<open>simp add: set_integrable_def\<close>)
+  show "(LINT s:A|N. (\<Sum>i\<in>I. f i s)) = (\<Sum>i\<in>I. LINT s:A|N. f i s)"
+    unfolding set_lebesgue_integral_def eq by (rule Bochner_Integration.integral_sum) (use int in \<open>simp add: set_integrable_def\<close>)
+qed
+
+lemma set_integral_polarization:
+  fixes g a c :: "'b \<Rightarrow> real"
+  assumes p: "set_integrable N A (\<lambda>s. g s * (a s + sgn_bool True * c s)^2)"
+    and m: "set_integrable N A (\<lambda>s. g s * (a s + sgn_bool False * c s)^2)"
+  shows "set_integrable N A (\<lambda>s. g s * a s * c s)"
+    "((LINT s:A|N. g s * (a s + sgn_bool True * c s)^2) - (LINT s:A|N. g s * (a s + sgn_bool False * c s)^2)) / 4 =
+      (LINT s:A|N. g s * a s * c s)"
+proof -
+  have eq: "(\<lambda>s. g s * a s * c s) = (\<lambda>s. (g s * (a s + sgn_bool True * c s)^2 - g s * (a s + sgn_bool False * c s)^2) / 4)"
+    by (rule ext) (simp add: sgn_bool_def power2_eq_square algebra_simps)
+  have d: "set_integrable N A (\<lambda>s. g s * (a s + sgn_bool True * c s)^2 - g s * (a s + sgn_bool False * c s)^2)"
+    by (rule set_integral_diff(1)[OF p m])
+  show "set_integrable N A (\<lambda>s. g s * a s * c s)"
+    unfolding eq by (rule set_integrable_divide[OF d])
+  show "((LINT s:A|N. g s * (a s + sgn_bool True * c s)^2) - (LINT s:A|N. g s * (a s + sgn_bool False * c s)^2)) / 4 =
+      (LINT s:A|N. g s * a s * c s)"
+    unfolding eq set_integral_divide_zero set_integral_diff(2)[OF p m] ..
+qed
+
+lemma continuous_on_path_weight:
+  fixes g :: "real \<Rightarrow> 'v::topological_space \<Rightarrow> 'c::topological_space"
+  assumes Y: "continuous_on {0..T} Y" "Y ` {0..T} \<subseteq> K"
+    and G: "continuous_on ({0..T} \<times> K) (case_prod g)"
+  shows "continuous_on {0..T} (\<lambda>s. g s (Y s))"
+  using continuous_on_compose2[OF G continuous_on_Pair[OF continuous_on_id Y(1)]] Y(2)
+  by auto
+
+
+subsection \<open>Finite-horizon multivariate Itô formula\<close>
+
+lemma continuous_path_cball:
+  fixes Y :: "real \<Rightarrow> 'v::real_normed_vector"
+  assumes "continuous_on {0..T} Y"
+  obtains R where "Y ` {0..T} \<subseteq> cball 0 R"
+proof -
+  obtain B where B: "\<And>s. s \<in> {0..T} \<Longrightarrow> norm (Y s) \<le> B"
+    by (rule continuous_on_compact_bound[OF compact_Icc assms]) blast
+  show thesis by (rule that[of B]) (use B in \<open>auto simp: mem_cball_0\<close>)
+qed
+
+context ito_horizon
+begin
+
+text \<open>The state is @{text "Y = y + V + J"} in a Euclidean space, with
+  @{text V} continuous of bounded variation in each coordinate and each
+  coordinate of @{text J} the integral of the matching coordinate of
+  @{text H} against the single driver. The function may depend on time; its
+  spatial derivatives are Fréchet derivatives, and only the first one needs
+  a deterministic almost-sure bound along the state path. The quadratic term
+  is the second derivative in the direction of the integrand, integrated
+  against the driver's bracket.\<close>
+theorem md_ito_formula_finite:
+  fixes f ft :: "real \<Rightarrow> 'v::euclidean_space \<Rightarrow> real" and Df :: "real \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow>\<^sub>L real"
+    and D2f :: "real \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow>\<^sub>L 'v \<Rightarrow>\<^sub>L real"
+    and y :: "'a \<Rightarrow> 'v" and V J H Y :: "real \<Rightarrow> 'a \<Rightarrow> 'v"
+  defines "Y \<equiv> \<lambda>s w. y w + V s w + J s w"
+  assumes H: "\<And>b. b \<in> Basis \<Longrightarrow> predictable_process M F 0 (\<lambda>s w. H s w \<bullet> b)"
+    and L2: "\<And>b. b \<in> Basis \<Longrightarrow> (\<lambda>(s, w). H s w \<bullet> b) \<in> ito_L2_space bracket_energy"
+    and J: "\<And>b t. b \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow> (\<lambda>w. J t w \<bullet> b) \<in> ito_integral_at (\<lambda>(s, w). H s w \<bullet> b) t"
+    and Ja: "adapted_on {0..T} F J borel" and Jc: "AE w in M. continuous_on {0..T} (\<lambda>t. J t w)"
+    and y: "y \<in> borel_measurable (F 0)" and V: "adapted_on {0..T} F V borel"
+    and paths: "AE w in M. continuous_on {0..T} (\<lambda>s. V s w) \<and>
+      (\<forall>b\<in>Basis. ito_bounded_variation (\<lambda>s. V s w \<bullet> b) T)"
+    and dt: "\<And>s x. s \<in> {0..T} \<Longrightarrow> ((\<lambda>u. f u x) has_real_derivative ft s x) (at s)"
+    and dx: "\<And>s x. s \<in> {0..T} \<Longrightarrow> (f s has_derivative blinfun_apply (Df s x)) (at x)"
+    and dxx: "\<And>s x. s \<in> {0..T} \<Longrightarrow> (Df s has_derivative blinfun_apply (D2f s x)) (at x)"
+    and ct: "\<And>K. compact K \<Longrightarrow> continuous_on ({0..T} \<times> K) (case_prod ft)"
+    and cx: "\<And>K. compact K \<Longrightarrow> continuous_on ({0..T} \<times> K) (case_prod Df)"
+    and cxx: "\<And>K. compact K \<Longrightarrow> continuous_on ({0..T} \<times> K) (case_prod D2f)"
+    and bound: "\<exists>B\<ge>0. AE w in M. \<forall>s\<in>{0..T}. norm (Df s (Y s w)) \<le> B"
+  obtains Q I where
+    "predictable_process M F 0 Q" "AE w in M. \<forall>s\<in>{0..T}. Q s w = Df s (Y s w) (H s w)"
+    "case_prod Q \<in> ito_L2_space bracket_energy"
+    "progressive_process M F 0 I" "I 0 = 0" "\<And>t. T \<le> t \<Longrightarrow> I t = I T"
+    "AE w in M. continuous_on {0..} (\<lambda>t. I t w)"
+    "\<And>t. t \<in> {0..T} \<Longrightarrow> I t \<in> ito_integral_at (case_prod Q) t"
+    "AE w in M. \<forall>t\<in>{0..T}. f t (Y t w) - f 0 (Y 0 w) =
+        (LINT s:{0<..t}|lborel. ft s (Y s w)) +
+        (\<Sum>b\<in>Basis. signed_stieltjes_integral T (\<lambda>s. Df s (Y s w) b) (\<lambda>s. V s w \<bullet> b) t) + I t w +
+        (LINT s:{0<..t}|bracket_kernel w. D2f s (Y s w) (H s w) (H s w)) / 2"
+proof -
+  let ?Ix = "Basis \<times> Basis \<times> (UNIV :: bool set)"
+  let ?G = "\<lambda>b c \<sigma> s w. H s w \<bullet> b + sgn_bool \<sigma> * (H s w \<bullet> c)"
+  let ?L = "\<lambda>b c \<sigma> t w. J t w \<bullet> b + sgn_bool \<sigma> * (J t w \<bullet> c)"
+  let ?y = "\<lambda>b c \<sigma> w. y w \<bullet> b + sgn_bool \<sigma> * (y w \<bullet> c)"
+  let ?V = "\<lambda>b c \<sigma> s w. V s w \<bullet> b + sgn_bool \<sigma> * (V s w \<bullet> c)"
+  let ?g = "\<lambda>b c s w. D2f s (Y s w) b c"
+  let ?w = "\<lambda>b s w. Df s (Y s w) b"
+  have Ix: "finite ?Ix" by simp
+  \<comment> \<open>Measurability and continuity of the state and the weights.\<close>
+  have Ym: "Y s \<in> borel_measurable (F s)" if s: "s \<in> {0..T}" for s
+    unfolding Y_def using s
+    by (intro borel_measurable_add measurable_F_mono[OF _ y] adapted_onD[OF V s] adapted_onD[OF Ja s]) auto
+  have Yc: "AE w in M. continuous_on {0..T} (\<lambda>s. Y s w)"
+    using paths Jc by eventually_elim (unfold Y_def, intro continuous_intros, auto)
+  have cxw: "continuous_on UNIV (\<lambda>x. Df s x b)" if s: "s \<in> {0..T}" for s b
+    by (intro continuous_at_imp_continuous_on ballI continuous_intros has_derivative_continuous[OF dxx[OF s]])
+  have wa: "adapted_on {0..T} F (?w b) borel" for b
+    unfolding adapted_on_def by (intro ballI borel_measurable_continuous_on[OF cxw Ym])
+  have Dc: "continuous_on {0..T} (\<lambda>s. Df s (Y s w)) \<and> continuous_on {0..T} (\<lambda>s. D2f s (Y s w))"
+    if c: "continuous_on {0..T} (\<lambda>s. Y s w)" for w
+  proof -
+    obtain R where R: "(\<lambda>s. Y s w) ` {0..T} \<subseteq> cball 0 R" by (rule continuous_path_cball[OF c])
+    show ?thesis
+      by (intro conjI continuous_on_path_weight[OF c R] cx cxx compact_cball)
+  qed
+  have wc: "AE w in M. continuous_on {0..T} (\<lambda>s. ?w b s w)" for b
+    using Yc by eventually_elim (intro blinfun.continuous_on continuous_on_const Dc[THEN conjunct1])
+  have gc: "AE w in M. continuous_on {0..T} (\<lambda>s. ?g b c s w)" for b c
+    using Yc by eventually_elim (intro blinfun.continuous_on continuous_on_const Dc[THEN conjunct2])
+  obtain B where B: "0 \<le> B" and Bd: "AE w in M. \<forall>s\<in>{0..T}. norm (Df s (Y s w)) \<le> B"
+    using bound by blast
+  have wb: "AE w in M. \<forall>s\<in>{0..T}. \<bar>?w b s w\<bar> \<le> B" if b: "b \<in> Basis" for b
+    using Bd
+  proof eventually_elim
+    fix w assume "\<forall>s\<in>{0..T}. norm (Df s (Y s w)) \<le> B"
+    then show "\<forall>s\<in>{0..T}. \<bar>?w b s w\<bar> \<le> B"
+      using norm_blinfun[of "Df _ (Y _ w)" b] norm_Basis[OF b] by (auto intro: order_trans)
+  qed
+  \<comment> \<open>The combined integrands and their integrals.\<close>
+  have Gp: "predictable_process M F 0 (?G b c \<sigma>)" if bc: "b \<in> Basis" "c \<in> Basis" for b c \<sigma>
+  proof -
+    have "case_prod (?G b c \<sigma>) \<in> borel_measurable afp.\<Sigma>\<^sub>P"
+      using predictable_process.predictable[OF H[OF bc(1)]] predictable_process.predictable[OF H[OF bc(2)]]
+      unfolding case_prod_unfold by measurable
+    then show ?thesis by unfold_locales
+  qed
+  have G2: "case_prod (?G b c \<sigma>) \<in> ito_L2_space bracket_energy" if bc: "b \<in> Basis" "c \<in> Basis" for b c \<sigma>
+    using spaceN_add[OF L2[OF bc(1)] spaceN_cmult[OF L2[OF bc(2)], of "sgn_bool \<sigma>"]]
+    by (simp add: plus_fun_def scaleR_fun_def case_prod_unfold)
+  have Lrep: "?L b c \<sigma> t \<in> ito_integral_at (case_prod (?G b c \<sigma>)) t"
+    if bc: "b \<in> Basis" "c \<in> Basis" and t: "t \<in> {0..T}" for b c \<sigma> t
+    using ito_integral_at_input_linear[OF t L2[OF bc(1)] L2[OF bc(2)] J[OF bc(1) t] J[OF bc(2) t], of 1 "sgn_bool \<sigma>"]
+    by (simp add: case_prod_unfold)
+  have Lc: "AE w in M. continuous_on {0..T} (\<lambda>t. ?L b c \<sigma> t w)" for b c \<sigma>
+    using Jc by eventually_elim (intro continuous_intros)
+  have Jbc: "AE w in M. continuous_on {0..T} (\<lambda>t. J t w \<bullet> b)" for b
+    using Jc by eventually_elim (intro continuous_intros)
+  \<comment> \<open>Driver versions of the combined integrals.\<close>
+  have "\<forall>i\<in>?Ix. \<exists>JK. (\<forall>t\<in>{0..T}. fst JK t \<in> ito_integral_at (case_prod (case i of (b, c, \<sigma>) \<Rightarrow> ?G b c \<sigma>)) t) \<and>
+      ito_driver M F (fst JK) (snd JK) \<and>
+      (AE w in M. \<forall>t\<ge>0. bracket.ito_path_energy (case i of (b, c, \<sigma>) \<Rightarrow> ?G b c \<sigma>) (min t T) w < top \<and>
+        snd JK t w = enn2real (bracket.ito_path_energy (case i of (b, c, \<sigma>) \<Rightarrow> ?G b c \<sigma>) (min t T) w))"
+  proof
+    fix i :: "'v \<times> 'v \<times> bool" assume i: "i \<in> ?Ix"
+    obtain b c \<sigma> where i': "i = (b, c, \<sigma>)" "b \<in> Basis" "c \<in> Basis" using i by auto
+    obtain J' K where "J' 0 = 0" "K 0 = 0" "\<And>t. T \<le> t \<Longrightarrow> J' t = J' T" "\<And>t. T \<le> t \<Longrightarrow> K t = K T"
+      "progressive_process M F 0 J'" "\<And>t. t \<in> {0..T} \<Longrightarrow> J' t \<in> ito_integral_at (case_prod (?G b c \<sigma>)) t"
+      "ito_driver M F J' K"
+      "AE w in M. \<forall>t\<ge>0. bracket.ito_path_energy (?G b c \<sigma>) (min t T) w < top \<and>
+        K t w = enn2real (bracket.ito_path_energy (?G b c \<sigma>) (min t T) w)"
+      by (rule ito_integral_process_bracket_exists[OF Gp[of b c \<sigma>, OF i'(2,3)] G2[of b c \<sigma>, OF i'(2,3)]]) blast
+    then show "\<exists>JK. (\<forall>t\<in>{0..T}. fst JK t \<in> ito_integral_at (case_prod (case i of (b, c, \<sigma>) \<Rightarrow> ?G b c \<sigma>)) t) \<and>
+      ito_driver M F (fst JK) (snd JK) \<and>
+      (AE w in M. \<forall>t\<ge>0. bracket.ito_path_energy (case i of (b, c, \<sigma>) \<Rightarrow> ?G b c \<sigma>) (min t T) w < top \<and>
+        snd JK t w = enn2real (bracket.ito_path_energy (case i of (b, c, \<sigma>) \<Rightarrow> ?G b c \<sigma>) (min t T) w))"
+      by (intro exI[of _ "(J', K)"]) (simp add: i')
+  qed
+  from bchoice[OF this] obtain JK where JK0: "\<forall>i\<in>?Ix. (\<forall>t\<in>{0..T}. fst (JK i) t \<in> ito_integral_at (case_prod (case i of (b, c, \<sigma>) \<Rightarrow> ?G b c \<sigma>)) t) \<and>
+      ito_driver M F (fst (JK i)) (snd (JK i)) \<and>
+      (AE w in M. \<forall>t\<ge>0. bracket.ito_path_energy (case i of (b, c, \<sigma>) \<Rightarrow> ?G b c \<sigma>) (min t T) w < top \<and>
+        snd (JK i) t w = enn2real (bracket.ito_path_energy (case i of (b, c, \<sigma>) \<Rightarrow> ?G b c \<sigma>) (min t T) w))" ..
+  have JK: "\<And>i t. i \<in> ?Ix \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+        fst (JK i) t \<in> ito_integral_at (case_prod (case i of (b, c, \<sigma>) \<Rightarrow> ?G b c \<sigma>)) t"
+      "\<And>i. i \<in> ?Ix \<Longrightarrow> ito_driver M F (fst (JK i)) (snd (JK i))"
+      "\<And>i. i \<in> ?Ix \<Longrightarrow> AE w in M. \<forall>t\<ge>0. bracket.ito_path_energy (case i of (b, c, \<sigma>) \<Rightarrow> ?G b c \<sigma>) (min t T) w < top \<and>
+        snd (JK i) t w = enn2real (bracket.ito_path_energy (case i of (b, c, \<sigma>) \<Rightarrow> ?G b c \<sigma>) (min t T) w)"
+    using JK0 by blast+
+  \<comment> \<open>Riemann sums of the first-order weights against the coordinates.\<close>
+  have "\<forall>b\<in>Basis. \<exists>PID. predictable_process M F 0 (fst PID) \<and> (AE w in M. \<forall>t\<in>{0..T}. fst PID t w = ?w b t w) \<and>
+      (\<lambda>z. case_prod (fst PID) z * (case z of (s, w) \<Rightarrow> H s w \<bullet> b)) \<in> ito_L2_space bracket_energy \<and>
+      progressive_process M F 0 (fst (snd PID)) \<and> fst (snd PID) 0 = 0 \<and> (\<forall>t\<ge>T. fst (snd PID) t = fst (snd PID) T) \<and>
+      (AE w in M. continuous_on {0..} (\<lambda>t. fst (snd PID) t w)) \<and>
+      (\<forall>t\<in>{0..T}. fst (snd PID) t \<in> ito_integral_at (\<lambda>z. case_prod (fst PID) z * (case z of (s, w) \<Rightarrow> H s w \<bullet> b)) t) \<and>
+      (\<forall>n. snd (snd PID) n \<in> ito_L2_space M) \<and>
+      (AE w in M. \<forall>n. \<forall>t\<in>{0..T}.
+        \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. ?w b s w) (\<lambda>s. J s w \<bullet> b) n t - fst (snd PID) t w\<bar> \<le> snd (snd PID) n w) \<and>
+      (\<lambda>n. expectation (\<lambda>w. (snd (snd PID) n w)^2)) \<longlonglongrightarrow> 0"
+  proof
+    fix b :: 'v assume b: "b \<in> Basis"
+    obtain P I D where PID: "predictable_process M F 0 P" "AE w in M. \<forall>t\<in>{0..T}. P t w = ?w b t w"
+      "(\<lambda>z. case_prod P z * (case z of (s, w) \<Rightarrow> H s w \<bullet> b)) \<in> ito_L2_space bracket_energy"
+      "progressive_process M F 0 I" "I 0 = 0" "\<And>t. T \<le> t \<Longrightarrow> I t = I T"
+      "AE w in M. continuous_on {0..} (\<lambda>t. I t w)"
+      "\<And>t. t \<in> {0..T} \<Longrightarrow> I t \<in> ito_integral_at (\<lambda>z. case_prod P z * (case z of (s, w) \<Rightarrow> H s w \<bullet> b)) t"
+      "\<And>n. D n \<in> ito_L2_space M"
+      "AE w in M. \<forall>n. \<forall>t\<in>{0..T}.
+        \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. ?w b s w) (\<lambda>s. J s w \<bullet> b) n t - I t w\<bar> \<le> D n w"
+      "(\<lambda>n. expectation (\<lambda>w. (D n w)^2)) \<longlonglongrightarrow> 0"
+      by (rule integral_riemann_exists[OF H[OF b] L2[OF b] J[OF b] Jbc wa wc B wb[OF b]]) blast+
+    show "\<exists>PID. predictable_process M F 0 (fst PID) \<and> (AE w in M. \<forall>t\<in>{0..T}. fst PID t w = ?w b t w) \<and>
+      (\<lambda>z. case_prod (fst PID) z * (case z of (s, w) \<Rightarrow> H s w \<bullet> b)) \<in> ito_L2_space bracket_energy \<and>
+      progressive_process M F 0 (fst (snd PID)) \<and> fst (snd PID) 0 = 0 \<and> (\<forall>t\<ge>T. fst (snd PID) t = fst (snd PID) T) \<and>
+      (AE w in M. continuous_on {0..} (\<lambda>t. fst (snd PID) t w)) \<and>
+      (\<forall>t\<in>{0..T}. fst (snd PID) t \<in> ito_integral_at (\<lambda>z. case_prod (fst PID) z * (case z of (s, w) \<Rightarrow> H s w \<bullet> b)) t) \<and>
+      (\<forall>n. snd (snd PID) n \<in> ito_L2_space M) \<and>
+      (AE w in M. \<forall>n. \<forall>t\<in>{0..T}.
+        \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. ?w b s w) (\<lambda>s. J s w \<bullet> b) n t - fst (snd PID) t w\<bar> \<le> snd (snd PID) n w) \<and>
+      (\<lambda>n. expectation (\<lambda>w. (snd (snd PID) n w)^2)) \<longlonglongrightarrow> 0"
+      by (rule exI[of _ "(P, I, D)"], unfold fst_conv snd_conv, intro conjI allI impI ballI; (rule PID, (assumption | simp)?))
+  qed
+  from bchoice[OF this] obtain PID where PID0: "\<forall>b\<in>Basis. predictable_process M F 0 (fst (PID b)) \<and> (AE w in M. \<forall>t\<in>{0..T}. fst (PID b) t w = ?w b t w) \<and>
+      (\<lambda>z. case_prod (fst (PID b)) z * (case z of (s, w) \<Rightarrow> H s w \<bullet> b)) \<in> ito_L2_space bracket_energy \<and>
+      progressive_process M F 0 (fst (snd (PID b))) \<and> fst (snd (PID b)) 0 = 0 \<and> (\<forall>t\<ge>T. fst (snd (PID b)) t = fst (snd (PID b)) T) \<and>
+      (AE w in M. continuous_on {0..} (\<lambda>t. fst (snd (PID b)) t w)) \<and>
+      (\<forall>t\<in>{0..T}. fst (snd (PID b)) t \<in> ito_integral_at (\<lambda>z. case_prod (fst (PID b)) z * (case z of (s, w) \<Rightarrow> H s w \<bullet> b)) t) \<and>
+      (\<forall>n. snd (snd (PID b)) n \<in> ito_L2_space M) \<and>
+      (AE w in M. \<forall>n. \<forall>t\<in>{0..T}.
+        \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. ?w b s w) (\<lambda>s. J s w \<bullet> b) n t - fst (snd (PID b)) t w\<bar> \<le> snd (snd (PID b)) n w) \<and>
+      (\<lambda>n. expectation (\<lambda>w. (snd (snd (PID b)) n w)^2)) \<longlonglongrightarrow> 0" ..
+  have PID: "\<And>b. b \<in> Basis \<Longrightarrow> predictable_process M F 0 (fst (PID b))"
+      "\<And>b. b \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..T}. fst (PID b) t w = ?w b t w"
+      "\<And>b. b \<in> Basis \<Longrightarrow> (\<lambda>z. case_prod (fst (PID b)) z * (case z of (s, w) \<Rightarrow> H s w \<bullet> b)) \<in> ito_L2_space bracket_energy"
+      "\<And>b. b \<in> Basis \<Longrightarrow> progressive_process M F 0 (fst (snd (PID b)))"
+      "\<And>b. b \<in> Basis \<Longrightarrow> fst (snd (PID b)) 0 = 0"
+      "\<And>b t. b \<in> Basis \<Longrightarrow> T \<le> t \<Longrightarrow> fst (snd (PID b)) t = fst (snd (PID b)) T"
+      "\<And>b. b \<in> Basis \<Longrightarrow> AE w in M. continuous_on {0..} (\<lambda>t. fst (snd (PID b)) t w)"
+      "\<And>b t. b \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+        fst (snd (PID b)) t \<in> ito_integral_at (\<lambda>z. case_prod (fst (PID b)) z * (case z of (s, w) \<Rightarrow> H s w \<bullet> b)) t"
+      "\<And>b n. b \<in> Basis \<Longrightarrow> snd (snd (PID b)) n \<in> ito_L2_space M"
+      "\<And>b. b \<in> Basis \<Longrightarrow> AE w in M. \<forall>n. \<forall>t\<in>{0..T}.
+        \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. ?w b s w) (\<lambda>s. J s w \<bullet> b) n t - fst (snd (PID b)) t w\<bar> \<le> snd (snd (PID b)) n w"
+      "\<And>b. b \<in> Basis \<Longrightarrow> (\<lambda>n. expectation (\<lambda>w. (snd (snd (PID b)) n w)^2)) \<longlonglongrightarrow> 0"
+    using PID0 by blast+
+  \<comment> \<open>One subsequence for all quadratic sums and all Riemann sums.\<close>
+  let ?Pr = "\<lambda>k (r :: nat \<Rightarrow> nat). case k of
+      Inl i \<Rightarrow> AE w in M. uniform_limit {0..T} (\<lambda>j t. capped_dyadic_qvar (fst (JK i)) T (r j) t w)
+        (\<lambda>t. snd (JK i) t w) sequentially
+    | Inr b \<Rightarrow> AE w in M. (\<lambda>j. snd (snd (PID b)) (r j) w) \<longlonglongrightarrow> 0"
+  obtain r where r: "strict_mono r" and rP: "\<And>k :: ('v \<times> 'v \<times> bool) + 'v. k \<in> Inl ` ?Ix \<union> Inr ` Basis \<Longrightarrow> ?Pr k r"
+  proof (rule finite_subseq_refine[of "Inl ` ?Ix \<union> Inr ` Basis" ?Pr])
+    show "finite (Inl ` ?Ix \<union> Inr ` (Basis :: 'v set))" by simp
+  next
+    fix k :: "('v \<times> 'v \<times> bool) + 'v" and r :: "nat \<Rightarrow> nat" assume k: "k \<in> Inl ` ?Ix \<union> Inr ` Basis" and r: "strict_mono r"
+    show "\<exists>q::nat \<Rightarrow> nat. strict_mono q \<and> ?Pr k (r \<circ> q)"
+    proof (cases k)
+      case (Inl i)
+      with k have i: "i \<in> ?Ix" by auto
+      obtain q where "strict_mono q" "AE w in M. uniform_limit {0..T}
+          (\<lambda>j t. capped_dyadic_qvar (fst (JK i)) T (r (q j)) t w) (\<lambda>t. snd (JK i) t w) sequentially"
+        by (rule ito_driver.capped_dyadic_qvar_uniform_AE_refine[OF JK(2)[OF i] horizon_nonnegative r]) blast
+      then show ?thesis using Inl by (intro exI[of _ q]) simp
+    next
+      case (Inr b)
+      with k have b: "b \<in> Basis" by auto
+      obtain q where "strict_mono q" "AE w in M. (\<lambda>j. snd (snd (PID b)) (r (q j)) w) \<longlonglongrightarrow> 0"
+        by (rule L2_tendsto_AE_refine[OF PID(9)[OF b] PID(11)[OF b] r]) blast
+      then show ?thesis using Inr by (intro exI[of _ q]) simp
+    qed
+  next
+    fix k :: "('v \<times> 'v \<times> bool) + 'v" and r q :: "nat \<Rightarrow> nat" assume k: "k \<in> Inl ` ?Ix \<union> Inr ` Basis" and P: "?Pr k r" and q: "strict_mono q"
+    show "?Pr k (r \<circ> q)"
+    proof (cases k)
+      case (Inl i)
+      with P show ?thesis
+        by (simp, elim AE_mp, intro AE_I2 impI uniform_limitI)
+          (simp add: comp_def, rule eventually_subseq[OF q], erule uniform_limitD, assumption)
+    next
+      case (Inr b)
+      with P show ?thesis
+        by (simp, elim AE_mp, intro AE_I2 impI) (simp add: comp_def, rule LIMSEQ_subseq_LIMSEQ[OF _ q, unfolded comp_def])
+    qed
+  qed (rule that, assumption+)
+  have rQ: "AE w in M. uniform_limit {0..T} (\<lambda>j t. capped_dyadic_qvar (fst (JK i)) T (r j) t w)
+        (\<lambda>t. snd (JK i) t w) sequentially" if "i \<in> ?Ix" for i
+    using rP[of "Inl i"] that by simp
+  have rD: "AE w in M. (\<lambda>j. snd (snd (PID b)) (r j) w) \<longlonglongrightarrow> 0" if "b \<in> Basis" for b
+    using rP[of "Inr b"] that by simp
+  \<comment> \<open>Quadratic sums of the combined coordinates along the subsequence.\<close>
+  have Yeq: "(\<lambda>s w. Y s w \<bullet> b + sgn_bool \<sigma> * (Y s w \<bullet> c)) = (\<lambda>s w. ?y b c \<sigma> w + ?V b c \<sigma> s w + ?L b c \<sigma> s w)"
+    for b c :: 'v and \<sigma> by (simp add: Y_def inner_add_left algebra_simps fun_eq_iff)
+  have QV: "AE w in M. \<forall>i\<in>?Ix. case i of (b, c, \<sigma>) \<Rightarrow>
+      continuous_on {0..T} (\<lambda>t. snd (JK i) t w) \<and>
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b + sgn_bool \<sigma> * (Y s w \<bullet> c)) T (r j) t w)
+        (\<lambda>t. snd (JK i) t w) sequentially \<and>
+      (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. ?g b c s w * (?G b c \<sigma> s w)^2)) \<and>
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar (\<lambda>s w. Y s w \<bullet> b + sgn_bool \<sigma> * (Y s w \<bullet> c)) T (?g b c) (r j) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. ?g b c s w * (?G b c \<sigma> s w)^2) sequentially"
+  proof (rule AE_finite_allI[OF Ix])
+    fix i :: "'v \<times> 'v \<times> bool" assume i: "i \<in> ?Ix"
+    obtain b c \<sigma> where i': "i = (b, c, \<sigma>)" and bc: "b \<in> Basis" "c \<in> Basis" using i by auto
+    have pathsV: "AE w in M. continuous_on {0..T} (\<lambda>s. ?V b c \<sigma> s w) \<and>
+        ito_bounded_variation (\<lambda>s. ?V b c \<sigma> s w) T \<and> continuous_on {0..T} (\<lambda>s. ?g b c s w)"
+      using paths gc[of b c]
+    proof eventually_elim
+      fix w assume p: "continuous_on {0..T} (\<lambda>s. V s w) \<and> (\<forall>b\<in>Basis. ito_bounded_variation (\<lambda>s. V s w \<bullet> b) T)"
+        and g: "continuous_on {0..T} (\<lambda>s. ?g b c s w)"
+      show "continuous_on {0..T} (\<lambda>s. ?V b c \<sigma> s w) \<and>
+        ito_bounded_variation (\<lambda>s. ?V b c \<sigma> s w) T \<and> continuous_on {0..T} (\<lambda>s. ?g b c s w)"
+        using p bc by (intro conjI g ito_bounded_variation_lincomb continuous_on_add continuous_on_mult
+          continuous_on_const continuous_on_inner continuous_on_id) auto
+    qed
+    have i2: "(b, c, \<sigma>) \<in> ?Ix" using bc by simp
+    from integral_weighted_qvar_from_qvar[OF Gp[OF bc] G2[OF bc] Lrep[OF bc] Lc
+        JK(2)[OF i2] JK(1)[OF i2, unfolded prod.case] JK(3)[OF i2, unfolded prod.case] r rQ[OF i2] pathsV,
+        of "?y b c \<sigma>"]
+    show "AE w in M. case i of (b, c, \<sigma>) \<Rightarrow>
+      continuous_on {0..T} (\<lambda>t. snd (JK i) t w) \<and>
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b + sgn_bool \<sigma> * (Y s w \<bullet> c)) T (r j) t w)
+        (\<lambda>t. snd (JK i) t w) sequentially \<and>
+      (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. ?g b c s w * (?G b c \<sigma> s w)^2)) \<and>
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar (\<lambda>s w. Y s w \<bullet> b + sgn_bool \<sigma> * (Y s w \<bullet> c)) T (?g b c) (r j) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. ?g b c s w * (?G b c \<sigma> s w)^2) sequentially"
+      unfolding i' prod.case Yeq .
+  qed
+  \<comment> \<open>The pathwise limit.\<close>
+  let ?wp = "\<lambda>b w s. Df s (Y s w) b"
+  let ?Yb = "\<lambda>b c \<sigma> s w. Y s w \<bullet> b + sgn_bool \<sigma> * (Y s w \<bullet> c)"
+  let ?QQ = "\<lambda>b c \<sigma> w t. LINT s:{0<..t}|bracket_kernel w. ?g b c s w * (?G b c \<sigma> s w)^2"
+  have restrict: "uniform_limit {0..T} (\<lambda>j. h (r j)) l sequentially"
+    if "uniform_limit {0..T} h l sequentially" for h :: "nat \<Rightarrow> real \<Rightarrow> real" and l
+    by (rule uniform_limitI, rule eventually_subseq[OF r], rule uniform_limitD[OF that])
+  have RBall: "AE w in M. \<forall>b\<in>Basis. \<forall>n. \<forall>t\<in>{0..T}.
+      \<bar>capped_dyadic_stieltjes_sum T (?wp b w) (\<lambda>s. J s w \<bullet> b) n t - fst (snd (PID b)) t w\<bar> \<le> snd (snd (PID b)) n w"
+    by (rule AE_finite_allI[OF finite_Basis]) (rule PID(10))
+  have rDall: "AE w in M. \<forall>b\<in>Basis. (\<lambda>j. snd (snd (PID b)) (r j) w) \<longlonglongrightarrow> 0"
+    by (rule AE_finite_allI[OF finite_Basis]) (rule rD)
+  have formula: "AE w in M. \<forall>t\<in>{0..T}. f t (Y t w) - f 0 (Y 0 w) =
+      (LINT s:{0<..t}|lborel. ft s (Y s w)) +
+      (\<Sum>b\<in>Basis. signed_stieltjes_integral T (\<lambda>s. Df s (Y s w) b) (\<lambda>s. V s w \<bullet> b) t) +
+      (\<Sum>b\<in>Basis. fst (snd (PID b)) t w) +
+      (LINT s:{0<..t}|bracket_kernel w. D2f s (Y s w) (H s w) (H s w)) / 2"
+    using paths Yc Jc QV RBall rDall
+  proof eventually_elim
+    case (elim w)
+    have Vc: "continuous_on {0..T} (\<lambda>s. V s w)" and BV: "\<And>b. b \<in> Basis \<Longrightarrow> ito_bounded_variation (\<lambda>s. V s w \<bullet> b) T"
+      using elim(1) by blast+
+    have Yc: "continuous_on {0..T} (\<lambda>s. Y s w)" by (rule elim(2))
+    have QVb: "continuous_on {0..T} (\<lambda>t. snd (JK (b, c, \<sigma>)) t w) \<and>
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_qvar (?Yb b c \<sigma>) T (r j) t w)
+        (\<lambda>t. snd (JK (b, c, \<sigma>)) t w) sequentially \<and>
+      (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. ?g b c s w * (?G b c \<sigma> s w)^2)) \<and>
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar (?Yb b c \<sigma>) T (?g b c) (r j) t w)
+        (?QQ b c \<sigma> w) sequentially" if bc: "b \<in> Basis" "c \<in> Basis" for b c \<sigma>
+      using bspec[OF elim(4), of "(b, c, \<sigma>)"] bc by simp
+    have RB: "\<And>b n t. b \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+        \<bar>capped_dyadic_stieltjes_sum T (?wp b w) (\<lambda>s. J s w \<bullet> b) n t - fst (snd (PID b)) t w\<bar> \<le> snd (snd (PID b)) n w"
+      using elim(5) by blast
+    have RD: "\<And>b. b \<in> Basis \<Longrightarrow> (\<lambda>j. snd (snd (PID b)) (r j) w) \<longlonglongrightarrow> 0" using elim(6) by blast
+    obtain R where R: "(\<lambda>s. Y s w) ` {0..T} \<subseteq> cball 0 R" by (rule continuous_path_cball[OF Yc])
+    have DcY: "continuous_on {0..T} (\<lambda>s. Df s (Y s w))"
+      by (rule continuous_on_path_weight[OF Yc R cx[OF compact_cball]])
+    have wpc: "continuous_on {0..T} (?wp b w)" for b
+      by (intro blinfun.continuous_on continuous_on_const DcY)
+    have TL: "uniform_limit {0..T} (\<lambda>j. capped_dyadic_stieltjes_sum T (\<lambda>s. ft s (Y s w)) id (r j))
+        (\<lambda>t. LINT s:{0<..t}|lborel. ft s (Y s w)) sequentially"
+      by (rule restrict, rule capped_dyadic_time_sum_limit[OF horizon_nonnegative],
+          rule continuous_on_path_weight[OF Yc R ct[OF compact_cball]])
+    have DL: "uniform_limit {0..T} (\<lambda>j. capped_dyadic_stieltjes_sum T (?wp b w) (\<lambda>s. V s w \<bullet> b) (r j))
+        (signed_stieltjes_integral T (?wp b w) (\<lambda>s. V s w \<bullet> b)) sequentially" if b: "b \<in> Basis" for b
+      by (rule restrict, rule signed_stieltjes_integral_uniform[OF horizon_nonnegative wpc])
+        (intro continuous_intros Vc, rule BV[OF b])
+    have RL: "uniform_limit {0..T} (\<lambda>j. capped_dyadic_stieltjes_sum T (?wp b w) (\<lambda>s. J s w \<bullet> b) (r j))
+        (\<lambda>t. fst (snd (PID b)) t w) sequentially" if b: "b \<in> Basis" for b
+    proof (rule uniform_limitI)
+      fix e :: real assume e: "0 < e"
+      from order_tendstoD(2)[OF RD[OF b] e]
+      show "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}.
+          dist (capped_dyadic_stieltjes_sum T (?wp b w) (\<lambda>s. J s w \<bullet> b) (r j) t) (fst (snd (PID b)) t w) < e"
+        by eventually_elim (auto simp: dist_real_def intro: le_less_trans[OF RB[OF b]])
+    qed
+    have double: "capped_dyadic_qvar (?Yb b b True) T n t w = 4 * capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T n t w" for b n t
+      unfolding capped_dyadic_qvar_def qvar_def sgn_bool_def
+      by (simp add: sum_distrib_left power2_eq_square algebra_simps)
+    have "\<forall>b\<in>Basis. \<exists>C. \<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}. capped_dyadic_qvar (?Yb b b True) T (r j) t w \<le> C"
+    proof
+      fix b :: 'v assume b: "b \<in> Basis"
+      from QVb[OF b b, of True] show "\<exists>C. \<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}. capped_dyadic_qvar (?Yb b b True) T (r j) t w \<le> C"
+        using capped_dyadic_qvar_eventually_bounded[of T "\<lambda>t. snd (JK (b, b, True)) t w" "?Yb b b True" r w] by blast
+    qed
+    from bchoice[OF this] obtain C where C0: "\<forall>b\<in>Basis. \<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}. capped_dyadic_qvar (?Yb b b True) T (r j) t w \<le> C b" ..
+    then have C: "\<And>b. b \<in> Basis \<Longrightarrow> \<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}. capped_dyadic_qvar (?Yb b b True) T (r j) t w \<le> C b"
+      by blast
+    have Cev: "\<forall>\<^sub>F j in sequentially. \<forall>b\<in>Basis. \<forall>t\<in>{0..T}. capped_dyadic_qvar (?Yb b b True) T (r j) t w \<le> C b"
+      by (rule eventually_ball_finite[OF finite_Basis]) (use C in blast)
+    have Bq: "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}. md_capped_qvar T (\<lambda>s. Y s w) (r j) t \<le> (\<Sum>b\<in>Basis. C b / 4)"
+      using Cev
+    proof eventually_elim
+      case (elim j)
+      show ?case
+      proof
+        fix t assume t: "t \<in> {0..T}"
+        have "md_capped_qvar T (\<lambda>s. Y s w) (r j) t = (\<Sum>b\<in>Basis. capped_dyadic_qvar (?Yb b b True) T (r j) t w / 4)"
+          by (simp add: md_capped_qvar_Basis double)
+        also have "\<dots> \<le> (\<Sum>b\<in>Basis. C b / 4)"
+          by (intro sum_mono divide_right_mono) (use elim t in auto)
+        finally show "md_capped_qvar T (\<lambda>s. Y s w) (r j) t \<le> (\<Sum>b\<in>Basis. C b / 4)" .
+      qed
+    qed
+    have RemL: "uniform_limit {0..T} (\<lambda>j t. md_taylor_remainder T (\<lambda>s. Y s w) f ft Df D2f (r j) t) (\<lambda>_. 0) sequentially"
+      by (rule md_capped_taylor_remainder_uniform[OF horizon_nonnegative Yc R dt dx dxx ct[OF compact_cball]
+            cxx[OF compact_cball] r Bq])
+    have Ycoord: "(\<lambda>s. Y s w \<bullet> b) = (\<lambda>s. y w \<bullet> b + V s w \<bullet> b + J s w \<bullet> b)" for b
+      by (simp add: Y_def inner_add_left fun_eq_iff)
+    show "\<forall>t\<in>{0..T}. f t (Y t w) - f 0 (Y 0 w) =
+      (LINT s:{0<..t}|lborel. ft s (Y s w)) +
+      (\<Sum>b\<in>Basis. signed_stieltjes_integral T (\<lambda>s. Df s (Y s w) b) (\<lambda>s. V s w \<bullet> b) t) +
+      (\<Sum>b\<in>Basis. fst (snd (PID b)) t w) +
+      (LINT s:{0<..t}|bracket_kernel w. D2f s (Y s w) (H s w) (H s w)) / 2"
+    proof
+      fix t assume t: "t \<in> {0..T}"
+      let ?time = "\<lambda>j. capped_dyadic_stieltjes_sum T (\<lambda>s. ft s (Y s w)) id (r j) t"
+      let ?drift = "\<lambda>j. \<Sum>b\<in>Basis. capped_dyadic_stieltjes_sum T (?wp b w) (\<lambda>s. V s w \<bullet> b) (r j) t"
+      let ?mart = "\<lambda>j. \<Sum>b\<in>Basis. capped_dyadic_stieltjes_sum T (?wp b w) (\<lambda>s. J s w \<bullet> b) (r j) t"
+      let ?quad = "\<lambda>j. \<Sum>b\<in>Basis. \<Sum>c\<in>Basis.
+        (capped_dyadic_weighted_qvar (?Yb b c True) T (?g b c) (r j) t w -
+         capped_dyadic_weighted_qvar (?Yb b c False) T (?g b c) (r j) t w) / 4"
+      let ?rem = "\<lambda>j. md_taylor_remainder T (\<lambda>s. Y s w) f ft Df D2f (r j) t"
+      have eq: "?time j + (?drift j + ?mart j) + ?quad j / 2 + ?rem j = f t (Y t w) - f 0 (Y 0 w)" for j
+      proof -
+        have first: "(let c = (\<lambda>k::nat. min t (T * real k / 2^(r j))) in
+            \<Sum>k<2^(r j). Df (c k) (Y (c k) w) (Y (c (Suc k)) w - Y (c k) w)) = ?drift j + ?mart j"
+          unfolding md_capped_first_order_Basis[where t=t and T=T and n="r j" and Y="\<lambda>s. Y s w" and Df=Df,
+            OF t[THEN atLeastAtMost_iff[THEN iffD1], THEN conjunct1]]
+          by (simp add: Ycoord capped_dyadic_stieltjes_sum_add_paths sum.distrib)
+        show ?thesis
+          using md_capped_taylor_telescope[OF t, where f=f and Y="\<lambda>s. Y s w" and ft=ft and n="r j" and Df=Df and D2f=D2f]
+            md_capped_second_order_Basis[where D2f=D2f and Y=Y and w=w and t=t and T=T and n="r j"]
+          by (simp only: first)
+      qed
+      have lim: "(\<lambda>j. ?time j + (?drift j + ?mart j) + ?quad j / 2 + ?rem j) \<longlonglongrightarrow>
+          (LINT s:{0<..t}|lborel. ft s (Y s w)) +
+          ((\<Sum>b\<in>Basis. signed_stieltjes_integral T (?wp b w) (\<lambda>s. V s w \<bullet> b) t) +
+           (\<Sum>b\<in>Basis. fst (snd (PID b)) t w)) +
+          (\<Sum>b\<in>Basis. \<Sum>c\<in>Basis. (?QQ b c True w t - ?QQ b c False w t) / 4) / 2 + 0"
+        by (intro tendsto_add tendsto_divide tendsto_sum tendsto_diff tendsto_const
+            tendsto_uniform_limitI[OF TL t] tendsto_uniform_limitI[OF DL t] tendsto_uniform_limitI[OF RL t]
+            tendsto_uniform_limitI[OF QVb[THEN conjunct2, THEN conjunct2, THEN conjunct2] t]
+            tendsto_uniform_limitI[OF RemL t]) simp_all
+      have quad: "(\<Sum>b\<in>Basis. \<Sum>c\<in>Basis. (?QQ b c True w t - ?QQ b c False w t) / 4) =
+          (LINT s:{0<..t}|bracket_kernel w. D2f s (Y s w) (H s w) (H s w))"
+      proof -
+        let ?h = "\<lambda>b c s. ?g b c s w * (H s w \<bullet> b) * (H s w \<bullet> c)"
+        have pol: "set_integrable (bracket_kernel w) {0<..t} (?h b c) \<and>
+            (?QQ b c True w t - ?QQ b c False w t) / 4 = (LINT s:{0<..t}|bracket_kernel w. ?h b c s)"
+          if bc: "b \<in> Basis" "c \<in> Basis" for b c
+          using set_integral_polarization[of "bracket_kernel w" "{0<..t}" "\<lambda>s. ?g b c s w" "\<lambda>s. H s w \<bullet> b" "\<lambda>s. H s w \<bullet> c"]
+            QVb[OF bc, of True] QVb[OF bc, of False] t by blast
+        have inner: "set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. \<Sum>c\<in>Basis. ?h b c s) \<and>
+            (\<Sum>c\<in>Basis. (?QQ b c True w t - ?QQ b c False w t) / 4) =
+            (LINT s:{0<..t}|bracket_kernel w. \<Sum>c\<in>Basis. ?h b c s)" if b: "b \<in> Basis" for b
+          using set_integral_finite_sum[OF finite_Basis, of "bracket_kernel w" "{0<..t}" "?h b"] pol[OF b] by simp
+        have "(\<Sum>b\<in>Basis. \<Sum>c\<in>Basis. (?QQ b c True w t - ?QQ b c False w t) / 4) =
+            (LINT s:{0<..t}|bracket_kernel w. \<Sum>b\<in>Basis. \<Sum>c\<in>Basis. ?h b c s)"
+          using set_integral_finite_sum[OF finite_Basis, of "bracket_kernel w" "{0<..t}" "\<lambda>b s. \<Sum>c\<in>Basis. ?h b c s"]
+            inner by simp
+        also have "\<dots> = (LINT s:{0<..t}|bracket_kernel w. D2f s (Y s w) (H s w) (H s w))"
+          by (subst (2) blinfun_bilinear_Basis) (simp add: ac_simps)
+        finally show ?thesis .
+      qed
+      show "f t (Y t w) - f 0 (Y 0 w) =
+        (LINT s:{0<..t}|lborel. ft s (Y s w)) +
+        (\<Sum>b\<in>Basis. signed_stieltjes_integral T (\<lambda>s. Df s (Y s w) b) (\<lambda>s. V s w \<bullet> b) t) +
+        (\<Sum>b\<in>Basis. fst (snd (PID b)) t w) +
+        (LINT s:{0<..t}|bracket_kernel w. D2f s (Y s w) (H s w) (H s w)) / 2"
+        using LIMSEQ_unique[OF lim[unfolded eq] tendsto_const] by (simp add: quad)
+    qed
+  qed
+  \<comment> \<open>The stochastic term: the sum of the coordinate integrals.\<close>
+  let ?Q = "\<lambda>s w. \<Sum>b\<in>Basis. fst (PID b) s w * (H s w \<bullet> b)"
+  let ?I = "\<lambda>t w. \<Sum>b\<in>Basis. fst (snd (PID b)) t w"
+  let ?h = "\<lambda>b z. case_prod (fst (PID b)) z * (case z of (s, w) \<Rightarrow> H s w \<bullet> b)"
+  have Qcase: "case_prod ?Q = (\<lambda>z. \<Sum>b\<in>Basis. ?h b z)" by (simp add: fun_eq_iff split_beta)
+  obtain b0 :: 'v where b0: "b0 \<in> Basis" using nonempty_Basis by blast
+  have fm: "filtered_measure M F 0" by (rule progressive_process.axioms(1)[OF PID(4)[OF b0]])
+  show thesis
+  proof (rule that[of ?Q ?I])
+    have "(\<lambda>z. \<Sum>b\<in>Basis. ?h b z) \<in> borel_measurable afp.\<Sigma>\<^sub>P"
+    proof (intro borel_measurable_sum borel_measurable_times)
+      fix b :: 'v assume b: "b \<in> Basis"
+      show "case_prod (fst (PID b)) \<in> borel_measurable afp.\<Sigma>\<^sub>P"
+        by (rule predictable_process.predictable[OF PID(1)[OF b]])
+      show "(\<lambda>z. case z of (s, w) \<Rightarrow> H s w \<bullet> b) \<in> borel_measurable afp.\<Sigma>\<^sub>P"
+        by (rule predictable_process.predictable[OF H[OF b]])
+    qed
+    then show "predictable_process M F 0 ?Q" unfolding Qcase[symmetric] by unfold_locales
+    have "AE w in M. \<forall>b\<in>Basis. \<forall>t\<in>{0..T}. fst (PID b) t w = ?w b t w"
+      by (rule AE_finite_allI[OF finite_Basis]) (rule PID(2))
+    then show "AE w in M. \<forall>s\<in>{0..T}. ?Q s w = Df s (Y s w) (H s w)"
+    proof eventually_elim
+      case (elim w)
+      show ?case
+      proof
+        fix s assume s: "s \<in> {0..T}"
+        have "?Q s w = (\<Sum>b\<in>Basis. (H s w \<bullet> b) * Df s (Y s w) b)"
+          by (intro sum.cong refl) (use elim s in auto)
+        also have "\<dots> = Df s (Y s w) (H s w)" by (rule blinfun_linear_Basis[symmetric])
+        finally show "?Q s w = Df s (Y s w) (H s w)" .
+      qed
+    qed
+    show "case_prod ?Q \<in> ito_L2_space bracket_energy"
+      unfolding Qcase by (rule ito_integral_at_sum(1)[OF finite_Basis nonempty_Basis _ PID(3) PID(8)])
+        (use horizon_nonnegative in auto)
+    show "progressive_process M F 0 ?I"
+    proof (intro progressive_process.intro fm progressive_process_axioms.intro)
+      fix t :: real assume t: "0 \<le> t"
+      have "(\<lambda>p. \<Sum>b\<in>Basis. (\<lambda>(s, w). fst (snd (PID b)) s w) p) \<in>
+          borel_measurable (restrict_space borel {0..t} \<Otimes>\<^sub>M F t)"
+        by (intro borel_measurable_sum progressive_process.progressive[OF PID(4)] t) assumption
+      then show "(\<lambda>(s, w). ?I s w) \<in> borel_measurable (restrict_space borel {0..t} \<Otimes>\<^sub>M F t)"
+        by (simp add: case_prod_beta)
+    qed
+    show "?I 0 = 0" by (simp add: PID(5) fun_eq_iff)
+    show "?I t = ?I T" if "T \<le> t" for t
+      by (rule ext, rule sum.cong[OF refl]) (simp only: PID(6)[OF _ that])
+    have "AE w in M. \<forall>b\<in>Basis. continuous_on {0..} (\<lambda>t. fst (snd (PID b)) t w)"
+      by (rule AE_finite_allI[OF finite_Basis]) (rule PID(7))
+    then show "AE w in M. continuous_on {0..} (\<lambda>t. ?I t w)"
+      by eventually_elim (intro continuous_on_sum, blast)
+    show "?I t \<in> ito_integral_at (case_prod ?Q) t" if t: "t \<in> {0..T}" for t
+      unfolding Qcase by (rule ito_integral_at_sum(2)[OF finite_Basis nonempty_Basis t PID(3) PID(8)[OF _ t]])
+    show "AE w in M. \<forall>t\<in>{0..T}. f t (Y t w) - f 0 (Y 0 w) =
+        (LINT s:{0<..t}|lborel. ft s (Y s w)) +
+        (\<Sum>b\<in>Basis. signed_stieltjes_integral T (\<lambda>s. Df s (Y s w) b) (\<lambda>s. V s w \<bullet> b) t) + ?I t w +
+        (LINT s:{0<..t}|bracket_kernel w. D2f s (Y s w) (H s w) (H s w)) / 2"
+      by (rule formula)
+  qed
+qed
+
+end
+
+subsection \<open>The scalar formula as the one-dimensional instance\<close>
+
+lemma compact_real_subset_Icc:
+  fixes K :: "real set"
+  assumes "compact K"
+  obtains L U where "K \<subseteq> {L..U}"
+proof -
+  obtain a where a: "\<And>x. x \<in> K \<Longrightarrow> \<bar>x\<bar> \<le> a"
+    using compact_imp_bounded[OF assms] unfolding bounded_real by blast
+  show thesis by (rule that[of "-a" a]) (use a in \<open>force simp: abs_le_iff\<close>)
+qed
+
+context ito_horizon
+begin
+
+text \<open>With @{typ real} as the state space the multivariate formula is the
+  scalar formula: the derivatives are multiplications, the basis has one
+  element and the quadratic term is the second derivative times the square
+  of the integrand.\<close>
+corollary md_ito_formula_finite_real:
+  fixes f ft fx fxx :: "real \<Rightarrow> real \<Rightarrow> real"
+    and y :: "'a \<Rightarrow> real" and V J H Y :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  defines "Y \<equiv> \<lambda>s w. y w + V s w + J s w"
+  assumes H: "predictable_process M F 0 H" and L2: "case_prod H \<in> ito_L2_space bracket_energy"
+    and J: "\<And>t. t \<in> {0..T} \<Longrightarrow> J t \<in> ito_integral_at (case_prod H) t"
+    and Ja: "adapted_on {0..T} F J borel" and Jc: "AE w in M. continuous_on {0..T} (\<lambda>t. J t w)"
+    and y: "y \<in> borel_measurable (F 0)" and V: "adapted_on {0..T} F V borel"
+    and paths: "AE w in M. continuous_on {0..T} (\<lambda>s. V s w) \<and> ito_bounded_variation (\<lambda>s. V s w) T"
+    and dt: "\<And>s x. s \<in> {0..T} \<Longrightarrow> ((\<lambda>u. f u x) has_real_derivative ft s x) (at s)"
+    and dx: "\<And>s x. s \<in> {0..T} \<Longrightarrow> (f s has_real_derivative fx s x) (at x)"
+    and dxx: "\<And>s x. s \<in> {0..T} \<Longrightarrow> (fx s has_real_derivative fxx s x) (at x)"
+    and ct: "\<And>L U. continuous_on ({0..T} \<times> {L..U}) (case_prod ft)"
+    and cx: "\<And>L U. continuous_on ({0..T} \<times> {L..U}) (case_prod fx)"
+    and cxx: "\<And>L U. continuous_on ({0..T} \<times> {L..U}) (case_prod fxx)"
+    and bound: "\<exists>B\<ge>0. AE w in M. \<forall>s\<in>{0..T}. \<bar>fx s (Y s w)\<bar> \<le> B"
+  obtains Q I where
+    "predictable_process M F 0 Q" "AE w in M. \<forall>s\<in>{0..T}. Q s w = fx s (Y s w) * H s w"
+    "case_prod Q \<in> ito_L2_space bracket_energy"
+    "progressive_process M F 0 I" "I 0 = 0" "\<And>t. T \<le> t \<Longrightarrow> I t = I T"
+    "AE w in M. continuous_on {0..} (\<lambda>t. I t w)"
+    "\<And>t. t \<in> {0..T} \<Longrightarrow> I t \<in> ito_integral_at (case_prod Q) t"
+    "AE w in M. \<forall>t\<in>{0..T}. f t (Y t w) - f 0 (Y 0 w) =
+        (LINT s:{0<..t}|lborel. ft s (Y s w)) +
+        signed_stieltjes_integral T (\<lambda>s. fx s (Y s w)) (\<lambda>s. V s w) t + I t w +
+        (LINT s:{0<..t}|bracket_kernel w. fxx s (Y s w) * (H s w)^2) / 2"
+proof -
+  let ?Df = "\<lambda>s x. blinfun_mult_right (fx s x)"
+  let ?D2f = "\<lambda>s x. blinfun_scaleR_left (blinfun_mult_right (fxx s x))"
+  have lin: "continuous_on UNIV (blinfun_mult_right :: real \<Rightarrow> _)"
+    by (rule linear_continuous_on[OF bounded_linear_blinfun_mult_right])
+  have lin2: "continuous_on UNIV (\<lambda>c::real. blinfun_scaleR_left (blinfun_mult_right c))"
+    by (intro linear_continuous_on bounded_linear_compose[OF bounded_linear_blinfun_scaleR_left]
+        bounded_linear_blinfun_mult_right)
+  have compK: "continuous_on ({0..T} \<times> K) (case_prod g)" if K: "compact K"
+    and g: "\<And>L U. continuous_on ({0..T} \<times> {L..U}) (case_prod g)" for K and g :: "real \<Rightarrow> real \<Rightarrow> real"
+  proof -
+    obtain L U where "K \<subseteq> {L..U}" by (rule compact_real_subset_Icc[OF K])
+    then show ?thesis by (intro continuous_on_subset[OF g[of L U]]) auto
+  qed
+  have dx': "(f s has_derivative blinfun_apply (?Df s x)) (at x)" if "s \<in> {0..T}" for s x
+    using dx[OF that] by (simp add: has_field_derivative_def blinfun_mult_right.rep_eq)
+  have dxx': "(?Df s has_derivative blinfun_apply (?D2f s x)) (at x)" if "s \<in> {0..T}" for s x
+  proof -
+    have "((\<lambda>x. blinfun_mult_right (fx s x)) has_derivative (\<lambda>h. blinfun_mult_right (fxx s x * h))) (at x)"
+      using bounded_linear.has_derivative[OF bounded_linear_blinfun_mult_right dxx[OF that, unfolded has_field_derivative_def]] .
+    moreover have "(\<lambda>h. blinfun_mult_right (fxx s x * h)) = blinfun_apply (?D2f s x)"
+      by (rule ext, rule blinfun_eqI) (simp add: blinfun_mult_right.rep_eq blinfun_scaleR_left.rep_eq blinfun.scaleR_left mult_ac)
+    ultimately show ?thesis by simp
+  qed
+  have cx': "continuous_on ({0..T} \<times> K) (case_prod ?Df)" if "compact K" for K
+    using continuous_on_compose2[OF lin compK[OF that cx] subset_UNIV]
+    by (simp add: case_prod_beta')
+  have cxx': "continuous_on ({0..T} \<times> K) (case_prod ?D2f)" if "compact K" for K
+    using continuous_on_compose2[OF lin2 compK[OF that cxx] subset_UNIV]
+    by (simp add: case_prod_beta')
+  have nrm: "norm (blinfun_mult_right c) \<le> \<bar>c\<bar>" for c :: real
+    by (rule norm_blinfun_bound) (simp_all add: blinfun_mult_right.rep_eq abs_mult)
+  have bound': "\<exists>B\<ge>0. AE w in M. \<forall>s\<in>{0..T}. norm (?Df s (Y s w)) \<le> B"
+  proof -
+    obtain B where B: "0 \<le> B" "AE w in M. \<forall>s\<in>{0..T}. \<bar>fx s (Y s w)\<bar> \<le> B" using bound by blast
+    have "AE w in M. \<forall>s\<in>{0..T}. norm (?Df s (Y s w)) \<le> B"
+      using B(2) by eventually_elim (blast intro: order_trans[OF nrm])
+    with B(1) show ?thesis by blast
+  qed
+  have Yeq: "y w + V s w + J s w = Y s w" for s w by (simp add: Y_def)
+  have ctK: "continuous_on ({0..T} \<times> K) (case_prod ft)" if "compact K" for K
+    by (rule compK[OF that ct])
+  obtain Q I where Q: "predictable_process M F 0 Q"
+      "AE w in M. \<forall>s\<in>{0..T}. Q s w = ?Df s (Y s w) (H s w)"
+      "case_prod Q \<in> ito_L2_space bracket_energy"
+    and I: "progressive_process M F 0 I" "I 0 = 0" "\<And>t. T \<le> t \<Longrightarrow> I t = I T"
+      "AE w in M. continuous_on {0..} (\<lambda>t. I t w)"
+      "\<And>t. t \<in> {0..T} \<Longrightarrow> I t \<in> ito_integral_at (case_prod Q) t"
+    and form: "AE w in M. \<forall>t\<in>{0..T}. f t (Y t w) - f 0 (Y 0 w) =
+        (LINT s:{0<..t}|lborel. ft s (Y s w)) +
+        (\<Sum>b\<in>Basis. signed_stieltjes_integral T (\<lambda>s. ?Df s (Y s w) b) (\<lambda>s. V s w \<bullet> b) t) + I t w +
+        (LINT s:{0<..t}|bracket_kernel w. ?D2f s (Y s w) (H s w) (H s w)) / 2"
+  proof (rule md_ito_formula_finite[where f=f and ft=ft and Df="?Df" and D2f="?D2f" and y=y and V=V and J=J and H=H,
+        unfolded Yeq])
+    show "predictable_process M F 0 (\<lambda>s w. H s w \<bullet> b)" if "b \<in> Basis" for b using that H by simp
+    show "(\<lambda>(s, w). H s w \<bullet> b) \<in> ito_L2_space bracket_energy" if "b \<in> Basis" for b using that L2 by simp
+    show "(\<lambda>w. J t w \<bullet> b) \<in> ito_integral_at (\<lambda>(s, w). H s w \<bullet> b) t" if "b \<in> Basis" "t \<in> {0..T}" for b t
+      using that J by simp
+    show "AE w in M. continuous_on {0..T} (\<lambda>s. V s w) \<and> (\<forall>b\<in>Basis. ito_bounded_variation (\<lambda>s. V s w \<bullet> b) T)"
+      using paths by simp
+  qed (rule Ja Jc y V bound' | (rule dt dx' dxx' ctK cx' cxx', assumption) | blast)+
+  show thesis
+  proof (rule that[OF Q(1) _ Q(3) I])
+    show "AE w in M. \<forall>s\<in>{0..T}. Q s w = fx s (Y s w) * H s w"
+      using Q(2) by (simp add: blinfun_mult_right.rep_eq mult.commute)
+    show "AE w in M. \<forall>t\<in>{0..T}. f t (Y t w) - f 0 (Y 0 w) =
+        (LINT s:{0<..t}|lborel. ft s (Y s w)) +
+        signed_stieltjes_integral T (\<lambda>s. fx s (Y s w)) (\<lambda>s. V s w) t + I t w +
+        (LINT s:{0<..t}|bracket_kernel w. fxx s (Y s w) * (H s w)^2) / 2"
+      using form by (simp add: blinfun_mult_right.rep_eq blinfun_scaleR_left.rep_eq blinfun.scaleR_left power2_eq_square mult_ac)
+  qed
+qed
+
+end
+
+end

@@ -166,6 +166,9 @@ thys/
   Ito_Param_Flow.thy          # flows of locally Lipschitz SDEs depending measurably on a parameter; lifetime a joint stopping time; natural-filtration version
   Ito_Param_Flow_Regular.thy  # a pathwise regular version of a parametric flow (dyadic regularisation), jointly measurable with its lifetime and left limit
   Shift_Strong_Markov.thy     # strong Markov property of a measure-preserving shift at optional times; null-set augmentation keeps independence and measurability
+  Ito_Multi_Brownian.thy      # Brownian motion in several dimensions: scalar relative components coupled by joint independent increments
+  Ito_Vector_Integral.thy     # vector Itô integrals: Euclidean-space-valued integrands against a finite family of scalar drivers, as sums of scalar integrals
+  Ito_Multi_Formula.thy       # multivariate Itô formula (vector state, one scalar driver, Fréchet C², time-dependent); scalar formula as the real instance
 scripts/build.sh
 ```
 
