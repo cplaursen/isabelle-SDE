@@ -79,6 +79,49 @@ proof -
   ultimately show ?thesis by (simp add: indep_set_def)
 qed
 
+text \<open>A map that is measurable for @{term M} and agrees, outside a null set, with a map that is
+  measurable for a sub-sigma-algebra containing the null sets, is measurable for that
+  sub-sigma-algebra. The past of a stopping time of the augmented filtration contains the
+  null sets.\<close>
+
+lemma measurable_null_transfer:
+  assumes sub: "subalgebra M P" and nP: "null_sets M \<subseteq> sets P"
+    and f: "f \<in> P \<rightarrow>\<^sub>M T" and g: "g \<in> M \<rightarrow>\<^sub>M T"
+    and N: "N \<in> null_sets M" and eq: "\<And>\<omega>. \<omega> \<in> space M - N \<Longrightarrow> g \<omega> = f \<omega>"
+  shows "g \<in> P \<rightarrow>\<^sub>M T"
+proof (rule measurableI)
+  have sp: "space P = space M" using sub by (simp add: subalgebra_def)
+  show "\<omega> \<in> space P \<Longrightarrow> g \<omega> \<in> space T" for \<omega> using measurable_space[OF g] sp by simp
+  fix C assume C: "C \<in> sets T"
+  have NP: "N \<in> sets P" using N nP by blast
+  have a: "f -` C \<inter> space P \<in> sets P" by (rule measurable_sets[OF f C])
+  have b: "g -` C \<inter> space M \<inter> N \<in> null_sets M"
+    using null_set_Int2[OF N measurable_sets[OF g C]] by (simp add: Int_commute Int_left_commute)
+  have "g -` C \<inter> space P = ((f -` C \<inter> space P) - N) \<union> (g -` C \<inter> space M \<inter> N)"
+    using eq sp by auto
+  then show "g -` C \<inter> space P \<in> sets P" using a b NP nP by auto
+qed
+
+lemma (in filtered_probability_space) null_sets_ito_pre_sigma_augment:
+  assumes st: "ito_stopping_time M (ito_augment M F) \<tau>"
+  shows "null_sets M \<subseteq> sets (ito_pre_sigma M (ito_augment M F) \<tau>)"
+proof
+  fix N assume N: "N \<in> null_sets M"
+  have "N \<inter> {w \<in> space M. \<tau> w \<le> ennreal t} \<in> sets (ito_augment M F t)" if t: "0 \<le> t" for t
+  proof -
+    have T: "{w \<in> space M. \<tau> w \<le> ennreal t} \<in> sets (ito_augment M F t)"
+      using st t unfolding ito_stopping_time_def by blast
+    have "sets (F t) \<subseteq> sets M" using subalgebra_F[of t] by (simp add: subalgebra_def)
+    then have "sets (ito_augment M F t) \<subseteq> sets M"
+      unfolding sets_ito_augment by (intro sets.sigma_sets_subset) (auto dest: null_setsD2)
+    then have "N \<inter> {w \<in> space M. \<tau> w \<le> ennreal t} \<in> null_sets M"
+      using N T by (intro null_set_Int2) auto
+    then show ?thesis using null_sets_subset_ito_augment by blast
+  qed
+  then show "N \<in> sets (ito_pre_sigma M (ito_augment M F) \<tau>)"
+    unfolding filtered_probability_space.sets_ito_pre_sigma[OF ito_augment_filtered_probability_space st] using N by (auto dest: null_setsD2)
+qed
+
 
 subsection \<open>Measurability with respect to the past of a stopping time\<close>
 

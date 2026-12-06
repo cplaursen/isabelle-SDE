@@ -38,4 +38,5 @@ session Ito_Integral = Brownian_Motion +
     Ito_Filtration_Transfer
     Ito_Regular_Hitting
     Ito_Param_Flow
+    Ito_Param_Flow_Regular
     Shift_Strong_Markov
