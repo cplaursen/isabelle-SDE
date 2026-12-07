@@ -282,10 +282,10 @@ proof -
     case True
     then obtain q where q: "q \<in> \<rat> \<inter> U p" by blast
     have bdd: "bdd_below ((\<lambda>y. f p y + ?L p * \<bar>x - y\<bar>) ` (\<rat> \<inter> U p))"
-      by (rule ito_lsde_extend_bdd[OF lip[OF p] q])
+      by (rule ito_lsde_extend_bdd[OF lip[OF p] q, unfolded dist_real_def])
     have ne: "(\<lambda>y. f p y + ?L p * \<bar>x - y\<bar>) ` (\<rat> \<inter> U p) \<noteq> {}" using q by blast
     have "ereal (ito_lsde_param_cut (U p) (b p) (\<sigma> p) (f p) x) = (\<Sqinter>y\<in>\<rat> \<inter> U p. ereal (f p y + ?L p * \<bar>x - y\<bar>))"
-      unfolding ito_lsde_param_cut_def ito_lsde_extend_def using ereal_Inf'[OF bdd ne] by (simp add: image_image)
+      unfolding ito_lsde_param_cut_def ito_lsde_extend_def dist_real_def using ereal_Inf'[OF bdd ne] by (simp add: image_image)
     also have "\<dots> = E (p, x)" unfolding E_def case_prod_conv
     proof (rule antisym)
       show "(\<Sqinter>y\<in>\<rat> \<inter> U p. ereal (f p y + ?L p * \<bar>x - y\<bar>)) \<le>

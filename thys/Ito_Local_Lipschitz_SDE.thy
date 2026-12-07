@@ -372,11 +372,13 @@ text \<open>Time-homogeneous coefficients that are Lipschitz on every compact
   subset of the open domain @{term G}. Continuity on @{term G} follows, and
   there is no growth condition.\<close>
 
-definition ito_lsde_coeffs :: "real set \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> bool" where
+definition ito_lsde_coeffs ::
+  "'v::metric_space set \<Rightarrow> ('v \<Rightarrow> 'b::metric_space) \<Rightarrow> ('v \<Rightarrow> 'c::metric_space) \<Rightarrow> bool" where
   "ito_lsde_coeffs G b \<sigma> \<longleftrightarrow>
     (\<forall>C. compact C \<longrightarrow> C \<subseteq> G \<longrightarrow> (\<exists>L. L-lipschitz_on C b \<and> L-lipschitz_on C \<sigma>))"
 
 lemma ito_lsde_coeffs_continuous_on:
+  fixes G :: "'v::heine_borel set"
   assumes G: "open G" and c: "ito_lsde_coeffs G b \<sigma>"
   shows "continuous_on G b" "continuous_on G \<sigma>"
 proof -
@@ -385,7 +387,8 @@ proof -
     obtain e where e: "0 < e" "cball x e \<subseteq> G" using G x open_contains_cball by blast
     then obtain L where L: "L-lipschitz_on (cball x e) b" "L-lipschitz_on (cball x e) \<sigma>"
       using c unfolding ito_lsde_coeffs_def by (meson compact_cball)
-    have int: "x \<in> interior (cball x e)" using e(1) by simp
+    have int: "x \<in> interior (cball x e)"
+      by (rule subsetD[OF interior_maximal[OF ball_subset_cball open_ball]]) (simp add: e(1))
     show ?thesis
       using continuous_on_interior[OF lipschitz_on_continuous_on[OF L(1)] int]
         continuous_on_interior[OF lipschitz_on_continuous_on[OF L(2)] int] by blast
@@ -405,20 +408,20 @@ text \<open>The McShane extension of a function that is @{term L}-Lipschitz on
   function on @{term C}.  No boundedness or compactness of @{term C} is
   needed.\<close>
 
-definition ito_lsde_extend :: "real set \<Rightarrow> real \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> real \<Rightarrow> real" where
-  "ito_lsde_extend C L f x = (INF y\<in>C. f y + L * \<bar>x - y\<bar>)"
+definition ito_lsde_extend :: "'v::metric_space set \<Rightarrow> real \<Rightarrow> ('v \<Rightarrow> real) \<Rightarrow> 'v \<Rightarrow> real" where
+  "ito_lsde_extend C L f x = (INF y\<in>C. f y + L * dist x y)"
 
 lemma ito_lsde_extend_bdd:
   assumes f: "L-lipschitz_on C f" and y0: "y0 \<in> C"
-  shows "bdd_below ((\<lambda>y. f y + L * \<bar>x - y\<bar>) ` C)"
+  shows "bdd_below ((\<lambda>y. f y + L * dist x y) ` C)"
 proof (rule bdd_belowI2)
   fix y assume y: "y \<in> C"
   have L: "0 \<le> L" using f by (rule lipschitz_on_nonneg)
-  have "\<bar>f y - f y0\<bar> \<le> L * \<bar>y - y0\<bar>"
+  have "\<bar>f y - f y0\<bar> \<le> L * dist y y0"
     using lipschitz_onD[OF f y y0] by (simp add: dist_real_def)
-  moreover have "L * \<bar>y - y0\<bar> \<le> L * \<bar>x - y\<bar> + L * \<bar>x - y0\<bar>"
-    using L by (simp add: distrib_left[symmetric] mult_left_mono)
-  ultimately show "f y0 - L * \<bar>x - y0\<bar> \<le> f y + L * \<bar>x - y\<bar>" by linarith
+  moreover have "L * dist y y0 \<le> L * dist x y + L * dist x y0"
+    using mult_left_mono[OF dist_triangle3[of y y0 x] L] by (simp add: distrib_left)
+  ultimately show "f y0 - L * dist x y0 \<le> f y + L * dist x y" by linarith
 qed
 
 lemma ito_lsde_extend_eq:
@@ -426,13 +429,13 @@ lemma ito_lsde_extend_eq:
   shows "ito_lsde_extend C L f x = f x"
   unfolding ito_lsde_extend_def
 proof (rule antisym)
-  show "(INF y\<in>C. f y + L * \<bar>x - y\<bar>) \<le> f x"
+  show "(INF y\<in>C. f y + L * dist x y) \<le> f x"
     using cINF_lower[OF ito_lsde_extend_bdd[OF f x, of x] x] by simp
-  show "f x \<le> (INF y\<in>C. f y + L * \<bar>x - y\<bar>)"
+  show "f x \<le> (INF y\<in>C. f y + L * dist x y)"
   proof (rule cINF_greatest)
     show "C \<noteq> {}" using x by blast
     fix y assume y: "y \<in> C"
-    show "f x \<le> f y + L * \<bar>x - y\<bar>"
+    show "f x \<le> f y + L * dist x y"
       using lipschitz_onD[OF f x y] by (simp add: dist_real_def abs_le_iff)
   qed
 qed
@@ -442,39 +445,40 @@ lemma ito_lsde_extend_lipschitz:
   shows "L-lipschitz_on UNIV (ito_lsde_extend C L f)"
 proof (rule lipschitz_onI)
   show L: "0 \<le> L" using f by (rule lipschitz_on_nonneg)
-  have half: "ito_lsde_extend C L f x \<le> ito_lsde_extend C L f x' + L * \<bar>x - x'\<bar>" for x x'
+  have half: "ito_lsde_extend C L f x \<le> ito_lsde_extend C L f x' + L * dist x x'" for x x'
   proof (cases "C = {}")
     case True then show ?thesis using L by (simp add: ito_lsde_extend_def)
   next
     case False
     then obtain y0 where y0: "y0 \<in> C" by blast
-    have "ito_lsde_extend C L f x - L * \<bar>x - x'\<bar> \<le> ito_lsde_extend C L f x'"
+    have "ito_lsde_extend C L f x - L * dist x x' \<le> ito_lsde_extend C L f x'"
       unfolding ito_lsde_extend_def
     proof (rule cINF_greatest[OF False])
       fix y assume y: "y \<in> C"
-      have "(INF y\<in>C. f y + L * \<bar>x - y\<bar>) \<le> f y + L * \<bar>x - y\<bar>"
+      have "(INF y\<in>C. f y + L * dist x y) \<le> f y + L * dist x y"
         by (rule cINF_lower[OF ito_lsde_extend_bdd[OF f y0, of x] y])
-      moreover have "L * \<bar>x - y\<bar> \<le> L * \<bar>x' - y\<bar> + L * \<bar>x - x'\<bar>"
-        using L by (simp add: distrib_left[symmetric] mult_left_mono)
-      ultimately show "(INF y\<in>C. f y + L * \<bar>x - y\<bar>) - L * \<bar>x - x'\<bar> \<le> f y + L * \<bar>x' - y\<bar>"
+      moreover have "L * dist x y \<le> L * dist x' y + L * dist x x'"
+        using mult_left_mono[OF dist_triangle2[of x y x'] L] by (simp add: distrib_left dist_commute add.commute)
+      ultimately show "(INF y\<in>C. f y + L * dist x y) - L * dist x x' \<le> f y + L * dist x' y"
         by linarith
     qed
     then show ?thesis by linarith
   qed
-  fix x x' :: real
+  fix x x'
   show "dist (ito_lsde_extend C L f x) (ito_lsde_extend C L f x') \<le> L * dist x x'"
-    using half[of x x'] half[of x' x] by (simp add: dist_real_def abs_le_iff abs_minus_commute)
+    using half[of x x'] half[of x' x] by (simp add: dist_real_def abs_le_iff dist_commute)
 qed
 
 text \<open>Cut-off coefficients for a compact subset @{term C} of the domain: one
   Lipschitz constant for both coefficients on @{term C}, then the McShane
   extension of each.\<close>
 
-definition ito_lsde_cutoff_const :: "real set \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> real" where
+definition ito_lsde_cutoff_const ::
+  "'v::metric_space set \<Rightarrow> ('v \<Rightarrow> 'b::metric_space) \<Rightarrow> ('v \<Rightarrow> 'c::metric_space) \<Rightarrow> real" where
   "ito_lsde_cutoff_const C b \<sigma> = (SOME L. L-lipschitz_on C b \<and> L-lipschitz_on C \<sigma>)"
 
 definition ito_lsde_cutoff ::
-  "real set \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> real \<Rightarrow> real" where
+  "'v::metric_space set \<Rightarrow> ('v \<Rightarrow> 'b::metric_space) \<Rightarrow> ('v \<Rightarrow> 'c::metric_space) \<Rightarrow> ('v \<Rightarrow> real) \<Rightarrow> 'v \<Rightarrow> real" where
   "ito_lsde_cutoff C b \<sigma> f = ito_lsde_extend C (ito_lsde_cutoff_const C b \<sigma>) f"
 
 lemma ito_lsde_cutoff:
@@ -498,7 +502,7 @@ qed
 
 subsection \<open>Relatively compact open subsets and a canonical exhaustion\<close>
 
-definition ito_lsde_inner :: "real set \<Rightarrow> real set set" where
+definition ito_lsde_inner :: "'v::topological_space set \<Rightarrow> 'v set set" where
   "ito_lsde_inner G = {U. open U \<and> compact (closure U) \<and> closure U \<subseteq> G}"
 
 text \<open>Points of norm below @{term n} at distance more than
@@ -506,9 +510,9 @@ text \<open>Points of norm below @{term n} at distance more than
   condition is dropped for @{term "G = UNIV"}, where @{const infdist} to the
   empty set would be zero.\<close>
 
-definition ito_lsde_exhaust :: "real set \<Rightarrow> nat \<Rightarrow> real set" where
+definition ito_lsde_exhaust :: "'v::{real_normed_vector,heine_borel} set \<Rightarrow> nat \<Rightarrow> 'v set" where
   "ito_lsde_exhaust G n =
-    {x. \<bar>x\<bar> < real n \<and> (G = UNIV \<or> inverse (real (Suc n)) < infdist x (- G))}"
+    {x. norm x < real n \<and> (G = UNIV \<or> inverse (real (Suc n)) < infdist x (- G))}"
 
 lemma open_ito_lsde_exhaust: "open (ito_lsde_exhaust G n)"
 proof (cases "G = UNIV")
@@ -524,12 +528,12 @@ qed
 lemma ito_lsde_exhaust_closure:
   assumes G: "open G"
   shows "closure (ito_lsde_exhaust G n) \<subseteq>
-    {x. \<bar>x\<bar> \<le> real n \<and> (G = UNIV \<or> inverse (real (Suc n)) \<le> infdist x (- G))}"
+    {x. norm x \<le> real n \<and> (G = UNIV \<or> inverse (real (Suc n)) \<le> infdist x (- G))}"
 proof (rule closure_minimal)
   show "ito_lsde_exhaust G n \<subseteq>
-    {x. \<bar>x\<bar> \<le> real n \<and> (G = UNIV \<or> inverse (real (Suc n)) \<le> infdist x (- G))}"
+    {x. norm x \<le> real n \<and> (G = UNIV \<or> inverse (real (Suc n)) \<le> infdist x (- G))}"
     unfolding ito_lsde_exhaust_def by auto
-  show "closed {x. \<bar>x\<bar> \<le> real n \<and> (G = UNIV \<or> inverse (real (Suc n)) \<le> infdist x (- G))}"
+  show "closed {x. norm x \<le> real n \<and> (G = UNIV \<or> inverse (real (Suc n)) \<le> infdist x (- G))}"
   proof (cases "G = UNIV")
     case True then show ?thesis
       by (simp, intro closed_Collect_le continuous_intros)
@@ -557,18 +561,18 @@ proof -
   show "closure (ito_lsde_exhaust G n) \<subseteq> ito_lsde_exhaust G (Suc n)"
   proof
     fix x assume "x \<in> closure (ito_lsde_exhaust G n)"
-    then have "\<bar>x\<bar> \<le> real n" "G = UNIV \<or> inverse (real (Suc n)) \<le> infdist x (- G)"
+    then have "norm x \<le> real n" "G = UNIV \<or> inverse (real (Suc n)) \<le> infdist x (- G)"
       using ito_lsde_exhaust_closure[OF G, of n] by blast+
     moreover have "G = UNIV \<or> inverse (real (Suc (Suc n))) < infdist x (- G)"
       using inv calculation(2) by linarith
-    moreover have "\<bar>x\<bar> < real (Suc n)" using calculation(1) by simp
+    moreover have "norm x < real (Suc n)" using calculation(1) by simp
     ultimately show "x \<in> ito_lsde_exhaust G (Suc n)"
       unfolding ito_lsde_exhaust_def by blast
   qed
   show "compact (closure (ito_lsde_exhaust G n))"
     unfolding compact_closure
     by (rule bounded_subset[OF bounded_cball[of 0 "real n"]])
-      (auto simp: ito_lsde_exhaust_def dist_real_def)
+      (auto simp: ito_lsde_exhaust_def)
 qed
 
 lemma ito_lsde_exhaust_inner: "open G \<Longrightarrow> ito_lsde_exhaust G n \<in> ito_lsde_inner G"
@@ -582,9 +586,9 @@ proof
   have inv: "inverse (real (Suc m)) \<le> inverse (real (Suc n))"
     using nm by (intro le_imp_inverse_le) auto
   have nm': "real n \<le> real m" using nm by simp
-  from x have x1: "\<bar>x\<bar> < real n" and x2: "G = UNIV \<or> inverse (real (Suc n)) < infdist x (- G)"
+  from x have x1: "norm x < real n" and x2: "G = UNIV \<or> inverse (real (Suc n)) < infdist x (- G)"
     unfolding ito_lsde_exhaust_def by blast+
-  have "\<bar>x\<bar> < real m" using x1 nm' by linarith
+  have "norm x < real m" using x1 nm' by linarith
   moreover have "G = UNIV \<or> inverse (real (Suc m)) < infdist x (- G)"
     using x2 inv by linarith
   ultimately show "x \<in> ito_lsde_exhaust G m"
@@ -613,11 +617,11 @@ proof
     qed (auto intro: exI[of _ 1])
     then obtain d where d: "0 < d" "G = UNIV \<or> d \<le> infdist x (- G)" by blast
     obtain n1 :: nat where n1: "inverse (real (Suc n1)) < d" using reals_Archimedean d(1) by blast
-    obtain n2 :: nat where n2: "\<bar>x\<bar> < real n2" using reals_Archimedean2 by blast
+    obtain n2 :: nat where n2: "norm x < real n2" using reals_Archimedean2 by blast
     let ?n = "max n1 n2"
     have inv: "inverse (real (Suc ?n)) \<le> inverse (real (Suc n1))"
       by (intro le_imp_inverse_le) auto
-    have "\<bar>x\<bar> < real ?n" using n2 by linarith
+    have "norm x < real ?n" using n2 by linarith
     moreover have "G = UNIV \<or> inverse (real (Suc ?n)) < infdist x (- G)"
       using inv n1 d(2) by linarith
     ultimately have "x \<in> ito_lsde_exhaust G ?n"
@@ -664,74 +668,21 @@ lemma ito_lsde_SUP_exhaust:
   assumes "open G"
   shows "(SUP V\<in>ito_lsde_inner G. ito_exit_time Y V w) = (SUP n. ito_exit_time Y (ito_lsde_exhaust G n) w)"
 proof (rule ito_lsde_SUP_exhaustion[OF ito_lsde_exhaust_inner[OF assms]])
-  fix K :: "real set" assume "compact K" "K \<subseteq> G"
+  fix K assume "compact K" "K \<subseteq> G"
   from ito_lsde_compact_subset_exhaust[OF assms this] show "\<exists>n. K \<subseteq> ito_lsde_exhaust G n" by blast
 qed
 
 section \<open>Agreement of solutions while the coefficients agree\<close>
 
-context brownian_picard
-begin
-
-text \<open>The key localisation lemma.  @{term Y} solves the Picard SDE with
-  globally Lipschitz coefficients @{term b}, @{term \<sigma>}; @{term Z} solves an
-  SDE with arbitrary coefficients @{term b'}, @{term \<sigma>'} that coincide with
-  @{term b}, @{term \<sigma>} along @{term Z} strictly before the stopping time
-  @{term \<tau>}.  Then the two agree up to and including @{term \<tau>}.  With
-  @{term "\<tau> = (\<lambda>_. \<infinity>)"} and @{term "b' = b"} this is
-  @{thm [source] brownian_local_strong_solution_on_unique}.
-
-  Proof sketch (long; template: @{thm [source] brownian_stopped_difference_equation},
-  @{thm [source] brownian_stopped_difference_prefix_estimate} and
-  @{thm [source] brownian_local_strong_solution_on_unique}).
-  Put @{text "\<rho>\<^sub>n w = min (\<tau> w) (brownian_common_state_stop Y Z n w)"}; it is
-  a stopping time by @{thm [source] ito_stopping_time_min} and
-  @{thm [source] brownian_common_state_stop_stopping} (the latter only uses
-  adaptedness of both processes, so it applies verbatim to @{term Z} although
-  @{term Z} solves another SDE; if needed restate it for two arbitrary
-  adapted processes).
-  (1) Re-run @{thm [source] brownian_stopped_difference_equation} with
-  @{text "\<rho>\<^sub>n"} in place of the common stop: the stopped difference
-  @{text "Y(t\<and>\<rho>\<^sub>n) - Z(t\<and>\<rho>\<^sub>n)"} equals the Lebesgue integral of
-  @{text "1{s\<le>\<rho>\<^sub>n}(b s (Y s) - b' s (Z s))"} plus the Ito integral of
-  @{text "1{s\<le>\<rho>\<^sub>n}(P - Q')"}, where @{text Q'} is the predictable witness for
-  @{text "\<sigma>' s (Z s)"}.  The cut-offs are formed with
-  @{const ito_cutoff} and @{const ito_stop_event}; predictability is
-  @{thm [source] predictable_ito_cutoff}, and stopping the integrals is
-  @{thm [source] ito_driver.ito_stopped_driver} / @{thm [source] ito_horizon.stopped_bracket_energy_cutoff_L2}.
-  (2) By @{text agree}, for almost every @{term w} the integrands
-  @{text "b' s (Z s w)"} and @{text "b s (Z s w)"} (and the diffusion ones)
-  differ on @{text "{s. s \<le> \<rho>\<^sub>n w}"} only at @{text "s = \<tau> w"}, a Lebesgue-null
-  set of times.  Hence the drift integrals coincide pathwise
-  (@{thm [source] set_lebesgue_integral_cong_AE}) and the cut-off diffusion
-  integrands coincide almost everywhere for the bracket energy measure
-  (@{thm [source] ito_horizon.bracket_energy_AE_from_samples}), so the
-  stopped Ito integrals agree (uniqueness of the integral class, e.g.
-  @{thm [source] ito_horizon.ito_sde_integral_witness_unique}).
-  So the stopped difference only involves @{text "b(Y) - b(Z)"} and
-  @{text "\<sigma>(Y) - \<sigma>(Z)"}, which are bounded by @{text "L \<bar>Y - Z\<bar>"}
-  (@{thm [source] state_lipschitz}).
-  (3) The S2 estimate and Gronwall step are then literally those of
-  @{thm [source] brownian_stopped_difference_prefix_estimate} and
-  @{thm [source] brownian_local_strong_solution_on_unique}: the stopped
-  difference vanishes almost surely on @{text "{0..T}"} for every @{term n}.
-  (4) Let @{term n} grow with @{thm [source] brownian_common_state_stop_covers_prefixes}:
-  almost surely @{text "Y (min t \<tau>) = Z (min t \<tau>)"} for all
-  @{text "t \<in> {0..T}"}, which gives the claim for @{text "ennreal t \<le> \<tau> w"}.
-  Difficulty: high (several hundred lines, mostly adapted copies of the
-  template proofs; generalising the template lemmas to an extra stopping
-  time and to different coefficients for the second process is the cleanest
-  route).\<close>
-
-context
-  fixes b' \<sigma>' :: "real \<Rightarrow> real \<Rightarrow> real"
+context brownian_horizon
 begin
 
 context
 begin
 
-private abbreviation lsde_magnitude :: "(real \<Rightarrow> 'a \<Rightarrow> real) \<Rightarrow> (real \<Rightarrow> 'a \<Rightarrow> real) \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" where
-  "lsde_magnitude Y Z t w \<equiv> max \<bar>Y (min t T) w\<bar> \<bar>Z (min t T) w\<bar>"
+private abbreviation lsde_magnitude ::
+  "(real \<Rightarrow> 'a \<Rightarrow> 'v::real_normed_vector) \<Rightarrow> (real \<Rightarrow> 'a \<Rightarrow> 'v) \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" where
+  "lsde_magnitude Y Z t w \<equiv> max (norm (Y (min t T) w)) (norm (Z (min t T) w))"
 
 text \<open>Below the threshold, scale by the initial gap so the monitor starts
   at zero and reaches one exactly at the magnitude threshold. If the initial
@@ -753,12 +704,10 @@ definition lsde_pair_stop where
   "lsde_pair_stop Y Z n w = Max ((\<lambda>j. lsde_alarm Y Z j w) ` {..n})"
 
 lemma lsde_pair_stop_stopping:
-  assumes Y: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Y"
-    and Z: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b' \<sigma>' Z"
+  fixes Y Z :: "real \<Rightarrow> 'a \<Rightarrow> 'v::real_normed_vector"
+  assumes ad: "adapted_on {0..T} F Y borel" "adapted_on {0..T} F Z borel"
   shows "ito_stopping_time M F (lsde_pair_stop Y Z n)"
 proof -
-  have ad: "adapted_on {0..T} F Y borel" "adapted_on {0..T} F Z borel"
-    using Y Z by (blast elim: ito_local_strong_solution_onE)+
   have m: "lsde_magnitude Y Z r \<in> borel_measurable (F q)" if r: "0 \<le> r" "r \<le> q" for r q
   proof -
     have u: "min r T \<in> {0..T}" using r horizon_nonnegative by simp
@@ -801,7 +750,7 @@ lemma lsde_pair_stop_mono:
   unfolding lsde_pair_stop_def by (intro monoI Max_mono) auto
 
 lemma lsde_pair_stop_initial:
-  assumes "real (Suc n) \<le> max \<bar>Y 0 w\<bar> \<bar>Z 0 w\<bar>"
+  assumes "real (Suc n) \<le> max (norm (Y 0 w)) (norm (Z 0 w))"
   shows "lsde_pair_stop Y Z n w = 0"
 proof -
   have initial: "real (Suc n) \<le> lsde_magnitude Y Z 0 w"
@@ -820,18 +769,18 @@ private lemma lsde_pair_stop_hit_path:
   assumes Y: "continuous_on {0..T} (\<lambda>u. Y u w)" and Z: "continuous_on {0..T} (\<lambda>u. Z u w)"
     and t: "t \<in> {0..T}"
   shows "lsde_pair_stop Y Z n w \<le> ennreal t \<longleftrightarrow>
-    (\<exists>u\<in>{0..t}. real (Suc n) \<le> max \<bar>Y u w\<bar> \<bar>Z u w\<bar>)"
+    (\<exists>u\<in>{0..t}. real (Suc n) \<le> max (norm (Y u w)) (norm (Z u w)))"
 proof -
   have t0: "0 \<le> t" using t by simp
-  have initial: "lsde_magnitude Y Z 0 w = max \<bar>Y 0 w\<bar> \<bar>Z 0 w\<bar>"
+  have initial: "lsde_magnitude Y Z 0 w = max (norm (Y 0 w)) (norm (Z 0 w))"
     by (simp add: horizon_nonnegative min.absorb1)
-  have cap: "lsde_magnitude Y Z u w = max \<bar>Y u w\<bar> \<bar>Z u w\<bar>" if "u \<in> {0..t}" for u
+  have cap: "lsde_magnitude Y Z u w = max (norm (Y u w)) (norm (Z u w))" if "u \<in> {0..t}" for u
     using that t by (auto simp: min.absorb1)
   have frozen: "continuous_on {0..} (\<lambda>u. S (min u T) w)"
     if "continuous_on {0..T} (\<lambda>u. S u w)" for S
     by (rule continuous_on_compose2[OF that]) (intro continuous_intros, auto simp: horizon_nonnegative)
   have hit: "lsde_alarm Y Z j w \<le> ennreal t \<longleftrightarrow>
-      (\<exists>u\<in>{0..t}. real (Suc j) \<le> max \<bar>Y u w\<bar> \<bar>Z u w\<bar>)" for j
+      (\<exists>u\<in>{0..t}. real (Suc j) \<le> max (norm (Y u w)) (norm (Z u w)))" for j
   proof (cases "real (Suc j) \<le> lsde_magnitude Y Z 0 w")
     case True
     then show ?thesis unfolding lsde_alarm_def using t0 initial by (auto intro!: bexI[of _ 0])
@@ -854,7 +803,7 @@ proof -
       by (rule ito_level_stop_continuous_path[where d="?d" and w=w and D="?D",
             OF continuous_running_sup(1)[OF c] zero _ _ zero_less_one t0])
         (rule mono | rule obs | assumption)+
-    also have "\<dots> \<longleftrightarrow> (\<exists>u\<in>{0..t}. real (Suc j) \<le> max \<bar>Y u w\<bar> \<bar>Z u w\<bar>)"
+    also have "\<dots> \<longleftrightarrow> (\<exists>u\<in>{0..t}. real (Suc j) \<le> max (norm (Y u w)) (norm (Z u w)))"
     proof -
       have ne: "{0..t} \<noteq> {}" using t0 by simp
       have ct: "continuous_on {0..t} ?f" by (rule continuous_on_subset[OF c]) auto
@@ -862,7 +811,7 @@ proof -
         using continuous_attains_sup[OF compact_Icc ne ct] by blast
       have D: "?D t = ?f x"
         by (rule cSup_eq_maximum[OF imageI[OF x]]) (auto simp only: image_iff intro: max)
-      have threshold: "1 \<le> ?f u \<longleftrightarrow> real (Suc j) \<le> max \<bar>Y u w\<bar> \<bar>Z u w\<bar>" if "u \<in> {0..t}" for u
+      have threshold: "1 \<le> ?f u \<longleftrightarrow> real (Suc j) \<le> max (norm (Y u w)) (norm (Z u w))" if "u \<in> {0..t}" for u
         by (simp only: le_max_iff_disj not_one_le_zero simp_thms pos_le_divide_eq[OF gap]
             mult_1 le_diff_eq diff_add_cancel cap[OF that])
       show ?thesis unfolding D using x max threshold by (meson order_trans)
@@ -871,37 +820,33 @@ proof -
   qed
   have "lsde_pair_stop Y Z n w \<le> ennreal t \<longleftrightarrow> (\<forall>j\<le>n. lsde_alarm Y Z j w \<le> ennreal t)"
     unfolding lsde_pair_stop_def by auto
-  also have "\<dots> \<longleftrightarrow> (\<exists>u\<in>{0..t}. real (Suc n) \<le> max \<bar>Y u w\<bar> \<bar>Z u w\<bar>)"
+  also have "\<dots> \<longleftrightarrow> (\<exists>u\<in>{0..t}. real (Suc n) \<le> max (norm (Y u w)) (norm (Z u w)))"
     unfolding hit by (meson Suc_le_mono le_refl of_nat_mono order_trans)
   finally show ?thesis .
 qed
 
 lemma lsde_pair_stop_hit:
-  assumes Y: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Y"
-    and Z: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b' \<sigma>' Z"
+  fixes Y Z :: "real \<Rightarrow> 'a \<Rightarrow> 'v::real_normed_vector"
+  assumes c: "AE w in M. continuous_on {0..T} (\<lambda>u. Y u w)" "AE w in M. continuous_on {0..T} (\<lambda>u. Z u w)"
   shows "AE w in M. \<forall>n. \<forall>t\<in>{0..T}. lsde_pair_stop Y Z n w \<le> ennreal t \<longleftrightarrow>
-    (\<exists>u\<in>{0..t}. real (Suc n) \<le> max \<bar>Y u w\<bar> \<bar>Z u w\<bar>)"
+    (\<exists>u\<in>{0..t}. real (Suc n) \<le> max (norm (Y u w)) (norm (Z u w)))"
 proof -
-  have c: "AE w in M. continuous_on {0..T} (\<lambda>u. Y u w)" "AE w in M. continuous_on {0..T} (\<lambda>u. Z u w)"
-    using Y Z by (blast elim: ito_local_strong_solution_onE)+
   show ?thesis using c by eventually_elim (intro allI ballI lsde_pair_stop_hit_path)
 qed
 
 lemma lsde_pair_stop_active:
-  assumes Y: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Y"
-    and Z: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b' \<sigma>' Z"
+  fixes Y Z :: "real \<Rightarrow> 'a \<Rightarrow> 'v::real_normed_vector"
+  assumes c: "AE w in M. continuous_on {0..T} (\<lambda>u. Y u w)" "AE w in M. continuous_on {0..T} (\<lambda>u. Z u w)"
   shows "AE w in M. \<forall>n. \<forall>s\<in>{0<..T}. ennreal s \<le> lsde_pair_stop Y Z n w \<longrightarrow>
-    \<bar>Y s w\<bar> \<le> real (Suc n) \<and> \<bar>Z s w\<bar> \<le> real (Suc n)"
+    norm (Y s w) \<le> real (Suc n) \<and> norm (Z s w) \<le> real (Suc n)"
 proof -
-  have c: "AE w in M. continuous_on {0..T} (\<lambda>u. Y u w)" "AE w in M. continuous_on {0..T} (\<lambda>u. Z u w)"
-    using Y Z by (blast elim: ito_local_strong_solution_onE)+
   show ?thesis using c
   proof eventually_elim
     fix w assume Yc: "continuous_on {0..T} (\<lambda>u. Y u w)" and Zc: "continuous_on {0..T} (\<lambda>u. Z u w)"
-    let ?R = "\<lambda>u. max \<bar>Y u w\<bar> \<bar>Z u w\<bar>"
+    let ?R = "\<lambda>u. max (norm (Y u w)) (norm (Z u w))"
     have Rc: "continuous_on {0..T} ?R" by (intro continuous_intros Yc Zc)
     show "\<forall>n. \<forall>s\<in>{0<..T}. ennreal s \<le> lsde_pair_stop Y Z n w \<longrightarrow>
-      \<bar>Y s w\<bar> \<le> real (Suc n) \<and> \<bar>Z s w\<bar> \<le> real (Suc n)"
+      norm (Y s w) \<le> real (Suc n) \<and> norm (Z s w) \<le> real (Suc n)"
     proof (intro allI ballI impI)
       fix n s assume s: "s \<in> {0<..T}" and active: "ennreal s \<le> lsde_pair_stop Y Z n w"
       have "?R s \<le> real (Suc n)"
@@ -927,22 +872,20 @@ proof -
         from order_trans[OF active hit] have le: "s \<le> ?v" by (simp only: ennreal_le_iff[OF v0])
         show False by (rule notE[OF not_le[THEN iffD2, OF v(2)] le])
       qed
-      then show "\<bar>Y s w\<bar> \<le> real (Suc n) \<and> \<bar>Z s w\<bar> \<le> real (Suc n)" by simp
+      then show "norm (Y s w) \<le> real (Suc n) \<and> norm (Z s w) \<le> real (Suc n)" by simp
     qed
   qed
 qed
 
 lemma lsde_pair_stop_covers:
-  assumes Y: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Y"
-    and Z: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b' \<sigma>' Z"
+  fixes Y Z :: "real \<Rightarrow> 'a \<Rightarrow> 'v::real_normed_vector"
+  assumes c: "AE w in M. continuous_on {0..T} (\<lambda>u. Y u w)" "AE w in M. continuous_on {0..T} (\<lambda>u. Z u w)"
   shows "AE w in M. \<exists>N. \<forall>n\<ge>N. ennreal T < lsde_pair_stop Y Z n w"
 proof -
-  have c: "AE w in M. continuous_on {0..T} (\<lambda>u. Y u w)" "AE w in M. continuous_on {0..T} (\<lambda>u. Z u w)"
-    using Y Z by (blast elim: ito_local_strong_solution_onE)+
   show ?thesis using c
   proof eventually_elim
     fix w assume Yc: "continuous_on {0..T} (\<lambda>u. Y u w)" and Zc: "continuous_on {0..T} (\<lambda>u. Z u w)"
-    let ?R = "\<lambda>u. max \<bar>Y u w\<bar> \<bar>Z u w\<bar>"
+    let ?R = "\<lambda>u. max (norm (Y u w)) (norm (Z u w))"
     have Rc: "continuous_on {0..T} ?R" by (intro continuous_intros Yc Zc)
     have ne: "{0..T} \<noteq> {}" and T: "T \<in> {0..T}" using horizon_nonnegative by simp_all
     obtain x where max: "\<And>u. u \<in> {0..T} \<Longrightarrow> ?R u \<le> ?R x"
@@ -1004,13 +947,14 @@ lemma lsde_cut_predictable:
   using predictable_ito_cutoff[OF \<rho> predictable_ito_horizon_cut[OF P]] by (simp only: case_prod_unfold)
 
 lemma lsde_cut_bound:
-  assumes act: "AE w in M. \<forall>s\<in>{0<..T}. ennreal s \<le> \<rho> w \<longrightarrow> \<bar>U s w\<bar> \<le> a"
+  fixes U :: "real \<Rightarrow> 'a \<Rightarrow> 'v::real_normed_vector"
+  assumes act: "AE w in M. \<forall>s\<in>{0<..T}. ennreal s \<le> \<rho> w \<longrightarrow> norm (U s w) \<le> a"
     and H: "AE w in M. \<forall>s\<in>{0..T}. H s w = c s (U s w)"
-    and growth: "\<forall>s\<in>{0..T}. \<forall>x. \<bar>c s x\<bar> \<le> K * (1 + \<bar>x\<bar>)" and a: "0 \<le> a"
+    and growth: "\<forall>s\<in>{0..T}. \<forall>x. \<bar>c s x\<bar> \<le> K * (1 + norm x)" and a: "0 \<le> a" and K: "0 \<le> K"
   shows "AE w in M. \<forall>s\<in>{0..T}. \<bar>lsde_cut \<rho> H s w\<bar> \<le> K * (1 + a)"
   using AE_space act H
 proof eventually_elim
-  fix w assume w: "w \<in> space M" and act: "\<forall>s\<in>{0<..T}. ennreal s \<le> \<rho> w \<longrightarrow> \<bar>U s w\<bar> \<le> a"
+  fix w assume w: "w \<in> space M" and act: "\<forall>s\<in>{0<..T}. ennreal s \<le> \<rho> w \<longrightarrow> norm (U s w) \<le> a"
     and h: "\<forall>s\<in>{0..T}. H s w = c s (U s w)"
   show "\<forall>s\<in>{0..T}. \<bar>lsde_cut \<rho> H s w\<bar> \<le> K * (1 + a)"
   proof
@@ -1018,38 +962,20 @@ proof eventually_elim
     show "\<bar>lsde_cut \<rho> H s w\<bar> \<le> K * (1 + a)"
     proof (cases "s \<in> {0<..T} \<and> ennreal s \<le> \<rho> w")
       case True
-      have "\<bar>H s w\<bar> \<le> K * (1 + \<bar>U s w\<bar>)" using h s growth by simp
+      have "\<bar>H s w\<bar> \<le> K * (1 + norm (U s w))" using h s growth by simp
       also have "\<dots> \<le> K * (1 + a)"
-      proof (rule mult_left_mono[OF _ constants_nonnegative(2)])
+      proof (rule mult_left_mono[OF _ K])
         have "s \<in> {0<..T}" "ennreal s \<le> \<rho> w" using True by simp_all
-        from bspec[OF act this(1)] this(2) show "1 + \<bar>U s w\<bar> \<le> 1 + a" by simp
+        from bspec[OF act this(1)] this(2) show "1 + norm (U s w) \<le> 1 + a" by simp
       qed
       finally show ?thesis unfolding lsde_cut_apply[OF w] if_P[OF True] .
     next
       case False
       then show ?thesis unfolding lsde_cut_apply[OF w] if_not_P[OF False]
-        using constants_nonnegative(2) a by (simp add: mult_nonneg_nonneg)
+        using K a by (simp add: mult_nonneg_nonneg)
     qed
   qed
 qed
-
-lemma lsde_state_version:
-  fixes c :: "real \<Rightarrow> real \<Rightarrow> real"
-  assumes ad: "adapted_on {0..T} F Z borel" and cont: "AE w in M. continuous_on {0..T} (\<lambda>s. Z s w)"
-    and c1: "\<And>x. (\<lambda>t. c t x) \<in> borel_measurable borel"
-    and c2: "\<And>t x y. t \<in> {0..T} \<Longrightarrow> \<bar>c t x - c t y\<bar> \<le> L * \<bar>x-y\<bar>"
-  obtains B where "predictable_process M F 0 B" "AE w in M. \<forall>s\<in>{0..T}. B s w = c s (Z s w)"
-proof -
-  obtain V where V: "predictable_process M F 0 V" and eq: "AE w in M. \<forall>s\<in>{0..T}. V s w = Z s w"
-    by (rule ito_predictable_state_on[OF horizon_nonnegative ad cont]) blast
-  let ?c = "\<lambda>s x. if s \<in> {0..T} then c s x else 0"
-  have joint: "case_prod ?c \<in> borel_measurable borel"
-    by (rule ito_coefficient_joint_borel_on[OF c1 c2 constants_nonnegative(1)])
-  have B: "predictable_process M F 0 (\<lambda>s w. ?c s (V s w))"
-    by (rule predictable_process.compose_predictable[OF V afp.measurable_predictable_sigma_fst' joint])
-  show thesis by (rule that[OF B]) (use eq in \<open>eventually_elim, auto\<close>)
-qed
-
 
 lemma lsde_energy_AE:
   fixes H G :: "real \<Rightarrow> 'a \<Rightarrow> real"
@@ -1159,6 +1085,83 @@ proof -
     unfolding set_lebesgue_integral_def by (rule integral_cong_AE[OF m1 m2 ae])
 qed
 
+end
+
+context brownian_picard
+begin
+
+text \<open>The key localisation lemma.  @{term Y} solves the Picard SDE with
+  globally Lipschitz coefficients @{term b}, @{term \<sigma>}; @{term Z} solves an
+  SDE with arbitrary coefficients @{term b'}, @{term \<sigma>'} that coincide with
+  @{term b}, @{term \<sigma>} along @{term Z} strictly before the stopping time
+  @{term \<tau>}.  Then the two agree up to and including @{term \<tau>}.  With
+  @{term "\<tau> = (\<lambda>_. \<infinity>)"} and @{term "b' = b"} this is
+  @{thm [source] brownian_local_strong_solution_on_unique}.
+
+  Proof sketch (long; template: @{thm [source] brownian_stopped_difference_equation},
+  @{thm [source] brownian_stopped_difference_prefix_estimate} and
+  @{thm [source] brownian_local_strong_solution_on_unique}).
+  Put @{text "\<rho>\<^sub>n w = min (\<tau> w) (brownian_common_state_stop Y Z n w)"}; it is
+  a stopping time by @{thm [source] ito_stopping_time_min} and
+  @{thm [source] brownian_common_state_stop_stopping} (the latter only uses
+  adaptedness of both processes, so it applies verbatim to @{term Z} although
+  @{term Z} solves another SDE; if needed restate it for two arbitrary
+  adapted processes).
+  (1) Re-run @{thm [source] brownian_stopped_difference_equation} with
+  @{text "\<rho>\<^sub>n"} in place of the common stop: the stopped difference
+  @{text "Y(t\<and>\<rho>\<^sub>n) - Z(t\<and>\<rho>\<^sub>n)"} equals the Lebesgue integral of
+  @{text "1{s\<le>\<rho>\<^sub>n}(b s (Y s) - b' s (Z s))"} plus the Ito integral of
+  @{text "1{s\<le>\<rho>\<^sub>n}(P - Q')"}, where @{text Q'} is the predictable witness for
+  @{text "\<sigma>' s (Z s)"}.  The cut-offs are formed with
+  @{const ito_cutoff} and @{const ito_stop_event}; predictability is
+  @{thm [source] predictable_ito_cutoff}, and stopping the integrals is
+  @{thm [source] ito_driver.ito_stopped_driver} / @{thm [source] ito_horizon.stopped_bracket_energy_cutoff_L2}.
+  (2) By @{text agree}, for almost every @{term w} the integrands
+  @{text "b' s (Z s w)"} and @{text "b s (Z s w)"} (and the diffusion ones)
+  differ on @{text "{s. s \<le> \<rho>\<^sub>n w}"} only at @{text "s = \<tau> w"}, a Lebesgue-null
+  set of times.  Hence the drift integrals coincide pathwise
+  (@{thm [source] set_lebesgue_integral_cong_AE}) and the cut-off diffusion
+  integrands coincide almost everywhere for the bracket energy measure
+  (@{thm [source] ito_horizon.bracket_energy_AE_from_samples}), so the
+  stopped Ito integrals agree (uniqueness of the integral class, e.g.
+  @{thm [source] ito_horizon.ito_sde_integral_witness_unique}).
+  So the stopped difference only involves @{text "b(Y) - b(Z)"} and
+  @{text "\<sigma>(Y) - \<sigma>(Z)"}, which are bounded by @{text "L \<bar>Y - Z\<bar>"}
+  (@{thm [source] state_lipschitz}).
+  (3) The S2 estimate and Gronwall step are then literally those of
+  @{thm [source] brownian_stopped_difference_prefix_estimate} and
+  @{thm [source] brownian_local_strong_solution_on_unique}: the stopped
+  difference vanishes almost surely on @{text "{0..T}"} for every @{term n}.
+  (4) Let @{term n} grow with @{thm [source] brownian_common_state_stop_covers_prefixes}:
+  almost surely @{text "Y (min t \<tau>) = Z (min t \<tau>)"} for all
+  @{text "t \<in> {0..T}"}, which gives the claim for @{text "ennreal t \<le> \<tau> w"}.
+  Difficulty: high (several hundred lines, mostly adapted copies of the
+  template proofs; generalising the template lemmas to an extra stopping
+  time and to different coefficients for the second process is the cleanest
+  route).\<close>
+
+context
+  fixes b' \<sigma>' :: "real \<Rightarrow> real \<Rightarrow> real"
+begin
+
+lemma lsde_state_version:
+  fixes c :: "real \<Rightarrow> real \<Rightarrow> real"
+  assumes ad: "adapted_on {0..T} F Z borel" and cont: "AE w in M. continuous_on {0..T} (\<lambda>s. Z s w)"
+    and c1: "\<And>x. (\<lambda>t. c t x) \<in> borel_measurable borel"
+    and c2: "\<And>t x y. t \<in> {0..T} \<Longrightarrow> \<bar>c t x - c t y\<bar> \<le> L * \<bar>x-y\<bar>"
+  obtains B where "predictable_process M F 0 B" "AE w in M. \<forall>s\<in>{0..T}. B s w = c s (Z s w)"
+proof -
+  obtain V where V: "predictable_process M F 0 V" and eq: "AE w in M. \<forall>s\<in>{0..T}. V s w = Z s w"
+    by (rule ito_predictable_state_on[OF horizon_nonnegative ad cont]) blast
+  let ?c = "\<lambda>s x. if s \<in> {0..T} then c s x else 0"
+  have joint: "case_prod ?c \<in> borel_measurable borel"
+    by (rule ito_coefficient_joint_borel_on[OF c1 c2 constants_nonnegative(1)])
+  have B: "predictable_process M F 0 (\<lambda>s w. ?c s (V s w))"
+    by (rule predictable_process.compose_predictable[OF V afp.measurable_predictable_sigma_fst' joint])
+  show thesis by (rule that[OF B]) (use eq in \<open>eventually_elim, auto\<close>)
+qed
+
+
 lemma lsde_stopped_difference_equation:
   fixes \<rho> \<tau> :: "'a \<Rightarrow> ennreal" and a :: real
   assumes Y: "ito_local_strong_solution_on M F X (\<lambda>t _. t) T \<xi> b \<sigma> Y"
@@ -1200,14 +1203,15 @@ proof -
   obtain Q where Q: "predictable_process M F 0 Q" "AE w in M. \<forall>s\<in>{0..T}. Q s w = \<sigma> s (Z s w)"
     by (rule lsde_state_version[OF adZ time_borel(2) state_lipschitz(2)]) blast
   note P = ito_local_sde_integral_witnessD[OF J] and Q' = ito_local_sde_integral_witnessD[OF I]
-  have gb: "\<forall>s\<in>{0..T}. \<forall>x. \<bar>b s x\<bar> \<le> K * (1 + \<bar>x\<bar>)" using state_growth by blast
-  have gs: "\<forall>s\<in>{0..T}. \<forall>x. \<bar>\<sigma> s x\<bar> \<le> K * (1 + \<bar>x\<bar>)" using state_growth by blast
-  have actY: "AE w in M. \<forall>s\<in>{0<..T}. ennreal s \<le> \<rho> w \<longrightarrow> \<bar>Y s w\<bar> \<le> a" using act by eventually_elim blast
-  have actZ: "AE w in M. \<forall>s\<in>{0<..T}. ennreal s \<le> \<rho> w \<longrightarrow> \<bar>Z s w\<bar> \<le> a" using act by eventually_elim blast
-  have bB: "AE w in M. \<forall>s\<in>{0..T}. \<bar>?C B s w\<bar> \<le> K * (1 + a)" by (rule lsde_cut_bound[OF actY B(2) gb a])
-  have bE: "AE w in M. \<forall>s\<in>{0..T}. \<bar>?C E s w\<bar> \<le> K * (1 + a)" by (rule lsde_cut_bound[OF actZ E(2) gb a])
-  have bP: "AE w in M. \<forall>s\<in>{0..T}. \<bar>?C P s w\<bar> \<le> K * (1 + a)" by (rule lsde_cut_bound[OF actY P(2) gs a])
-  have bQ: "AE w in M. \<forall>s\<in>{0..T}. \<bar>?C Q s w\<bar> \<le> K * (1 + a)" by (rule lsde_cut_bound[OF actZ Q(2) gs a])
+  have gb: "\<forall>s\<in>{0..T}. \<forall>x. \<bar>b s x\<bar> \<le> K * (1 + norm x)" using state_growth by simp
+  have gs: "\<forall>s\<in>{0..T}. \<forall>x. \<bar>\<sigma> s x\<bar> \<le> K * (1 + norm x)" using state_growth by simp
+  have actY: "AE w in M. \<forall>s\<in>{0<..T}. ennreal s \<le> \<rho> w \<longrightarrow> norm (Y s w) \<le> a" using act by eventually_elim simp
+  have actZ: "AE w in M. \<forall>s\<in>{0<..T}. ennreal s \<le> \<rho> w \<longrightarrow> norm (Z s w) \<le> a" using act by eventually_elim simp
+  note K0 = constants_nonnegative(2)
+  have bB: "AE w in M. \<forall>s\<in>{0..T}. \<bar>?C B s w\<bar> \<le> K * (1 + a)" by (rule lsde_cut_bound[OF actY B(2) gb a K0])
+  have bE: "AE w in M. \<forall>s\<in>{0..T}. \<bar>?C E s w\<bar> \<le> K * (1 + a)" by (rule lsde_cut_bound[OF actZ E(2) gb a K0])
+  have bP: "AE w in M. \<forall>s\<in>{0..T}. \<bar>?C P s w\<bar> \<le> K * (1 + a)" by (rule lsde_cut_bound[OF actY P(2) gs a K0])
+  have bQ: "AE w in M. \<forall>s\<in>{0..T}. \<bar>?C Q s w\<bar> \<le> K * (1 + a)" by (rule lsde_cut_bound[OF actZ Q(2) gs a K0])
   have diff_bound: "\<And>x y d :: real. \<bar>x\<bar> \<le> d \<Longrightarrow> \<bar>y\<bar> \<le> d \<Longrightarrow> \<bar>x - y\<bar> \<le> 2 * d"
     using abs_triangle_ineq4 by (metis abs_triangle_ineq4 add_mono mult_2 order_trans)
   have dB: "AE w in M. \<forall>s\<in>{0..T}. \<bar>?C B s w - ?C E s w\<bar> \<le> 2 * (K * (1 + a))"
@@ -1582,13 +1586,17 @@ lemma brownian_local_solution_agree_until:
   shows "AE w in M. \<forall>t\<in>{0..T}. ennreal t \<le> \<tau> w \<longrightarrow> Y t w = Z t w"
 proof -
   let ?\<rho> = "\<lambda>n w. min (\<tau> w) (lsde_pair_stop Y Z n w)"
+  have adY: "adapted_on {0..T} F Y borel" and cY: "AE w in M. continuous_on {0..T} (\<lambda>u. Y u w)"
+    using Y by (blast elim: ito_local_strong_solution_onE)+
+  have adZ: "adapted_on {0..T} F Z borel" and cZ: "AE w in M. continuous_on {0..T} (\<lambda>u. Z u w)"
+    using Z by (blast elim: ito_local_strong_solution_onE)+
   have stopY: "\<And>n. ito_stopping_time M F (lsde_pair_stop Y Z n)"
-    using lsde_pair_stop_stopping[OF Y Z] by blast
+    using lsde_pair_stop_stopping[OF adY adZ] by blast
   have \<rho>: "\<And>n. ito_stopping_time M F (?\<rho> n)"
     by (rule ito_stopping_time_min[OF \<tau> stopY])
   have active: "AE w in M. \<forall>n. \<forall>s\<in>{0<..T}. ennreal s \<le> ?\<rho> n w \<longrightarrow>
       \<bar>Y s w\<bar> \<le> real (Suc n) \<and> \<bar>Z s w\<bar> \<le> real (Suc n)"
-    using lsde_pair_stop_active[OF Y Z] by eventually_elim (auto simp: min_le_iff_disj)
+    using lsde_pair_stop_active[OF cY cZ] by eventually_elim (auto simp: min_le_iff_disj)
   have stopped: "AE w in M. \<forall>t\<in>{0..T}. Y (ito_stop (?\<rho> n) t w) w = Z (ito_stop (?\<rho> n) t w) w"
     for n :: nat
   proof -
@@ -1644,7 +1652,7 @@ proof -
   qed
   have "AE w in M. \<forall>n::nat. \<forall>t\<in>{0..T}. Y (ito_stop (?\<rho> n) t w) w = Z (ito_stop (?\<rho> n) t w) w"
     unfolding AE_all_countable by (rule allI stopped)+
-  with lsde_pair_stop_covers[OF Y Z] show ?thesis
+  with lsde_pair_stop_covers[OF cY cZ] show ?thesis
   proof eventually_elim
     fix w assume stopped: "\<forall>n::nat. \<forall>t\<in>{0..T}. Y (ito_stop (?\<rho> n) t w) w = Z (ito_stop (?\<rho> n) t w) w"
       and covers: "\<exists>N. \<forall>n\<ge>N. ennreal T < lsde_pair_stop Y Z n w"
@@ -1734,7 +1742,7 @@ text \<open>Adapted processes with every path continuous on @{text "[0,\<infinit
   (@{thm [source] borel_measurable_LIMSEQ_real}).\<close>
 
 lemma ito_continuous_adapted_progressive:
-  fixes Y :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  fixes Y :: "real \<Rightarrow> 'a \<Rightarrow> 'b::{second_countable_topology,banach}"
   assumes "adapted F Y borel" "\<And>w. w \<in> space M \<Longrightarrow> continuous_on {0..} (\<lambda>t. Y t w)"
   shows "progressive_process M F 0 Y"
 proof -
@@ -1752,12 +1760,13 @@ text \<open>Gluing a family of processes @{term "Y n"} along increasing stops
   stops, so the glued path is frozen at its left limit when that exists.\<close>
 
 definition ito_lsde_glue ::
-  "(nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real) \<Rightarrow> (nat \<Rightarrow> 'a \<Rightarrow> ennreal) \<Rightarrow> ('a \<Rightarrow> real) \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" where
+  "(nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::t2_space) \<Rightarrow> (nat \<Rightarrow> 'a \<Rightarrow> ennreal) \<Rightarrow> ('a \<Rightarrow> 'v) \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v" where
   "ito_lsde_glue Y \<tau> \<xi> t w =
     (if convergent (\<lambda>n. Y n (ito_stop (\<tau> n) t w) w)
      then Topological_Spaces.lim (\<lambda>n. Y n (ito_stop (\<tau> n) t w) w) else \<xi> w)"
 
 lemma ito_lsde_glue_eq:
+  fixes Y :: "nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::t2_space"
   assumes cons: "\<And>m t. n \<le> m \<Longrightarrow> 0 \<le> t \<Longrightarrow> ennreal t \<le> \<tau> n w \<Longrightarrow> Y m t w = Y n t w"
     and mono: "\<And>m. n \<le> m \<Longrightarrow> \<tau> n w \<le> \<tau> m w"
     and t: "0 \<le> t" "ennreal t \<le> \<tau> n w"
@@ -1821,7 +1830,7 @@ text \<open>Gluing adapted continuous processes along stopping times gives a
   measurable.\<close>
 
 lemma ito_lsde_glue_progressive:
-  fixes Yn :: "nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+  fixes Yn :: "nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::{second_countable_topology,banach}"
   assumes ad: "\<And>n. adapted F (Yn n) borel"
     and cont: "\<And>n w. w \<in> space M \<Longrightarrow> continuous_on {0..} (\<lambda>t. Yn n t w)"
     and stop: "\<And>n. ito_stopping_time M F (\<tau> n)"
@@ -1875,7 +1884,7 @@ text \<open>If two paths agree up to a time @{term R} and the exit time of the
   the same exit time.  No regularity of the first path is needed.\<close>
 
 lemma ito_exit_time_agree:
-  fixes Ya Yb :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  fixes Ya Yb :: "real \<Rightarrow> 'a \<Rightarrow> 'v::metric_space"
   assumes cont: "continuous_on {0..} (\<lambda>t. Yb t w)" and U: "open U"
     and eq: "\<And>t. 0 \<le> t \<Longrightarrow> ennreal t \<le> R \<Longrightarrow> Ya t w = Yb t w"
     and le: "ito_exit_time Yb U w \<le> R"
@@ -1912,7 +1921,8 @@ next
   ultimately show ?thesis by (rule antisym)
 qed
 
-definition ito_lsde_tau :: "real set \<Rightarrow> (nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real) \<Rightarrow> nat \<Rightarrow> 'a \<Rightarrow> ennreal" where
+definition ito_lsde_tau ::
+  "'v::{real_normed_vector,heine_borel} set \<Rightarrow> (nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v) \<Rightarrow> nat \<Rightarrow> 'a \<Rightarrow> ennreal" where
   "ito_lsde_tau G Yn n = ito_exit_time (Yn n) (ito_lsde_exhaust G n)"
 
 text \<open>The pathwise situation at one sample point @{term w}: continuous paths
@@ -1920,8 +1930,8 @@ text \<open>The pathwise situation at one sample point @{term w}: continuous pat
   to the exit time of the earlier one from the @{term n}-th exhaustion set.\<close>
 
 locale ito_lsde_path =
-  fixes G :: "real set" and \<xi> :: "'a \<Rightarrow> real" and K :: "real set" and
-    Yn :: "nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and w :: 'a
+  fixes G :: "'v::{real_normed_vector,heine_borel} set" and \<xi> :: "'a \<Rightarrow> 'v" and K :: "'v set" and
+    Yn :: "nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v" and w :: 'a
   assumes G: "open G" and K: "compact K" "K \<subseteq> G" "\<xi> w \<in> K"
     and cont: "\<And>n. continuous_on {0..} (\<lambda>t. Yn n t w)"
     and init: "\<And>n. Yn n 0 w = \<xi> w"
@@ -2204,7 +2214,7 @@ proof -
     then have "Yn ?n (a ?n) w \<in> Gn ?n"
       using m ito_lsde_exhaust_mono[of m ?n G] Yg_a by auto
     moreover have "Yn ?n (a ?n) w \<notin> Gn ?n"
-      using ito_exit_time_exits[where Y = "Yn ?n" and G = "Gn ?n" and w = w] cont open_ito_lsde_exhaust tfin
+      using ito_exit_time_exits[where Y = "Yn ?n" and G = "Gn ?n" and w = w] cont open_ito_lsde_exhaust[of G] tfin
       by (simp add: ito_lsde_tau_def a_def)
     ultimately show False by blast
   qed
@@ -2281,7 +2291,7 @@ lemma ito_exit_time_cong:
   unfolding ito_exit_time_INF using assms by (intro INF_cong) auto
 
 lemma ito_lsde_glued_props:
-  fixes Yn :: "nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and Y :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  fixes Yn :: "nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::{real_normed_vector,heine_borel}" and Y :: "real \<Rightarrow> 'a \<Rightarrow> 'v"
     and \<zeta> :: "'a \<Rightarrow> ennreal"
   assumes G: "open G" and K: "compact K" "K \<subseteq> G" "\<And>w. \<xi> w \<in> K"
     and path: "\<forall>w\<in>B. ito_lsde_path G \<xi> K Yn w"
@@ -2771,7 +2781,7 @@ text \<open>Uniqueness.  Proof sketch (medium): for each @{text n} let
   @{text "exit(Y,U\<^sub>n)"}.  Countably many null sets.\<close>
 
 lemma ito_lsde_exit_le_aux:
-  fixes Y Y' Z :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  fixes Y Y' Z :: "real \<Rightarrow> 'a \<Rightarrow> 'v::metric_space"
   assumes U: "open U"
     and e1: "\<And>t. 0 \<le> t \<Longrightarrow> ennreal t \<le> ito_exit_time Y U w \<Longrightarrow> Y t w = Z t w"
     and e2: "\<And>t. 0 \<le> t \<Longrightarrow> ennreal t \<le> ito_exit_time Y' U w \<Longrightarrow> Y' t w = Z t w"

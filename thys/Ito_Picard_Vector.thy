@@ -853,74 +853,64 @@ proof -
   qed
 qed
 
-lemma brownian_md_lipschitz_estimates:
-  fixes g :: "real \<Rightarrow> 'v \<Rightarrow> 'v" and H :: "'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
-  assumes Y: "Y \<in> picard_S2v_space" and Z: "Z \<in> picard_S2v_space" and u: "u \<in> {0..T}"
+text \<open>Energy estimate for a family of integrands whose squared Euclidean norm is
+  dominated by @{term "L * norm (G t w)"} for a process @{term G} in the vector S2 space.\<close>
+
+lemma brownian_md_energy_estimate:
+  fixes G :: "real \<Rightarrow> 'a \<Rightarrow> 'v" and H :: "'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes G: "G \<in> picard_S2v_space" and u: "u \<in> {0..T}"
     and H: "\<And>c. c \<in> Basis \<Longrightarrow> predictable_process M F 0 (H c)"
-    and eq: "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..T}. H c t w = g t (Y t w) \<bullet> c - g t (Z t w) \<bullet> c"
-    and lip: "\<And>t x y. t \<in> {0..T} \<Longrightarrow> norm (g t x - g t y) \<le> L * norm (x - y)"
+    and bd: "AE w in M. \<forall>t\<in>{0..T}. (\<Sum>c\<in>Basis. (H c t w)^2) \<le> (L * norm (G t w))^2"
   shows "\<And>c. c \<in> Basis \<Longrightarrow> case_prod (H c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) u)"
-    and "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> L * ito_S2v_sup u (\<lambda>t w. Y t w - Z t w) w"
+    and "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> L * ito_S2v_sup u G w"
     and "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u)
-      \<le> L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s (\<lambda>t w. Y t w - Z t w))"
+      \<le> L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s G)"
 proof -
   have u0: "0 \<le> u" and sub: "{0..u} \<subseteq> {0..T}" using u by auto
   interpret u: brownian_horizon W F u
     by (rule brownian_horizon.intro[OF brownian_horizon.axioms(1)[OF brownian_horizon_axioms]])
       (rule brownian_horizon_axioms.intro[OF u0])
-  let ?G = "\<lambda>t w. Y t w - Z t w"
-  let ?C = "\<lambda>w. L * ito_S2v_sup u ?G w"
-  note g2 = ito_S2v_diff[OF horizon_nonnegative Y Z]
-  note gu = ito_S2v_space_prefix[OF u g2]
+  let ?C = "\<lambda>w. L * ito_S2v_sup u G w"
+  note gu = ito_S2v_space_prefix[OF u G]
   have c2: "integrable M (\<lambda>w. (?C w)^2)"
     using ito_S2v_sup_L2[OF gu] by (simp add: ito_L2_space_iff power_mult_distrib)
-  have le: "AE w in M. \<forall>t\<in>{0..u}. norm (?G t w) \<le> ito_S2v_sup u ?G w"
+  have le: "AE w in M. \<forall>t\<in>{0..u}. norm (G t w) \<le> ito_S2v_sup u G w"
     by (rule ito_S2v_value_le[OF gu]) (use u0 in simp)
-  have eqall: "AE w in M. \<forall>c\<in>Basis. \<forall>t\<in>{0..T}. H c t w = g t (Y t w) \<bullet> c - g t (Z t w) \<bullet> c"
-    by (rule AE_finite_allI[OF finite_Basis]) (rule eq)
-  have nl: "norm (g t (Y t w) - g t (Z t w)) \<le> L * norm (?G t w)" if "t \<in> {0..u}" for t w
-    using lip[of t] that sub by auto
+  have each: "\<bar>H c t w\<bar> \<le> L * norm (G t w)"
+    if c: "c \<in> Basis" and s: "(\<Sum>c\<in>Basis. (H c t w)^2) \<le> (L * norm (G t w))^2" for c t w
+  proof (rule power2_le_imp_le)
+    have "(H c t w)^2 \<le> (\<Sum>c\<in>Basis. (H c t w)^2)"
+      by (rule member_le_sum[OF c]) simp_all
+    then show "\<bar>H c t w\<bar>^2 \<le> (L * norm (G t w))^2" using s by simp
+    show "0 \<le> L * norm (G t w)" using constants_nonnegative(1) by simp
+  qed
   show bnd: "AE w in M. \<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> ?C w" if c: "c \<in> Basis" for c
-    using eqall le
+    using bd le
   proof eventually_elim
-    fix w assume e: "\<forall>c\<in>Basis. \<forall>t\<in>{0..T}. H c t w = g t (Y t w) \<bullet> c - g t (Z t w) \<bullet> c"
-      and l: "\<forall>t\<in>{0..u}. norm (?G t w) \<le> ito_S2v_sup u ?G w"
+    fix w assume e: "\<forall>t\<in>{0..T}. (\<Sum>c\<in>Basis. (H c t w)^2) \<le> (L * norm (G t w))^2"
+      and l: "\<forall>t\<in>{0..u}. norm (G t w) \<le> ito_S2v_sup u G w"
     show "\<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> ?C w"
     proof
       fix t assume t: "t \<in> {0..u}"
-      have "\<bar>H c t w\<bar> = \<bar>(g t (Y t w) - g t (Z t w)) \<bullet> c\<bar>"
-        using e c t sub by (auto simp: inner_diff_left)
-      also have "\<dots> \<le> norm (g t (Y t w) - g t (Z t w))" by (rule Basis_le_norm[OF c])
-      also have "\<dots> \<le> L * norm (?G t w)" by (rule nl[OF t])
+      have "\<bar>H c t w\<bar> \<le> L * norm (G t w)" using each[OF c] e t sub by blast
       also have "\<dots> \<le> ?C w" by (intro mult_left_mono constants_nonnegative(1) bspec[OF l t])
       finally show "\<bar>H c t w\<bar> \<le> ?C w" .
     qed
   qed
   show L2: "case_prod (H c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) u)" if c: "c \<in> Basis" for c
     by (rule u.brownian_predictable_L2_bound(1)[OF H[OF c] c2 bnd[OF c]])
-  have hsq: "AE w in M. \<forall>t\<in>{0..u}. (\<Sum>c\<in>Basis. (H c t w)^2) \<le> L^2 * (norm (?G t w))^2"
-    using eqall
-  proof eventually_elim
-    fix w assume e: "\<forall>c\<in>Basis. \<forall>t\<in>{0..T}. H c t w = g t (Y t w) \<bullet> c - g t (Z t w) \<bullet> c"
-    show "\<forall>t\<in>{0..u}. (\<Sum>c\<in>Basis. (H c t w)^2) \<le> L^2 * (norm (?G t w))^2"
-    proof
-      fix t assume t: "t \<in> {0..u}"
-      have "(\<Sum>c\<in>Basis. (H c t w)^2) = (norm (g t (Y t w) - g t (Z t w)))^2"
-        unfolding norm_sq_Basis using e t sub by (intro sum.cong refl) (auto simp: inner_diff_left)
-      also have "\<dots> \<le> (L * norm (?G t w))^2" by (rule power_mono[OF nl[OF t] norm_ge_zero])
-      finally show "(\<Sum>c\<in>Basis. (H c t w)^2) \<le> L^2 * (norm (?G t w))^2" by (simp add: power_mult_distrib)
-    qed
-  qed
+  have hsq: "AE w in M. \<forall>t\<in>{0..u}. (\<Sum>c\<in>Basis. (H c t w)^2) \<le> L^2 * (norm (G t w))^2"
+    using bd by eventually_elim (use sub in \<open>auto simp: power_mult_distrib\<close>)
   have sq1: "set_integrable lborel {0<..u} (\<lambda>s. \<integral>w. (H c s w)^2 \<partial>M)"
     and sq3: "(\<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u) =
       (LINT s:{0<..u}|lborel. \<integral>w. (H c s w)^2 \<partial>M)" if c: "c \<in> Basis" for c
     using u.brownian_predictable_square_integrals[OF H[OF c] L2[OF c]] by blast+
-  have mi: "set_integrable lborel {0<..u} (\<lambda>s. L^2 * ito_S2v_moment M s ?G)"
-    by (rule set_integrable_subset[OF set_integrable_mult_right[OF ito_S2v_moment_integrable[OF g2 u]]]) auto
+  have mi: "set_integrable lborel {0<..u} (\<lambda>s. L^2 * ito_S2v_moment M s G)"
+    by (rule set_integrable_subset[OF set_integrable_mult_right[OF ito_S2v_moment_integrable[OF G u]]]) auto
   have "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u) =
       (LINT s:{0<..u}|lborel. \<Sum>c\<in>Basis. \<integral>w. (H c s w)^2 \<partial>M)"
     by (simp add: sq3 set_integral_sum_finite[OF sq1])
-  also have "\<dots> \<le> (LINT s:{0<..u}|lborel. L^2 * ito_S2v_moment M s ?G)"
+  also have "\<dots> \<le> (LINT s:{0<..u}|lborel. L^2 * ito_S2v_moment M s G)"
   proof (rule set_integral_mono[OF set_integrable_sum_finite[OF sq1] mi])
     fix s assume s: "s \<in> {0<..u}"
     then have s0: "0 \<le> s" and su: "s \<in> {0..u}" and sT: "s \<in> {0..T}" using sub by auto
@@ -937,20 +927,57 @@ proof -
         using bnd[OF c] by eventually_elim
           (use su in \<open>auto simp: abs_le_square_iff[symmetric] real_norm_def abs_of_nonneg mult_nonneg_nonneg constants_nonnegative(1)\<close>)
     qed
-    note ex = ito_S2v_expectation_le[OF g2 sT]
+    note ex = ito_S2v_expectation_le[OF G sT]
     have "(\<Sum>c\<in>Basis. \<integral>w. (H c s w)^2 \<partial>M) = (\<integral>w. (\<Sum>c\<in>Basis. (H c s w)^2) \<partial>M)"
       by (rule Bochner_Integration.integral_sum[symmetric]) (rule ih)
-    also have "\<dots> \<le> (\<integral>w. L^2 * (norm (?G s w))^2 \<partial>M)"
+    also have "\<dots> \<le> (\<integral>w. L^2 * (norm (G s w))^2 \<partial>M)"
       by (rule integral_mono_AE[OF Bochner_Integration.integrable_sum[OF ih]])
         (use ex(1) hsq su in \<open>auto elim: eventually_mono\<close>)
-    also have "\<dots> \<le> L^2 * ito_S2v_moment M s ?G"
+    also have "\<dots> \<le> L^2 * ito_S2v_moment M s G"
       using mult_left_mono[OF ex(2) zero_le_power2[of L]] by simp
-    finally show "(\<Sum>c\<in>Basis. \<integral>w. (H c s w)^2 \<partial>M) \<le> L^2 * ito_S2v_moment M s ?G" .
+    finally show "(\<Sum>c\<in>Basis. \<integral>w. (H c s w)^2 \<partial>M) \<le> L^2 * ito_S2v_moment M s G" .
   qed
-  also have "\<dots> = L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s ?G)"
-    by (simp add: set_integral_mult_right ito_S2v_moment_closed_prefix[OF g2 u])
+  also have "\<dots> = L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s G)"
+    by (simp add: set_integral_mult_right ito_S2v_moment_closed_prefix[OF G u])
   finally show "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u)
-      \<le> L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s ?G)" .
+      \<le> L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s G)" .
+qed
+
+lemma brownian_md_lipschitz_estimates:
+  fixes g :: "real \<Rightarrow> 'v \<Rightarrow> 'v" and H :: "'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes Y: "Y \<in> picard_S2v_space" and Z: "Z \<in> picard_S2v_space" and u: "u \<in> {0..T}"
+    and H: "\<And>c. c \<in> Basis \<Longrightarrow> predictable_process M F 0 (H c)"
+    and eq: "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..T}. H c t w = g t (Y t w) \<bullet> c - g t (Z t w) \<bullet> c"
+    and lip: "\<And>t x y. t \<in> {0..T} \<Longrightarrow> norm (g t x - g t y) \<le> L * norm (x - y)"
+  shows "\<And>c. c \<in> Basis \<Longrightarrow> case_prod (H c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) u)"
+    and "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> L * ito_S2v_sup u (\<lambda>t w. Y t w - Z t w) w"
+    and "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u)
+      \<le> L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s (\<lambda>t w. Y t w - Z t w))"
+proof -
+  note g2 = ito_S2v_diff[OF horizon_nonnegative Y Z]
+  have eqall: "AE w in M. \<forall>c\<in>Basis. \<forall>t\<in>{0..T}. H c t w = g t (Y t w) \<bullet> c - g t (Z t w) \<bullet> c"
+    by (rule AE_finite_allI[OF finite_Basis]) (rule eq)
+  have bd: "AE w in M. \<forall>t\<in>{0..T}. (\<Sum>c\<in>Basis. (H c t w)^2) \<le> (L * norm (Y t w - Z t w))^2"
+    using eqall
+  proof eventually_elim
+    fix w assume e: "\<forall>c\<in>Basis. \<forall>t\<in>{0..T}. H c t w = g t (Y t w) \<bullet> c - g t (Z t w) \<bullet> c"
+    show "\<forall>t\<in>{0..T}. (\<Sum>c\<in>Basis. (H c t w)^2) \<le> (L * norm (Y t w - Z t w))^2"
+    proof
+      fix t assume t: "t \<in> {0..T}"
+      have "(\<Sum>c\<in>Basis. (H c t w)^2) = (norm (g t (Y t w) - g t (Z t w)))^2"
+        unfolding norm_sq_Basis using e t by (intro sum.cong refl) (auto simp: inner_diff_left)
+      also have "\<dots> \<le> (L * norm (Y t w - Z t w))^2" by (rule power_mono[OF lip[OF t] norm_ge_zero])
+      finally show "(\<Sum>c\<in>Basis. (H c t w)^2) \<le> (L * norm (Y t w - Z t w))^2" .
+    qed
+  qed
+  note r = brownian_md_energy_estimate[OF g2 u H bd]
+  show "\<And>c. c \<in> Basis \<Longrightarrow> case_prod (H c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) u)"
+    by (rule r(1))
+  show "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> L * ito_S2v_sup u (\<lambda>t w. Y t w - Z t w) w"
+    by (rule r(2))
+  show "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u)
+      \<le> L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s (\<lambda>t w. Y t w - Z t w))"
+    by (rule r(3))
 qed
 
 

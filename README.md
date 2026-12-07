@@ -172,6 +172,7 @@ thys/
   Ito_Multi_Formula_Local.thy # local multivariate Itô formula (stages, one driver), dt-form drift, vector generator ito_generator_md, Brownian Dynkin formula
   Ito_S2_Vector.thy           # coordinatewise S^2 space for Euclidean-space-valued processes: moments, sup norms, completeness, Volterra iteration
   Ito_Picard_Vector.thy       # vector SDEs: multi-driver solution notion ito_strong_solution_md, Picard existence and pathwise uniqueness for Lipschitz coefficients (one Brownian driver), bridge to ito_vec_integral_rep
+  Ito_Local_Lipschitz_SDE_Vector.thy # vector locally Lipschitz SDEs (one driver): stopped-difference agreement, agree-until-exit, coordinatewise McShane cut-off, ito_lsde_solution_md existence/uniqueness; scalar = 1-d vector equation
 scripts/build.sh
 ```
 
