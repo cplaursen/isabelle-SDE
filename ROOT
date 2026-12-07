@@ -51,3 +51,4 @@ session Ito_Integral = Brownian_Motion +
     Ito_Dynkin_Vector
     Ito_Vector_Filtration_Transfer
     Ito_Param_Flow_Vector
+    Ito_Param_Ville_Random
