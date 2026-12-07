@@ -1,5 +1,5 @@
 theory Ito_Local_Lipschitz_SDE_Vector
-  imports Ito_Picard_Vector Ito_Local_Lipschitz_SDE
+  imports Ito_Picard_Vector Ito_Local_Lipschitz_SDE Ito_Local_Flow
 begin
 
 section \<open>Locally Lipschitz vector stochastic differential equations\<close>
@@ -1345,6 +1345,121 @@ proof -
     apply (rule that)
                apply assumption+
     done
+qed
+
+end
+
+subsection \<open>The scalar equation as an instance\<close>
+
+lemma ito_lsde_solution_md_real:
+  fixes Y :: "real \<Rightarrow> 'a \<Rightarrow> real" and \<xi> :: "'a \<Rightarrow> real" and b \<sigma> :: "real \<Rightarrow> real"
+  shows "ito_lsde_solution_md M F (\<lambda>_::unit. X) G \<xi> b (\<lambda>_. \<sigma>) Y \<zeta> \<longleftrightarrow>
+    ito_lsde_solution M F X G \<xi> b \<sigma> Y \<zeta>"
+proof -
+  have e: "(\<lambda>i (_::real). \<sigma>' i) = (\<lambda>_ _. \<sigma>' ())" for \<sigma>' :: "unit \<Rightarrow> real \<Rightarrow> real"
+    by (subst unit_fun_eq_md[of \<sigma>']) simp
+  have sol: "ito_strong_solution_md M F (\<lambda>_::unit. X) (\<lambda>_ t _. t) \<xi> (\<lambda>_. b') (\<lambda>_ _. s) Z \<longleftrightarrow>
+      ito_strong_solution M F X (\<lambda>t _. t) \<xi> (\<lambda>_. b') (\<lambda>_. s) Z" for b' s :: "real \<Rightarrow> real" and Z
+    by (rule ito_strong_solution_md_real)
+  have "(\<forall>U\<in>ito_lsde_inner G. \<forall>b' \<sigma>' L. L-lipschitz_on UNIV b' \<longrightarrow> (\<forall>i::unit. L-lipschitz_on UNIV (\<sigma>' i)) \<longrightarrow>
+      (\<forall>x\<in>U. b' x = b x \<and> (\<forall>i. \<sigma>' i x = \<sigma> x)) \<longrightarrow>
+      (\<exists>Z. ito_strong_solution_md M F (\<lambda>_::unit. X) (\<lambda>_ t _. t) \<xi> (\<lambda>_. b') (\<lambda>i _. \<sigma>' i) Z \<and>
+        (AE w in M. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time Y U w \<longrightarrow> Y t w = Z t w))) \<longleftrightarrow>
+    (\<forall>U\<in>ito_lsde_inner G. \<forall>b' \<sigma>' L. L-lipschitz_on UNIV b' \<longrightarrow> L-lipschitz_on UNIV \<sigma>' \<longrightarrow>
+      (\<forall>x\<in>U. b' x = b x \<and> \<sigma>' x = \<sigma> x) \<longrightarrow>
+      (\<exists>Z. ito_strong_solution M F X (\<lambda>t _. t) \<xi> (\<lambda>_. b') (\<lambda>_. \<sigma>') Z \<and>
+        (AE w in M. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time Y U w \<longrightarrow> Y t w = Z t w)))"
+  proof (intro iffI ballI allI impI)
+    fix U b' L and \<sigma>' :: "real \<Rightarrow> real"
+    assume h: "\<forall>U\<in>ito_lsde_inner G. \<forall>b' \<sigma>' L. L-lipschitz_on UNIV b' \<longrightarrow> (\<forall>i::unit. L-lipschitz_on UNIV (\<sigma>' i)) \<longrightarrow>
+      (\<forall>x\<in>U. b' x = b x \<and> (\<forall>i. \<sigma>' i x = \<sigma> x)) \<longrightarrow>
+      (\<exists>Z. ito_strong_solution_md M F (\<lambda>_::unit. X) (\<lambda>_ t _. t) \<xi> (\<lambda>_. b') (\<lambda>i _. \<sigma>' i) Z \<and>
+        (AE w in M. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time Y U w \<longrightarrow> Y t w = Z t w))"
+      and U: "U \<in> ito_lsde_inner G" and l: "L-lipschitz_on UNIV b'" "L-lipschitz_on UNIV \<sigma>'"
+      and a: "\<forall>x\<in>U. b' x = b x \<and> \<sigma>' x = \<sigma> x"
+    from h[rule_format, OF U l(1), of "\<lambda>_. \<sigma>'"] l(2) a
+    show "\<exists>Z. ito_strong_solution M F X (\<lambda>t _. t) \<xi> (\<lambda>_. b') (\<lambda>_. \<sigma>') Z \<and>
+        (AE w in M. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time Y U w \<longrightarrow> Y t w = Z t w)"
+      by (simp add: sol)
+  next
+    fix U b' L and \<sigma>' :: "unit \<Rightarrow> real \<Rightarrow> real"
+    assume h: "\<forall>U\<in>ito_lsde_inner G. \<forall>b' \<sigma>' L. L-lipschitz_on UNIV b' \<longrightarrow> L-lipschitz_on UNIV \<sigma>' \<longrightarrow>
+      (\<forall>x\<in>U. b' x = b x \<and> \<sigma>' x = \<sigma> x) \<longrightarrow>
+      (\<exists>Z. ito_strong_solution M F X (\<lambda>t _. t) \<xi> (\<lambda>_. b') (\<lambda>_. \<sigma>') Z \<and>
+        (AE w in M. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time Y U w \<longrightarrow> Y t w = Z t w))"
+      and U: "U \<in> ito_lsde_inner G" and l: "L-lipschitz_on UNIV b'" "\<forall>i. L-lipschitz_on UNIV (\<sigma>' i)"
+      and a: "\<forall>x\<in>U. b' x = b x \<and> (\<forall>i. \<sigma>' i x = \<sigma> x)"
+    have l2: "L-lipschitz_on UNIV (\<sigma>' ())" using l(2) by blast
+    have ag: "\<forall>x\<in>U. b' x = b x \<and> \<sigma>' () x = \<sigma> x" using a by blast
+    have ex: "\<exists>Z. ito_strong_solution M F X (\<lambda>t _. t) \<xi> (\<lambda>_. b') (\<lambda>_. \<sigma>' ()) Z \<and>
+        (AE w in M. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time Y U w \<longrightarrow> Y t w = Z t w)"
+      using h U l(1) l2 ag by blast
+    have e1: "(\<lambda>i (_::real). \<sigma>' i) = (\<lambda>_ _. \<sigma>' ())" by (rule e)
+    show "\<exists>Z. ito_strong_solution_md M F (\<lambda>_::unit. X) (\<lambda>_ t _. t) \<xi> (\<lambda>_. b') (\<lambda>i _. \<sigma>' i) Z \<and>
+        (AE w in M. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time Y U w \<longrightarrow> Y t w = Z t w)"
+      using ex by (simp only: e1 sol)
+  qed
+  then show ?thesis unfolding ito_lsde_solution_md_def ito_lsde_solution_def by simp
+qed
+
+subsection \<open>Solutions with all pathwise properties\<close>
+
+context relative_brownian_motion
+begin
+
+text \<open>The conclusions of @{thm [source] ito_lsde_exists_md}, for an initial value @{term \<xi>}; the
+  vector form of @{const ito_lsde_props}. All pathwise properties hold for every outcome.\<close>
+
+definition ito_lsde_props_md ::
+  "'v::euclidean_space set \<Rightarrow> ('v \<Rightarrow> 'v) \<Rightarrow> ('v \<Rightarrow> 'v) \<Rightarrow> ('a \<Rightarrow> 'v) \<Rightarrow>
+    (real \<Rightarrow> 'a \<Rightarrow> 'v) \<Rightarrow> ('a \<Rightarrow> ennreal) \<Rightarrow> bool" where
+  "ito_lsde_props_md G b \<sigma> \<xi> Y \<zeta> \<longleftrightarrow>
+    ito_lsde_solution_md M (ito_augment M F) (\<lambda>_::unit. X) G \<xi> b (\<lambda>_. \<sigma>) Y \<zeta> \<and>
+    ito_stopping_time M (ito_augment M F) \<zeta> \<and>
+    progressive_process M (ito_augment M F) 0 Y \<and>
+    (\<forall>w. Y 0 w = \<xi> w) \<and>
+    (\<forall>w. 0 < \<zeta> w) \<and>
+    (\<forall>w. continuous_on {t. 0 \<le> t \<and> ennreal t < \<zeta> w} (\<lambda>t. Y t w)) \<and>
+    (\<forall>w t. 0 \<le> t \<longrightarrow> ennreal t < \<zeta> w \<longrightarrow> Y t w \<in> G) \<and>
+    (\<forall>w t. 0 \<le> t \<longrightarrow> Y t w \<in> closure G) \<and>
+    (\<forall>w t. \<zeta> w \<le> ennreal t \<longrightarrow> Y t w = Y (enn2real (\<zeta> w)) w) \<and>
+    (\<forall>w l. \<zeta> w < \<infinity> \<longrightarrow> ((\<lambda>t. Y t w) \<longlongrightarrow> l) (at_left (enn2real (\<zeta> w))) \<longrightarrow>
+      Y (enn2real (\<zeta> w)) w = l \<and> l \<in> frontier G) \<and>
+    (\<forall>w U. \<zeta> w < \<infinity> \<longrightarrow> U \<in> ito_lsde_inner G \<longrightarrow> ito_exit_time Y U w < \<zeta> w) \<and>
+    (\<forall>w. \<zeta> w = (\<Squnion>U\<in>ito_lsde_inner G. ito_exit_time Y U w))"
+
+lemma ito_lsde_props_md_real:
+  fixes G :: "real set" and b \<sigma> :: "real \<Rightarrow> real"
+  shows "ito_lsde_props_md G b \<sigma> \<xi> Y \<zeta> \<longleftrightarrow> ito_lsde_props G b \<sigma> \<xi> Y \<zeta>"
+  unfolding ito_lsde_props_md_def ito_lsde_props_def ito_lsde_solution_md_real ..
+
+lemma ito_lsde_props_md_exist:
+  fixes \<xi> :: "'a \<Rightarrow> 'v::euclidean_space" and b \<sigma> :: "'v \<Rightarrow> 'v"
+  assumes "open G" "ito_lsde_coeffs G b \<sigma>" "\<xi> \<in> borel_measurable (ito_augment M F 0)"
+    "compact K" "K \<subseteq> G" "\<And>w. \<xi> w \<in> K"
+  shows "\<exists>Y \<zeta>. ito_lsde_props_md G b \<sigma> \<xi> Y \<zeta>"
+  by (rule ito_lsde_exists_md[OF assms]) (unfold ito_lsde_props_md_def, blast)
+
+lemma ito_lsde_props_md_exist_deterministic:
+  fixes x0 :: "'v::euclidean_space" and b \<sigma> :: "'v \<Rightarrow> 'v"
+  assumes "open G" "ito_lsde_coeffs G b \<sigma>" "x0 \<in> G"
+  shows "\<exists>Y \<zeta>. ito_lsde_props_md G b \<sigma> (\<lambda>_. x0) Y \<zeta>"
+  by (rule ito_lsde_props_md_exist[OF assms(1,2) _ compact_sing[of x0]]) (use assms(3) in auto)
+
+text \<open>Uniqueness: two solutions with all pathwise properties from the same square-integrable
+  initial value have the same lifetime and agree before it, almost surely.\<close>
+
+lemma ito_lsde_props_md_unique:
+  fixes \<xi> :: "'a \<Rightarrow> 'v::euclidean_space" and b \<sigma> :: "'v \<Rightarrow> 'v"
+  assumes "open G" "ito_lsde_coeffs G b \<sigma>" "integrable M (\<lambda>w. (norm (\<xi> w))^2)"
+    and "ito_lsde_props_md G b \<sigma> \<xi> Y \<zeta>" "ito_lsde_props_md G b \<sigma> \<xi> Y' \<zeta>'"
+  shows "AE w in M. \<zeta> w = \<zeta>' w \<and> (\<forall>t\<ge>0. ennreal t < \<zeta> w \<longrightarrow> Y t w = Y' t w)"
+proof -
+  interpret A: relative_brownian_motion W "ito_augment M F" by (rule relative_brownian_motion_ito_augment)
+  have "ito_lsde_solution_md M (ito_augment M F) (\<lambda>_::unit. X) G \<xi> b (\<lambda>_. \<sigma>) Y \<zeta>"
+    "ito_lsde_solution_md M (ito_augment M F) (\<lambda>_::unit. X) G \<xi> b (\<lambda>_. \<sigma>) Y' \<zeta>'"
+    using assms(4,5) unfolding ito_lsde_props_md_def by blast+
+  then show ?thesis by (rule A.ito_lsde_unique_md[OF assms(1-3)])
 qed
 
 end

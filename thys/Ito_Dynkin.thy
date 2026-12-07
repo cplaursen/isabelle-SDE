@@ -395,7 +395,7 @@ text \<open>The Dynkin process of @{term f} along @{term Y} stopped at @{term \<
   the generator @{term Lf} supplied.\<close>
 
 definition ito_dynkin_process ::
-  "(real \<Rightarrow> 'a \<Rightarrow> real) \<Rightarrow> ('a \<Rightarrow> ennreal) \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" where
+  "(real \<Rightarrow> 'a \<Rightarrow> 'v) \<Rightarrow> ('a \<Rightarrow> ennreal) \<Rightarrow> ('v \<Rightarrow> real) \<Rightarrow> ('v \<Rightarrow> real) \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" where
   "ito_dynkin_process Y \<tau> f Lf t w =
     f (Y (ito_stop \<tau> t w) w) - f (Y 0 w) - (LINT s:{0<..ito_stop \<tau> t w}|lborel. Lf (Y s w))"
 
@@ -629,7 +629,7 @@ qed
 end
 
 lemma ito_continuous_set_integrable:
-  fixes f :: "real \<Rightarrow> real"
+  fixes f :: "real \<Rightarrow> 'b::{banach, second_countable_topology}"
   assumes "continuous_on {0..T} f" "0 \<le> a" "b \<le> T"
   shows "set_integrable lborel {a<..b} f"
 proof -
@@ -875,7 +875,25 @@ section \<open>Solutions of locally Lipschitz SDEs\<close>
 
 text \<open>The pathwise properties of the solutions constructed by
   @{thm [source] relative_brownian_motion.ito_lsde_exists}, on the augmented
-  filtration. The start @{term \<xi>} may be random.\<close>
+  filtration. The start @{term \<xi>} may be random.
+
+  The pathwise part does not depend on the equation or on the dimension: it is the locale
+  @{text ito_lsde_paths}, over any Euclidean state space. The scalar solutions
+  (@{text ito_lsde_process}) and the vector ones (@{text ito_lsde_process_md}, in
+  @{text Ito_Dynkin_Vector}) are instances. Dynkin's supermartingale and Ville's inequality
+  are proved there from the martingale property of the Dynkin processes, for any continuous
+  generator.\<close>
+
+locale ito_lsde_paths = relative_brownian_motion W F
+  for W :: "(real, 'a, real) stochastic_process" and F :: "real \<Rightarrow> 'a measure" +
+  fixes G :: "'v::euclidean_space set" and \<xi> :: "'a \<Rightarrow> 'v"
+    and Y :: "real \<Rightarrow> 'a \<Rightarrow> 'v" and \<zeta> :: "'a \<Rightarrow> ennreal"
+  assumes open_G: "open G"
+    and progressive: "progressive_process M (ito_augment M F) 0 Y"
+    and initial: "\<And>w. Y 0 w = \<xi> w" and initial_G: "\<And>w. \<xi> w \<in> G"
+    and paths: "\<And>w. continuous_on {t. 0 \<le> t \<and> ennreal t < \<zeta> w} (\<lambda>t. Y t w)"
+    and exit_before: "\<And>w U. \<zeta> w < \<infinity> \<Longrightarrow> U \<in> ito_lsde_inner G \<Longrightarrow> ito_exit_time Y U w < \<zeta> w"
+    and lifetime: "\<And>w. \<zeta> w = (\<Squnion>U\<in>ito_lsde_inner G. ito_exit_time Y U w)"
 
 locale ito_lsde_process = relative_brownian_motion W F
   for W :: "(real, 'a, real) stochastic_process" and F :: "real \<Rightarrow> 'a measure" +
@@ -888,6 +906,10 @@ locale ito_lsde_process = relative_brownian_motion W F
     and paths: "\<And>w. continuous_on {t. 0 \<le> t \<and> ennreal t < \<zeta> w} (\<lambda>t. Y t w)"
     and exit_before: "\<And>w U. \<zeta> w < \<infinity> \<Longrightarrow> U \<in> ito_lsde_inner G \<Longrightarrow> ito_exit_time Y U w < \<zeta> w"
     and lifetime: "\<And>w. \<zeta> w = (\<Squnion>U\<in>ito_lsde_inner G. ito_exit_time Y U w)"
+
+sublocale ito_lsde_process \<subseteq> paths?: ito_lsde_paths W F G \<xi> Y \<zeta>
+  by (intro ito_lsde_paths.intro ito_lsde_paths_axioms.intro relative_brownian_motion_axioms
+      open_G progressive initial initial_G paths exit_before lifetime)
 
 context relative_brownian_motion
 begin
@@ -960,7 +982,7 @@ proof -
   qed
 qed
 
-context ito_lsde_process
+context ito_lsde_paths
 begin
 
 abbreviation "Fa \<equiv> ito_augment M F"
@@ -1255,27 +1277,19 @@ lemma stopped_adapted:
 section \<open>Dynkin's formula for the stopped solution\<close>
 
 lemma dynkin_bounds:
-  assumes U: "U \<in> ito_lsde_inner G" and V: "closure U \<subseteq> V" and f: "ito_c2_on V f f' f''"
+  fixes f Lf :: "'v \<Rightarrow> real"
+  assumes U: "U \<in> ito_lsde_inner G" and V: "closure U \<subseteq> V" and cf: "continuous_on V f"
+    and cL: "continuous_on (closure U) Lf"
   obtains B where "0 \<le> B"
     "\<And>t w. \<xi> w \<in> U \<Longrightarrow> \<bar>f (Y (ito_stop (ito_exit_time Y U) t w) w)\<bar> \<le> B"
     "\<And>t s w. \<xi> w \<in> U \<Longrightarrow> 0 \<le> s \<Longrightarrow> s \<le> ito_stop (ito_exit_time Y U) t w \<Longrightarrow>
-      \<bar>ito_generator b \<sigma> f' f'' (Y s w)\<bar> \<le> B"
-  \<comment> \<open>Sketch (short). closure U is compact and \<subseteq> V \<inter> G; f and the generator are
-    continuous there (ito_c2_on_continuous_on, ito_lsde_coeffs_continuous_on,
-    continuous_on_ito_generator), hence bounded. Values: stopped_in_closure; for
-    s \<le> ito_stop \<tau> t w, ito_stop \<tau> s w = s, so Y s w \<in> closure U.\<close>
+      \<bar>Lf (Y s w)\<bar> \<le> B"
 proof -
-  from U have cU: "compact (closure U)" and clG: "closure U \<subseteq> G" unfolding ito_lsde_inner_def by blast+
-  have cb: "continuous_on G b" "continuous_on G \<sigma>" by (rule ito_lsde_coeffs_continuous_on[OF open_G coeffs])+
-  have cf: "continuous_on V f" "continuous_on V f'" "continuous_on V f''"
-    using ito_c2_on_continuous_on[OF f] ito_c2_onD(3)[OF f] by blast+
-  have cK: "continuous_on (closure U) f" by (rule continuous_on_subset[OF cf(1) V])
-  have cL: "continuous_on (closure U) (ito_generator b \<sigma> f' f'')"
-    by (intro continuous_on_ito_generator continuous_on_subset[OF cb(1) clG] continuous_on_subset[OF cb(2) clG]
-        continuous_on_subset[OF cf(2) V] continuous_on_subset[OF cf(3) V])
+  from U have cU: "compact (closure U)" unfolding ito_lsde_inner_def by blast
+  have cK: "continuous_on (closure U) f" by (rule continuous_on_subset[OF cf V])
   obtain B1 where B1: "\<And>x. x \<in> closure U \<Longrightarrow> norm (f x) \<le> B1"
     using compact_imp_bounded[OF compact_continuous_image[OF cK cU]] unfolding bounded_iff by blast
-  obtain B2 where B2: "\<And>x. x \<in> closure U \<Longrightarrow> norm (ito_generator b \<sigma> f' f'' x) \<le> B2"
+  obtain B2 where B2: "\<And>x. x \<in> closure U \<Longrightarrow> norm (Lf x) \<le> B2"
     using compact_imp_bounded[OF compact_continuous_image[OF cL cU]] unfolding bounded_iff by blast
   show thesis
   proof (rule that[of "max (max B1 B2) 0"])
@@ -1289,13 +1303,13 @@ proof -
     finally have "ito_stop (ito_exit_time Y U) s w = s"
       by (simp add: ito_stop_def min_def s(1))
     then have "Y s w \<in> closure U" using stopped_in_closure[OF U \<xi>, of s] by simp
-    then show "\<bar>ito_generator b \<sigma> f' f'' (Y s w)\<bar> \<le> max (max B1 B2) 0"
+    then show "\<bar>Lf (Y s w)\<bar> \<le> max (max B1 B2) 0"
       using B2 by fastforce
   qed
 qed
 
 lemma dynkin_adapted:
-  fixes g \<phi> :: "real \<Rightarrow> real"
+  fixes g \<phi> :: "'v \<Rightarrow> real"
   assumes U: "U \<in> ito_lsde_inner G" and g: "continuous_on UNIV g" and \<phi>: "continuous_on UNIV \<phi>"
   shows "adapted Fa (\<lambda>t w. g (Y (ito_stop (ito_exit_time Y U) t w) w) - g (Y 0 w) -
     (LINT s:{0<..ito_stop (ito_exit_time Y U) t w}|lborel. \<phi> (Y s w))) borel"
@@ -1370,6 +1384,11 @@ proof (intro ballI)
   show "(\<lambda>w. g (?Ys t w) - g (Y 0 w) - (LINT s:{0<..ito_stop ?\<tau> t w}|lborel. \<phi> (Y s w))) \<in> borel_measurable (Fa t)"
     using m1 m2 m3 by measurable
 qed
+
+end
+
+context ito_lsde_process
+begin
 
 theorem dynkin_martingale:
   assumes U: "U \<in> ito_lsde_inner G" and V: "open V" "closure U \<subseteq> V" and f: "ito_c2_on V f f' f''"
@@ -1498,6 +1517,11 @@ proof -
   qed
 qed
 
+end
+
+context ito_lsde_paths
+begin
+
 subsection \<open>Sign information along the stopped path\<close>
 
 lemma Y_in_closure_upto:
@@ -1511,37 +1535,23 @@ proof -
 qed
 
 lemma closure_f_sign:
-  assumes U: "U \<in> ito_lsde_inner G" and V: "closure U \<subseteq> V" and f: "ito_c2_on V f f' f''"
+  fixes f :: "'v \<Rightarrow> real"
+  assumes V: "closure U \<subseteq> V" and cf: "continuous_on V f"
     and nn: "\<And>x. x \<in> U \<Longrightarrow> 0 \<le> f x" and x: "x \<in> closure U"
   shows "0 \<le> f x"
 proof -
-  have cf: "continuous_on V f" by (rule ito_c2_on_continuous_on[OF f])
   have cK: "continuous_on (closure U) (\<lambda>x. - f x)" by (intro continuous_intros continuous_on_subset[OF cf V])
   have "- f x \<le> 0" by (rule continuous_le_on_closure[OF cK x]) (use nn in simp)
   then show ?thesis by simp
 qed
 
-lemma closure_generator_sign:
-  assumes U: "U \<in> ito_lsde_inner G" and V: "closure U \<subseteq> V" and f: "ito_c2_on V f f' f''"
-    and gen: "\<And>x. x \<in> U \<Longrightarrow> ito_generator b \<sigma> f' f'' x \<le> 0" and x: "x \<in> closure U"
-  shows "ito_generator b \<sigma> f' f'' x \<le> 0"
-proof -
-  from U have clG: "closure U \<subseteq> G" unfolding ito_lsde_inner_def by blast
-  have cb: "continuous_on G b" "continuous_on G \<sigma>" by (rule ito_lsde_coeffs_continuous_on[OF open_G coeffs])+
-  have cf: "continuous_on V f'" "continuous_on V f''"
-    using ito_c2_on_continuous_on(2)[OF f] ito_c2_onD(3)[OF f] by blast+
-  have cL: "continuous_on (closure U) (ito_generator b \<sigma> f' f'')"
-    by (intro continuous_on_ito_generator continuous_on_subset[OF cb(1) clG] continuous_on_subset[OF cb(2) clG]
-        continuous_on_subset[OF cf(1) V] continuous_on_subset[OF cf(2) V])
-  show ?thesis by (rule continuous_le_on_closure[OF cL x gen])
-qed
-
 lemma generator_integral_decr:
-  assumes U: "U \<in> ito_lsde_inner G" and V: "closure U \<subseteq> V" and f: "ito_c2_on V f f' f''"
-    and gen: "\<And>x. x \<in> U \<Longrightarrow> ito_generator b \<sigma> f' f'' x \<le> 0"
+  fixes Lf :: "'v \<Rightarrow> real"
+  assumes U: "U \<in> ito_lsde_inner G" and cL0: "continuous_on (closure U) Lf"
+    and gen: "\<And>x. x \<in> U \<Longrightarrow> Lf x \<le> 0"
     and s: "0 \<le> s" "s \<le> t"
-  shows "(LINT r:{0<..ito_stop (ito_exit_time Y U) t w}|lborel. ito_generator b \<sigma> f' f'' (Y r w))
-    \<le> (LINT r:{0<..ito_stop (ito_exit_time Y U) s w}|lborel. ito_generator b \<sigma> f' f'' (Y r w))"
+  shows "(LINT r:{0<..ito_stop (ito_exit_time Y U) t w}|lborel. Lf (Y r w))
+    \<le> (LINT r:{0<..ito_stop (ito_exit_time Y U) s w}|lborel. Lf (Y r w))"
 proof (cases "\<xi> w \<in> U")
   case False
   then have "ito_exit_time Y U w = 0" by (rule exit_zero)
@@ -1549,26 +1559,16 @@ proof (cases "\<xi> w \<in> U")
   then show ?thesis by (simp add: set_lebesgue_integral_def)
 next
   case True
-  let ?\<tau> = "ito_exit_time Y U" and ?L = "ito_generator b \<sigma> f' f'' "
+  let ?\<tau> = "ito_exit_time Y U" and ?L = "Lf"
   let ?a = "ito_stop ?\<tau> s w" and ?c = "ito_stop ?\<tau> t w"
   have ac: "?a \<le> ?c" using ito_stop_mono[of ?\<tau> w] s(2) by (auto simp: mono_def)
   have a0: "0 \<le> ?a" by simp
   have sign: "?L x \<le> 0" if "x \<in> closure U" for x
-    using closure_generator_sign[OF U V f gen that] .
+    by (rule continuous_le_on_closure[OF cL0 that gen])
   have "ennreal ?c \<le> ?\<tau> w" by simp
   then have cont: "continuous_on {0..?c} (\<lambda>r. Y r w)" by (rule cont_upto_exit[OF U])
   have cL: "continuous_on {0..?c} (\<lambda>r. ?L (Y r w))"
-  proof -
-    from U have clG: "closure U \<subseteq> G" unfolding ito_lsde_inner_def by blast
-    have cb: "continuous_on G b" "continuous_on G \<sigma>" by (rule ito_lsde_coeffs_continuous_on[OF open_G coeffs])+
-    have cf: "continuous_on V f'" "continuous_on V f''"
-      using ito_c2_on_continuous_on(2)[OF f] ito_c2_onD(3)[OF f] by blast+
-    have "continuous_on (closure U) ?L"
-      by (intro continuous_on_ito_generator continuous_on_subset[OF cb(1) clG] continuous_on_subset[OF cb(2) clG]
-        continuous_on_subset[OF cf(1) V] continuous_on_subset[OF cf(2) V])
-    then show ?thesis
-      by (rule continuous_on_compose2[OF _ cont]) (auto intro: Y_in_closure_upto[OF U True, of _ t])
-  qed
+    by (rule continuous_on_compose2[OF cL0 cont]) (auto intro: Y_in_closure_upto[OF U True, of _ t])
   have i1: "set_integrable lborel {0<..?a} (\<lambda>r. ?L (Y r w))"
     by (rule ito_continuous_set_integrable[OF cL order_refl ac])
   have i2: "set_integrable lborel {?a<..?c} (\<lambda>r. ?L (Y r w))"
@@ -1595,28 +1595,23 @@ qed
 
 section \<open>Non-negative supersolutions give supermartingales\<close>
 
-theorem dynkin_supermartingale:
-  assumes U: "U \<in> ito_lsde_inner G" and V: "open V" "G \<subseteq> V" and f: "ito_c2_on V f f' f''"
+theorem dynkin_supermartingale_gen:
+  fixes f Lf :: "'v \<Rightarrow> real"
+  assumes U: "U \<in> ito_lsde_inner G" and V: "open V" "G \<subseteq> V" and cf: "continuous_on V f"
+    and cL: "continuous_on (closure U) Lf"
     and nn: "\<And>x. x \<in> U \<Longrightarrow> 0 \<le> f x" and nn0: "\<And>w. 0 \<le> f (\<xi> w)"
-    and gen: "\<And>x. x \<in> U \<Longrightarrow> ito_generator b \<sigma> f' f'' x \<le> 0"
+    and gen: "\<And>x. x \<in> U \<Longrightarrow> Lf x \<le> 0"
     and int: "integrable M (\<lambda>w. f (\<xi> w))"
+    and mart: "martingale M Fa 0 (ito_dynkin_process Y (ito_exit_time Y U) f Lf)"
   shows "supermartingale M Fa 0 (\<lambda>t w. f (Y (ito_stop (ito_exit_time Y U) t w) w))"
     and "\<And>t w. 0 \<le> f (Y (ito_stop (ito_exit_time Y U) t w) w)"
     and "\<And>w. continuous_on {0..} (\<lambda>t. f (Y (ito_stop (ito_exit_time Y U) t w) w))"
-  \<comment> \<open>Sketch (medium). Continuity: stopped_paths + f continuous on V, values in
-    closure U \<union> {\<xi> w} \<subseteq> V. Non-negativity: f \<ge> 0 on closure U (continuous_le_on_closure
-    style from nn) and nn0, via stopped_in_closure/stopped_initial. Generator \<le> 0 on
-    closure U likewise. Write X = f\<circ>\<xi> + D + I with D = dynkin process (martingale) and
-    I_t = \<integral>_{0<..t\<and>\<tau>} Lf(Y) (bounded by dynkin_bounds, nonincreasing in t). Then
-    afp supermartingale_of_set_integral_ge: \<integral>_A X_t - \<integral>_A X_s = \<integral>_A (I_t - I_s) \<le> 0.
-    Adaptedness: X t = (\<lambda>x. indicator V x * f x) \<circ> stopped Y, stopped_adapted.\<close>
 proof -
   let ?\<tau> = "ito_exit_time Y U"
   let ?X = "\<lambda>t w. f (Y (ito_stop ?\<tau> t w) w)"
-  let ?D = "ito_dynkin_process Y ?\<tau> f (ito_generator b \<sigma> f' f'')"
+  let ?D = "ito_dynkin_process Y ?\<tau> f Lf"
   have clG: "closure U \<subseteq> G" using U unfolding ito_lsde_inner_def by blast
   have clV: "closure U \<subseteq> V" using clG V(2) by blast
-  have cf: "continuous_on V f" by (rule ito_c2_on_continuous_on[OF f])
   have XV: "Y (ito_stop ?\<tau> t w) w \<in> V" for t w
   proof (cases "\<xi> w \<in> U")
     case True show ?thesis by (rule subsetD[OF clV stopped_in_closure[OF U True, of t]])
@@ -1625,7 +1620,7 @@ proof -
   qed
   have nnX: "0 \<le> ?X t w" for t w
   proof (cases "\<xi> w \<in> U")
-    case True then show ?thesis using closure_f_sign[OF U clV f nn stopped_in_closure[OF U True, of t]] by simp
+    case True then show ?thesis using closure_f_sign[OF clV cf nn stopped_in_closure[OF U True, of t]] by simp
   next
     case False then show ?thesis using stopped_initial[OF False, of t] nn0[of w] by simp
   qed
@@ -1646,7 +1641,7 @@ proof -
     qed
   qed
   obtain B where B: "0 \<le> B" "\<And>t w. \<xi> w \<in> U \<Longrightarrow> \<bar>?X t w\<bar> \<le> B"
-  proof (rule dynkin_bounds[OF U clV f])
+  proof (rule dynkin_bounds[OF U clV cf cL])
     fix B assume "0 \<le> B" and "\<And>t w. \<xi> w \<in> U \<Longrightarrow> \<bar>f (Y (ito_stop ?\<tau> t w) w)\<bar> \<le> B"
     then show thesis by (intro that) simp_all
   qed
@@ -1665,13 +1660,13 @@ proof -
       qed
     qed
   qed
-  have Dm: "martingale M Fa 0 ?D" by (rule dynkin_martingale[OF U V(1) clV f])
+  have Dm: "martingale M Fa 0 ?D" by (rule mart)
   interpret Dm: martingale M Fa 0 ?D by (rule Dm)
   have XD: "?X j w - ?X i w \<le> ?D j w - ?D i w" if ij: "0 \<le> i" "i \<le> j" for i j w
   proof -
-    have "(LINT r:{0<..ito_stop ?\<tau> j w}|lborel. ito_generator b \<sigma> f' f'' (Y r w))
-      \<le> (LINT r:{0<..ito_stop ?\<tau> i w}|lborel. ito_generator b \<sigma> f' f'' (Y r w))"
-      by (rule generator_integral_decr[OF U clV f gen ij])
+    have "(LINT r:{0<..ito_stop ?\<tau> j w}|lborel. Lf (Y r w))
+      \<le> (LINT r:{0<..ito_stop ?\<tau> i w}|lborel. Lf (Y r w))"
+      by (rule generator_integral_decr[OF U cL gen ij])
     then show ?thesis unfolding ito_dynkin_process_def by simp
   qed
   show "supermartingale M Fa 0 ?X"
@@ -1713,11 +1708,14 @@ next
   then show ?thesis by (simp add: min_less_iff_disj)
 qed
 
-lemma ville_lsde_strict_event:
-  assumes V: "open V" "G \<subseteq> V" and f: "ito_c2_on V f f' f''"
+lemma ville_lsde_strict_event_gen:
+  fixes f Lf :: "'v \<Rightarrow> real"
+  assumes V: "open V" "G \<subseteq> V" and cf: "continuous_on V f" and cL: "continuous_on G Lf"
     and nn: "\<And>x. x \<in> G \<Longrightarrow> 0 \<le> f x"
-    and gen: "\<And>x. x \<in> G \<Longrightarrow> ito_generator b \<sigma> f' f'' x \<le> 0"
+    and gen: "\<And>x. x \<in> G \<Longrightarrow> Lf x \<le> 0"
     and int: "integrable M (\<lambda>w. f (\<xi> w))" and c: "0 < c"
+    and mart: "\<And>U. U \<in> ito_lsde_inner G \<Longrightarrow>
+      martingale M Fa 0 (ito_dynkin_process Y (ito_exit_time Y U) f Lf)"
     and A: "A \<in> sets (Fa 0)"
   shows "{w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w))} \<in> sets M"
     and "c * measure M {w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w))} \<le> (\<integral>w. indicator A w * f (\<xi> w) \<partial>M)"
@@ -1729,12 +1727,14 @@ proof -
   let ?Eall = "{w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w))}"
   have Uin: "\<And>n. ?U n \<in> ito_lsde_inner G" by (rule ito_lsde_exhaust_inner[OF open_G])
   have UG: "\<And>n. ?U n \<subseteq> G" using Uin closure_subset unfolding ito_lsde_inner_def by blast
+  have clUG: "\<And>n. closure (?U n) \<subseteq> G" using Uin unfolding ito_lsde_inner_def by blast
   have nn0: "\<And>w. 0 \<le> f (\<xi> w)" using nn initial_G by blast
   have ville: "?E n \<in> sets M" "c * measure M (?E n) \<le> (\<integral>w. indicator A w * f (\<xi> w) \<partial>M)" for n
   proof -
     have sm: "supermartingale M Fa 0 (?X n)" and nnX: "\<And>t w. 0 \<le> ?X n t w"
       and cX: "\<And>w. continuous_on {0..} (\<lambda>t. ?X n t w)"
-      using dynkin_supermartingale[OF Uin V f _ nn0 _ int] nn gen UG by blast+
+      using dynkin_supermartingale_gen[OF Uin V cf continuous_on_subset[OF cL clUG[of n]] _ nn0 _ int mart[OF Uin]]
+        nn gen UG by blast+
     have rc: "continuous (at_right t) (\<lambda>s. ?X n s w)" if t0: "0 \<le> t" for t w
     proof -
       have "continuous (at t within {0..}) (\<lambda>s. ?X n s w)"
@@ -1795,11 +1795,14 @@ proof -
 qed
 
 
-theorem ville_lsde_event:
-  assumes V: "open V" "G \<subseteq> V" and f: "ito_c2_on V f f' f''"
+theorem ville_lsde_event_gen:
+  fixes f Lf :: "'v \<Rightarrow> real"
+  assumes V: "open V" "G \<subseteq> V" and cf: "continuous_on V f" and cL: "continuous_on G Lf"
     and nn: "\<And>x. x \<in> G \<Longrightarrow> 0 \<le> f x"
-    and gen: "\<And>x. x \<in> G \<Longrightarrow> ito_generator b \<sigma> f' f'' x \<le> 0"
+    and gen: "\<And>x. x \<in> G \<Longrightarrow> Lf x \<le> 0"
     and int: "integrable M (\<lambda>w. f (\<xi> w))" and c: "0 < c"
+    and mart: "\<And>U. U \<in> ito_lsde_inner G \<Longrightarrow>
+      martingale M Fa 0 (ito_dynkin_process Y (ito_exit_time Y U) f Lf)"
     and A: "A \<in> sets (Fa 0)"
   shows "{w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w))} \<in> sets M"
     and "c * measure M {w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w))} \<le> (\<integral>w. indicator A w * f (\<xi> w) \<partial>M)"
@@ -1812,7 +1815,7 @@ proof -
   let ?I = "\<integral>w. indicator A w * f (\<xi> w) \<partial>M"
   have fm: "finite_measure M" by intro_locales
   have st: "?E d \<in> sets M" "d * measure M (?E d) \<le> ?I" if "0 < d" for d
-    using ville_lsde_strict_event[OF V f nn gen int that A] by blast+
+    using ville_lsde_strict_event_gen[OF V cf cL nn gen int that mart A] by blast+
   have inv: "inverse (real (Suc (Suc k))) \<le> 1 / 2" for k
   proof -
     have "(2::real) \<le> real (Suc (Suc k))" by simp
@@ -1869,15 +1872,110 @@ lemma ville_lsde_space_weight: "space M \<in> sets (Fa 0)" "(\<integral>w. indic
   for g :: "'a \<Rightarrow> real"
   by (metis sets.top space_ito_augment) (rule Bochner_Integration.integral_cong; simp)
 
-lemma ville_lsde_strict:
+lemma ville_lsde_strict_gen:
+  fixes f Lf :: "'v \<Rightarrow> real"
+  assumes V: "open V" "G \<subseteq> V" and cf: "continuous_on V f" and cL: "continuous_on G Lf"
+    and nn: "\<And>x. x \<in> G \<Longrightarrow> 0 \<le> f x"
+    and gen: "\<And>x. x \<in> G \<Longrightarrow> Lf x \<le> 0"
+    and int: "integrable M (\<lambda>w. f (\<xi> w))" and c: "0 < c"
+    and mart: "\<And>U. U \<in> ito_lsde_inner G \<Longrightarrow>
+      martingale M Fa 0 (ito_dynkin_process Y (ito_exit_time Y U) f Lf)"
+  shows "{w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<in> sets M"
+    and "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
+  using ville_lsde_strict_event_gen[OF V cf cL nn gen int c mart ville_lsde_space_weight(1)]
+  by (simp_all add: ville_lsde_space_weight(2))
+
+theorem ville_lsde_gen:
+  fixes f Lf :: "'v \<Rightarrow> real"
+  assumes V: "open V" "G \<subseteq> V" and cf: "continuous_on V f" and cL: "continuous_on G Lf"
+    and nn: "\<And>x. x \<in> G \<Longrightarrow> 0 \<le> f x"
+    and gen: "\<And>x. x \<in> G \<Longrightarrow> Lf x \<le> 0"
+    and int: "integrable M (\<lambda>w. f (\<xi> w))" and c: "0 < c"
+    and mart: "\<And>U. U \<in> ito_lsde_inner G \<Longrightarrow>
+      martingale M Fa 0 (ito_dynkin_process Y (ito_exit_time Y U) f Lf)"
+  shows "{w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<in> sets M"
+    and "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
+    and "{w\<in>space M. \<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w)} \<in> sets M"
+    and "c * measure M {w\<in>space M. \<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
+    and "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c \<le> f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
+proof -
+  let ?F = "{w\<in>space M. \<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w)}"
+  let ?I = "\<integral>w. f (\<xi> w) \<partial>M"
+  have fm: "finite_measure M" by intro_locales
+  note e = ville_lsde_event_gen[OF V cf cL nn gen int c mart ville_lsde_space_weight(1)]
+  have Fm: "?F \<in> sets M" and Fb: "c * measure M ?F \<le> ?I"
+    using e(3,4) by (simp_all add: ville_lsde_space_weight(2))
+  show "{w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<in> sets M"
+    "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<le> ?I"
+    using ville_lsde_strict_gen[OF V cf cL nn gen int c mart] by blast+
+  show "?F \<in> sets M" by (rule Fm)
+  show "c * measure M ?F \<le> ?I" by (rule Fb)
+  have sub: "{w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c \<le> f (Y t w)} \<subseteq> ?F" by force
+  have "measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c \<le> f (Y t w)} \<le> measure M ?F"
+    by (rule finite_measure.finite_measure_mono[OF fm sub Fm])
+  then have "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c \<le> f (Y t w)} \<le> c * measure M ?F"
+    using c by (intro mult_left_mono) simp_all
+  then show "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c \<le> f (Y t w)} \<le> ?I" using Fb by linarith
+qed
+
+end
+
+subsection \<open>The scalar equation\<close>
+
+context ito_lsde_process
+begin
+
+lemma generator_continuous_on:
+  assumes V: "S \<subseteq> V" "S \<subseteq> G" and f: "ito_c2_on V f f' f''"
+  shows "continuous_on S (ito_generator b \<sigma> f' f'')"
+proof -
+  have cb: "continuous_on G b" "continuous_on G \<sigma>" by (rule ito_lsde_coeffs_continuous_on[OF open_G coeffs])+
+  have cf: "continuous_on V f'" "continuous_on V f''"
+    using ito_c2_on_continuous_on(2)[OF f] ito_c2_onD(3)[OF f] by blast+
+  show ?thesis
+    by (intro continuous_on_ito_generator continuous_on_subset[OF cb(1) V(2)] continuous_on_subset[OF cb(2) V(2)]
+        continuous_on_subset[OF cf(1) V(1)] continuous_on_subset[OF cf(2) V(1)])
+qed
+
+lemma dynkin_martingale_inner:
+  assumes V: "open V" "G \<subseteq> V" and f: "ito_c2_on V f f' f''" and U: "U \<in> ito_lsde_inner G"
+  shows "martingale M Fa 0 (ito_dynkin_process Y (ito_exit_time Y U) f (ito_generator b \<sigma> f' f''))"
+proof -
+  have "closure U \<subseteq> V" using U V(2) unfolding ito_lsde_inner_def by blast
+  then show ?thesis by (rule dynkin_martingale[OF U V(1) _ f])
+qed
+
+theorem dynkin_supermartingale:
+  assumes U: "U \<in> ito_lsde_inner G" and V: "open V" "G \<subseteq> V" and f: "ito_c2_on V f f' f''"
+    and nn: "\<And>x. x \<in> U \<Longrightarrow> 0 \<le> f x" and nn0: "\<And>w. 0 \<le> f (\<xi> w)"
+    and gen: "\<And>x. x \<in> U \<Longrightarrow> ito_generator b \<sigma> f' f'' x \<le> 0"
+    and int: "integrable M (\<lambda>w. f (\<xi> w))"
+  shows "supermartingale M Fa 0 (\<lambda>t w. f (Y (ito_stop (ito_exit_time Y U) t w) w))"
+    and "\<And>t w. 0 \<le> f (Y (ito_stop (ito_exit_time Y U) t w) w)"
+    and "\<And>w. continuous_on {0..} (\<lambda>t. f (Y (ito_stop (ito_exit_time Y U) t w) w))"
+proof -
+  have clG: "closure U \<subseteq> G" using U unfolding ito_lsde_inner_def by blast
+  have cL: "continuous_on (closure U) (ito_generator b \<sigma> f' f'')"
+    by (rule generator_continuous_on[OF _ clG f]) (use clG V(2) in blast)
+  note r = dynkin_supermartingale_gen[OF U V ito_c2_on_continuous_on(1)[OF f] cL nn nn0 gen int
+      dynkin_martingale_inner[OF V f U]]
+  show "supermartingale M Fa 0 (\<lambda>t w. f (Y (ito_stop (ito_exit_time Y U) t w) w))" by (rule r(1))
+  show "\<And>t w. 0 \<le> f (Y (ito_stop (ito_exit_time Y U) t w) w)" by (rule r(2))
+  show "\<And>w. continuous_on {0..} (\<lambda>t. f (Y (ito_stop (ito_exit_time Y U) t w) w))" by (rule r(3))
+qed
+
+theorem ville_lsde_event:
   assumes V: "open V" "G \<subseteq> V" and f: "ito_c2_on V f f' f''"
     and nn: "\<And>x. x \<in> G \<Longrightarrow> 0 \<le> f x"
     and gen: "\<And>x. x \<in> G \<Longrightarrow> ito_generator b \<sigma> f' f'' x \<le> 0"
     and int: "integrable M (\<lambda>w. f (\<xi> w))" and c: "0 < c"
-  shows "{w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<in> sets M"
-    and "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
-  using ville_lsde_strict_event[OF V f nn gen int c ville_lsde_space_weight(1)]
-  by (simp_all add: ville_lsde_space_weight(2))
+    and A: "A \<in> sets (Fa 0)"
+  shows "{w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w))} \<in> sets M"
+    and "c * measure M {w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w))} \<le> (\<integral>w. indicator A w * f (\<xi> w) \<partial>M)"
+    and "{w\<in>space M. w \<in> A \<and> (\<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w))} \<in> sets M"
+    and "c * measure M {w\<in>space M. w \<in> A \<and> (\<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w))} \<le> (\<integral>w. indicator A w * f (\<xi> w) \<partial>M)"
+  using ville_lsde_event_gen[OF V ito_c2_on_continuous_on(1)[OF f] generator_continuous_on[OF V(2) order_refl f]
+        nn gen int c dynkin_martingale_inner[OF V f] A] by blast+
 
 theorem ville_lsde:
   assumes V: "open V" "G \<subseteq> V" and f: "ito_c2_on V f f' f''"
@@ -1889,32 +1987,8 @@ theorem ville_lsde:
     and "{w\<in>space M. \<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w)} \<in> sets M"
     and "c * measure M {w\<in>space M. \<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
     and "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c \<le> f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
-  \<comment> \<open>Sketch (medium). U_n = ito_lsde_exhaust G n (ito_lsde_exhaust_inner), \<tau>_n its exit time.
-    dynkin_supermartingale + ville_continuous (right continuity from stopped paths) give
-    c\<cdot>P(E_n) \<le> \<integral>f(\<xi>) for E_n = {\<exists>t\<ge>0. c < f(Y(t\<and>\<tau>_n))}. E_n is increasing (\<tau>_n mono) and
-    \<Union>E_n = E := {\<exists>t\<ge>0. t < \<zeta> \<and> c < f(Y t)}: \<zeta> = SUP \<tau>_n (lifetime + ito_lsde_SUP_exhaust),
-    and t\<and>\<tau>_n < \<zeta> by exit_less_zeta / zeta_pos. Conclude by finite_Lim_measure_incseq.
-    Approximate event = \<Inter>_k E(c(1-1/(k+2))), limit in k. \<le>-event \<subseteq> approximate event
-    (if not measurable, its measure is 0).\<close>
-proof -
-  let ?F = "{w\<in>space M. \<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w)}"
-  let ?I = "\<integral>w. f (\<xi> w) \<partial>M"
-  have fm: "finite_measure M" by intro_locales
-  note e = ville_lsde_event[OF V f nn gen int c ville_lsde_space_weight(1)]
-  have Fm: "?F \<in> sets M" and Fb: "c * measure M ?F \<le> ?I"
-    using e(3,4) by (simp_all add: ville_lsde_space_weight(2))
-  show "{w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<in> sets M"
-    "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<le> ?I"
-    using ville_lsde_strict[OF V f nn gen int c] by blast+
-  show "?F \<in> sets M" by (rule Fm)
-  show "c * measure M ?F \<le> ?I" by (rule Fb)
-  have sub: "{w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c \<le> f (Y t w)} \<subseteq> ?F" by force
-  have "measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c \<le> f (Y t w)} \<le> measure M ?F"
-    by (rule finite_measure.finite_measure_mono[OF fm sub Fm])
-  then have "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c \<le> f (Y t w)} \<le> c * measure M ?F"
-    using c by (intro mult_left_mono) simp_all
-  then show "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c \<le> f (Y t w)} \<le> ?I" using Fb by linarith
-qed
+  using ville_lsde_gen[OF V ito_c2_on_continuous_on(1)[OF f] generator_continuous_on[OF V(2) order_refl f]
+        nn gen int c dynkin_martingale_inner[OF V f]] by blast+
 
 end
 

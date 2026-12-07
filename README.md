@@ -152,7 +152,7 @@ thys/
   Ito_Examples.thy            # regression examples
   Ito_Exit_Time.thy           # hitting/exit times as raw-filtration stopping times
   Ito_Local_Lipschitz_SDE.thy # augmented filtration; locally Lipschitz SDEs up to exit/explosion
-  Ito_Dynkin.thy              # C² cut-offs, Dynkin martingale/supermartingale, Ville along LSDE solutions
+  Ito_Dynkin.thy              # C² cut-offs, Dynkin martingale/supermartingale, Ville along LSDE solutions; generic pathwise locale ito_lsde_paths over Euclidean states with Ville from any Dynkin martingale property
   Ito_Strong_Markov.thy       # strong Markov property: restart of a relative Brownian motion at a stopping time
   Dyadic_Extras.thy           # Kolmogorov chaining for random pseudo-distances on dyadic intervals (extends AFP Kolmogorov_Chentsov)
   Ito_Flow.thy                # stochastic flow of a Lipschitz SDE: L² stability, continuous flow, random initial values
@@ -172,7 +172,8 @@ thys/
   Ito_Multi_Formula_Local.thy # local multivariate Itô formula (stages, one driver), dt-form drift, vector generator ito_generator_md, Brownian Dynkin formula
   Ito_S2_Vector.thy           # coordinatewise S^2 space for Euclidean-space-valued processes: moments, sup norms, completeness, Volterra iteration
   Ito_Picard_Vector.thy       # vector SDEs: multi-driver solution notion ito_strong_solution_md, Picard existence and pathwise uniqueness for Lipschitz coefficients (one Brownian driver), bridge to ito_vec_integral_rep
-  Ito_Local_Lipschitz_SDE_Vector.thy # vector locally Lipschitz SDEs (one driver): stopped-difference agreement, agree-until-exit, coordinatewise McShane cut-off, ito_lsde_solution_md existence/uniqueness; scalar = 1-d vector equation
+  Ito_Local_Lipschitz_SDE_Vector.thy # vector locally Lipschitz SDEs (one driver): stopped-difference agreement, agree-until-exit, coordinatewise McShane cut-off, ito_lsde_solution_md existence/uniqueness, ito_lsde_props_md; scalar = 1-d vector equation
+  Ito_Dynkin_Vector.thy       # vector C² calculus (sums, products, compositions, bumps, compactly supported extensions), Itô formula along vector strong solutions, locale ito_lsde_process_md (a sublocale of ito_lsde_paths), vector Dynkin martingale, supermartingale and Ville inequalities
 scripts/build.sh
 ```
 
