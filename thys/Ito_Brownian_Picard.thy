@@ -5,14 +5,14 @@ begin
 section \<open>Predictable coefficients and Brownian Picard steps\<close>
 
 lemma ito_coefficient_joint_borel:
-  fixes c :: "real \<Rightarrow> real \<Rightarrow> real"
+  fixes c :: "real \<Rightarrow> 'v::euclidean_space \<Rightarrow> 'w::euclidean_space"
   assumes time: "\<And>x. (\<lambda>t. c t x) \<in> borel_measurable borel"
     and state: "\<And>t. continuous_on UNIV (c t)"
   shows "case_prod c \<in> borel_measurable borel"
 proof -
-  have id: "(\<lambda>x::real. x) \<in> borel_measurable borel" by measurable
+  have id: "(\<lambda>x::'v. x) \<in> borel_measurable borel" by measurable
   from borel_measurable_implies_sequence_metric[OF id, of 0]
-  obtain q :: "nat \<Rightarrow> real \<Rightarrow> real" where q_all: "\<forall>n. simple_function borel (q n)"
+  obtain q :: "nat \<Rightarrow> 'v \<Rightarrow> 'v" where q_all: "\<forall>n. simple_function borel (q n)"
     and lim_all: "\<forall>x. (\<lambda>n. q n x) \<longlonglongrightarrow> x"
     by auto
   note q = q_all[rule_format] and lim = lim_all[rule_format]
@@ -26,7 +26,7 @@ proof -
     have eq: "(\<lambda>z. c (fst z) (q n (snd z))) =
         (\<lambda>z. \<Sum>x\<in>range (q n). if q n (snd z) = x then c (fst z) x else 0)"
     proof (rule ext, rule sym)
-      fix z :: "real \<times> real"
+      fix z :: "real \<times> 'v"
       show "(\<Sum>x\<in>range (q n). if q n (snd z) = x then c (fst z) x else 0) =
           c (fst z) (q n (snd z))"
         by (simp add: sum.delta' fin)
@@ -34,7 +34,7 @@ proof -
     show "(\<lambda>z. c (fst z) (q n (snd z))) \<in> borel_measurable borel"
       by (subst borel_prod[symmetric]) (unfold eq, use time in measurable)
   next
-    fix z :: "real \<times> real" assume "z \<in> space borel"
+    fix z :: "real \<times> 'v" assume "z \<in> space borel"
     have c: "isCont (c (fst z)) (snd z)" using state continuous_on_eq_continuous_at by blast
     show "(\<lambda>n. c (fst z) (q n (snd z))) \<longlonglongrightarrow> case_prod c z"
       using continuous_at_sequentially[THEN iffD1, OF c, rule_format, OF lim] by (simp add: case_prod_unfold comp_def)

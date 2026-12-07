@@ -170,6 +170,8 @@ thys/
   Ito_Vector_Integral.thy     # vector Itô integrals: Euclidean-space-valued integrands against a finite family of scalar drivers, as sums of scalar integrals
   Ito_Multi_Formula.thy       # multivariate Itô formula (vector state, one scalar driver, Fréchet C², time-dependent); scalar formula as the real instance
   Ito_Multi_Formula_Local.thy # local multivariate Itô formula (stages, one driver), dt-form drift, vector generator ito_generator_md, Brownian Dynkin formula
+  Ito_S2_Vector.thy           # coordinatewise S^2 space for Euclidean-space-valued processes: moments, sup norms, completeness, Volterra iteration
+  Ito_Picard_Vector.thy       # vector SDEs: multi-driver solution notion ito_strong_solution_md, Picard existence and pathwise uniqueness for Lipschitz coefficients (one Brownian driver), bridge to ito_vec_integral_rep
 scripts/build.sh
 ```
 
