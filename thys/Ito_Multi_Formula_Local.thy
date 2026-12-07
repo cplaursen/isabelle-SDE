@@ -1351,6 +1351,18 @@ qed
 
 section \<open>The generator of a vector diffusion\<close>
 
+text \<open>The library Fréchet derivative packaged as a bounded-linear function. The
+  selector is total, but its derivative interpretation requires differentiability.\<close>
+definition blinfun_frechet_derivative ::
+  "('v::real_normed_vector \<Rightarrow> 'w::real_normed_vector) \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow>\<^sub>L 'w" where
+  "blinfun_frechet_derivative f v = Blinfun (frechet_derivative f (at v))"
+
+lemma blinfun_frechet_derivative_eq:
+  assumes "(f has_derivative blinfun_apply D) (at v)"
+  shows "blinfun_frechet_derivative f v = D"
+  unfolding blinfun_frechet_derivative_def frechet_derivative_at[OF assms, symmetric]
+  by (rule blinfun.blinfun_apply_inverse)
+
 text \<open>@{text f} is \<open>C\<^sup>2\<close> on @{text S} with Fréchet derivatives @{text Df} and
   @{text D2f}.\<close>
 definition ito_c2_on_md ::
@@ -1415,6 +1427,34 @@ next
   show "continuous_on S (\<lambda>x. blinfun_scaleR_left (blinfun_mult_left (f'' x)))"
     by (intro bounded_linear.continuous_on[OF bounded_linear_blinfun_scaleR_left]
         bounded_linear.continuous_on[OF bounded_linear_blinfun_mult_left] ito_c2_onD(3)[OF f])
+qed
+
+lemma ito_c2_on_md_imp_real:
+  assumes c2: "ito_c2_on_md S f D D2"
+  shows "ito_c2_on S f (\<lambda>v. D v 1) (\<lambda>v. D2 v 1 1)"
+  unfolding ito_c2_on_def
+proof (intro conjI ballI)
+  fix v assume v: "v \<in> S"
+  have real_blinfun: "A h = h *\<^sub>R A 1" for A :: "real \<Rightarrow>\<^sub>L 'w::real_normed_vector" and h
+  proof -
+    have "A (h *\<^sub>R 1) = h *\<^sub>R A 1" by (rule blinfun.scaleR_right)
+    then show ?thesis by simp
+  qed
+  show "(f has_real_derivative D v 1) (at v)"
+    unfolding has_real_derivative_iff_has_vector_derivative has_vector_derivative_def
+    by (rule has_derivative_eq_rhs[OF ito_c2_on_mdD(1)[OF c2 v]]) (intro ext real_blinfun)
+  have d: "((\<lambda>u. D u 1) has_derivative (\<lambda>h. D2 v h 1)) (at v)"
+    by (rule bounded_linear.has_derivative[OF blinfun.bounded_linear_left ito_c2_on_mdD(2)[OF c2 v]])
+  show "((\<lambda>u. D u 1) has_real_derivative D2 v 1 1) (at v)"
+    unfolding has_real_derivative_iff_has_vector_derivative has_vector_derivative_def
+  proof (rule has_derivative_eq_rhs[OF d], rule ext)
+    fix h
+    show "D2 v h 1 = h *\<^sub>R D2 v 1 1"
+      by (subst real_blinfun[of "D2 v"]) (simp add: blinfun.scaleR_left)
+  qed
+next
+  show "continuous_on S (\<lambda>v. D2 v 1 1)"
+    by (intro blinfun.continuous_on continuous_intros ito_c2_on_mdD(3)[OF c2])
 qed
 
 lemma ito_generator_md_real:
