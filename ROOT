@@ -40,6 +40,7 @@ session Ito_Integral = Brownian_Motion +
     Ito_Param_Flow
     Ito_Param_Flow_Regular
     Shift_Strong_Markov
+    Ito_Natural_Freeze
     Ito_Multi_Brownian
     Ito_Vector_Integral
     Ito_Multi_Formula
@@ -48,3 +49,5 @@ session Ito_Integral = Brownian_Motion +
     Ito_Picard_Vector
     Ito_Local_Lipschitz_SDE_Vector
     Ito_Dynkin_Vector
+    Ito_Vector_Filtration_Transfer
+    Ito_Param_Flow_Vector

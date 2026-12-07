@@ -1030,11 +1030,17 @@ proof -
   then show thesis by (intro that) blast+
 qed
 
+text \<open>The cut-off coefficients @{term "bh n"}, @{term "sh n"} are any globally Lipschitz
+  coefficients that agree with @{term b}, @{term \<sigma>} on the @{term n}-th exhaustion set; the
+  canonical choice is @{const ito_lsde_bn_md}, @{const ito_lsde_sn_md}.\<close>
+
 lemma ito_lsde_seq_consistent_md:
   fixes \<xi> :: "'a \<Rightarrow> 'v::euclidean_space" and b \<sigma> :: "'v \<Rightarrow> 'v"
-  assumes G: "open G" and coeffs: "ito_lsde_coeffs G b \<sigma>" and L2: "integrable M (\<lambda>w. (norm (\<xi> w))^2)"
+  assumes L2: "integrable M (\<lambda>w. (norm (\<xi> w))^2)"
+    and lip: "\<And>n. \<exists>L. L-lipschitz_on UNIV (bh n) \<and> L-lipschitz_on UNIV (sh n)"
+    and agree: "\<And>n x. x \<in> ito_lsde_exhaust G n \<Longrightarrow> bh n x = b x \<and> sh n x = \<sigma> x"
     and sol: "\<And>n. ito_strong_solution_md M (ito_augment M F) (\<lambda>_::unit. X) (\<lambda>_ t _. t) \<xi>
-      (\<lambda>_. ito_lsde_bn_md G b \<sigma> n) (\<lambda>_ _. ito_lsde_sn_md G b \<sigma> n) (Yn n)"
+      (\<lambda>_. bh n) (\<lambda>_ _. sh n) (Yn n)"
     and cont: "\<And>n w. continuous_on {0..} (\<lambda>t. Yn n t w)"
   shows "AE w in M. \<forall>n m t. n \<le> m \<longrightarrow> 0 \<le> t \<longrightarrow> ennreal t \<le> ito_lsde_tau G Yn n w \<longrightarrow>
     Yn m t w = Yn n t w"
@@ -1043,19 +1049,18 @@ proof -
   have nm: "AE w in M. \<forall>t\<ge>0. ennreal t \<le> ito_lsde_tau G Yn n w \<longrightarrow> Yn m t w = Yn n t w"
     if "n \<le> m" for n m
   proof -
-    obtain L where L: "L-lipschitz_on UNIV (ito_lsde_bn_md G b \<sigma> m)" "L-lipschitz_on UNIV (ito_lsde_sn_md G b \<sigma> m)"
-      by (rule ito_lsde_bn_md_lipschitz[OF G coeffs])
-    have sub: "closure (ito_lsde_exhaust G n) \<subseteq> closure (ito_lsde_exhaust G m)"
-      by (intro closure_mono ito_lsde_exhaust_mono that)
+    obtain L where L: "L-lipschitz_on UNIV (bh m)" "L-lipschitz_on UNIV (sh m)"
+      using lip[of m] by blast
+    have sub: "ito_lsde_exhaust G n \<subseteq> ito_lsde_exhaust G m"
+      by (intro ito_lsde_exhaust_mono that)
     show ?thesis unfolding ito_lsde_tau_def
     proof (rule A.brownian_md_lipschitz_agree_until_exit[OF L2 L sol[of m] sol[of n]])
       show "\<And>w. w \<in> space M \<Longrightarrow> continuous_on {0..} (\<lambda>t. Yn n t w)" by (simp add: cont)
       show "open (ito_lsde_exhaust G n)" by (rule open_ito_lsde_exhaust)
       fix x assume x: "x \<in> ito_lsde_exhaust G n"
-      have x1: "x \<in> closure (ito_lsde_exhaust G n)" using x by (rule subsetD[OF closure_subset])
-      have x2: "x \<in> closure (ito_lsde_exhaust G m)" by (rule subsetD[OF sub x1])
-      show "ito_lsde_bn_md G b \<sigma> n x = ito_lsde_bn_md G b \<sigma> m x \<and> ito_lsde_sn_md G b \<sigma> n x = ito_lsde_sn_md G b \<sigma> m x"
-        using ito_lsde_bn_md_eq[OF G coeffs x1] ito_lsde_bn_md_eq[OF G coeffs x2] by simp
+      have x2: "x \<in> ito_lsde_exhaust G m" by (rule subsetD[OF sub x])
+      show "bh n x = bh m x \<and> sh n x = sh m x"
+        using agree[OF x] agree[OF x2] by simp
     qed
   qed
   have all: "\<forall>n. \<forall>m. AE w in M. n \<le> m \<longrightarrow> (\<forall>t\<ge>0. ennreal t \<le> ito_lsde_tau G Yn n w \<longrightarrow> Yn m t w = Yn n t w)"
@@ -1075,10 +1080,11 @@ qed
 
 lemma ito_lsde_local_agree_md:
   fixes \<xi> :: "'a \<Rightarrow> 'v::euclidean_space" and b \<sigma> b' \<sigma>' :: "'v \<Rightarrow> 'v"
-  assumes G: "open G" and coeffs: "ito_lsde_coeffs G b \<sigma>"
+  assumes G: "open G"
+    and agreeh: "\<And>n x. x \<in> ito_lsde_exhaust G n \<Longrightarrow> bh n x = b x \<and> sh n x = \<sigma> x"
     and \<xi>: "\<xi> \<in> borel_measurable (ito_augment M F 0)" and K: "compact K" "\<And>w. \<xi> w \<in> K"
     and sol: "\<And>n. ito_strong_solution_md M (ito_augment M F) (\<lambda>_::unit. X) (\<lambda>_ t _. t) \<xi>
-      (\<lambda>_. ito_lsde_bn_md G b \<sigma> n) (\<lambda>_ _. ito_lsde_sn_md G b \<sigma> n) (Yn n)"
+      (\<lambda>_. bh n) (\<lambda>_ _. sh n) (Yn n)"
     and cont: "\<And>n w. continuous_on {0..} (\<lambda>t. Yn n t w)"
     and null: "N \<in> null_sets M" and KG: "K \<subseteq> G"
     and path: "\<forall>w\<in>space M - N. ito_lsde_path G \<xi> K Yn w"
@@ -1101,11 +1107,10 @@ proof -
     show "\<And>w. w \<in> space M \<Longrightarrow> continuous_on {0..} (\<lambda>t. Yn n t w)" by (simp add: cont)
     show "open U" by (rule U1(1))
     fix x assume x: "x \<in> U"
-    have x1: "x \<in> closure (ito_lsde_exhaust G n)"
-      using x n closure_subset[of "ito_lsde_exhaust G n"] closure_subset[of U]
-      by (meson closure_mono closure_subset in_mono n)
-    show "ito_lsde_bn_md G b \<sigma> n x = b' x \<and> ito_lsde_sn_md G b \<sigma> n x = \<sigma>' x"
-      using ito_lsde_bn_md_eq[OF G coeffs x1] agree[OF x] by simp
+    have x1: "x \<in> ito_lsde_exhaust G n"
+      using x n closure_subset[of U] by blast
+    show "bh n x = b' x \<and> sh n x = \<sigma>' x"
+      using agreeh[OF x1] agree[OF x] by simp
   qed
   have "AE w in M. w \<in> space M - N" using AE_not_in[OF null] AE_space by eventually_elim auto
   then have "AE w in M. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time Y U w \<longrightarrow> Y t w = Z t w"
@@ -1142,12 +1147,20 @@ text \<open>Existence of the local-Lipschitz vector solution, glued from the sol
   pathwise gluing (@{thm [source] ito_lsde_glued_props}) and its measurability
   (@{thm [source] ito_lsde_glued_measurable}) are shared with the scalar case.\<close>
 
-theorem ito_lsde_exists_md:
+theorem ito_lsde_exists_md_of_seq:
   fixes \<xi> :: "'a \<Rightarrow> 'v::euclidean_space" and b \<sigma> :: "'v \<Rightarrow> 'v"
-  assumes G: "open G" and coeffs: "ito_lsde_coeffs G b \<sigma>"
+  assumes G: "open G"
     and \<xi>: "\<xi> \<in> borel_measurable (ito_augment M F 0)"
     and K: "compact K" "K \<subseteq> G" "\<And>w. \<xi> w \<in> K"
-  obtains Y \<zeta> where
+    and liph: "\<And>n. \<exists>L. L-lipschitz_on UNIV (bh n) \<and> L-lipschitz_on UNIV (sh n)"
+    and agreeh: "\<And>n x. x \<in> ito_lsde_exhaust G n \<Longrightarrow> bh n x = b x \<and> sh n x = \<sigma> x"
+    and sol: "\<And>n. ito_strong_solution_md M (ito_augment M F) (\<lambda>_::unit. X) (\<lambda>_ t _. t) \<xi>
+      (\<lambda>_. bh n) (\<lambda>_ _. sh n) (Yn n)"
+    and ad: "\<And>n. adapted (ito_augment M F) (Yn n) borel"
+    and cont: "\<And>n w. continuous_on {0..} (\<lambda>t. Yn n t w)" and init: "\<And>n w. Yn n 0 w = \<xi> w"
+  obtains N Y \<zeta> where "N \<in> null_sets M"
+    "Y = (\<lambda>t w. if w \<in> space M - N then ito_lsde_glue Yn (ito_lsde_tau G Yn) \<xi> t w else \<xi> w)"
+    "\<zeta> = (\<lambda>w. if w \<in> space M - N then (\<Squnion>n. ito_lsde_tau G Yn n w) else \<infinity>)"
     "ito_lsde_solution_md M (ito_augment M F) (\<lambda>_::unit. X) G \<xi> b (\<lambda>_. \<sigma>) Y \<zeta>"
     "ito_stopping_time M (ito_augment M F) \<zeta>"
     "progressive_process M (ito_augment M F) 0 Y"
@@ -1162,15 +1175,10 @@ theorem ito_lsde_exists_md:
     "\<And>w U. \<zeta> w < \<infinity> \<Longrightarrow> U \<in> ito_lsde_inner G \<Longrightarrow> ito_exit_time Y U w < \<zeta> w"
     "\<And>w. \<zeta> w = (\<Squnion>U\<in>ito_lsde_inner G. ito_exit_time Y U w)"
 proof -
-  obtain Yn where sol: "\<And>n. ito_strong_solution_md M (ito_augment M F) (\<lambda>_::unit. X) (\<lambda>_ t _. t) \<xi>
-      (\<lambda>_. ito_lsde_bn_md G b \<sigma> n) (\<lambda>_ _. ito_lsde_sn_md G b \<sigma> n) (Yn n)"
-    and ad: "\<And>n. adapted (ito_augment M F) (Yn n) borel"
-    and cont: "\<And>n w. continuous_on {0..} (\<lambda>t. Yn n t w)" and init: "\<And>n w. Yn n 0 w = \<xi> w"
-    by (rule ito_lsde_seq_md[OF G coeffs \<xi> K(1) K(3)]) blast
   have L2: "integrable M (\<lambda>w. (norm (\<xi> w))^2)" by (rule ito_lsde_initial_L2_md[OF \<xi> K(1) K(3)])
   have cons: "AE w in M. \<forall>n m t. n \<le> m \<longrightarrow> 0 \<le> t \<longrightarrow> ennreal t \<le> ito_lsde_tau G Yn n w \<longrightarrow>
       Yn m t w = Yn n t w"
-    by (rule ito_lsde_seq_consistent_md[OF G coeffs L2 sol cont])
+    by (rule ito_lsde_seq_consistent_md[OF L2 liph agreeh sol cont])
   obtain N where N: "N \<in> null_sets M"
     "{w \<in> space M. \<not> (\<forall>n m t. n \<le> m \<longrightarrow> 0 \<le> t \<longrightarrow> ennreal t \<le> ito_lsde_tau G Yn n w \<longrightarrow>
       Yn m t w = Yn n t w)} \<subseteq> N"
@@ -1193,7 +1201,10 @@ proof -
   note props = ito_lsde_glued_props[where B = "space M - N", OF G K(1) K(2) K(3) path Y_def \<zeta>_def]
   note meas = ito_lsde_glued_measurable[OF G ad cont \<xi> N(1)]
   show thesis
-  proof (rule that[of Y \<zeta>])
+  proof (rule that[of N Y \<zeta>])
+    show "N \<in> null_sets M" by (rule N(1))
+    show "Y = (\<lambda>t w. if w \<in> space M - N then ito_lsde_glue Yn (ito_lsde_tau G Yn) \<xi> t w else \<xi> w)" by (rule Y_def)
+    show "\<zeta> = (\<lambda>w. if w \<in> space M - N then (\<Squnion>n. ito_lsde_tau G Yn n w) else \<infinity>)" by (rule \<zeta>_def)
     show "ito_lsde_solution_md M (ito_augment M F) (\<lambda>_::unit. X) G \<xi> b (\<lambda>_. \<sigma>) Y \<zeta>"
       unfolding ito_lsde_solution_md_def
     proof (intro conjI ballI allI impI)
@@ -1203,7 +1214,7 @@ proof -
       have e: "(\<lambda>i (_::real). \<sigma>' i) = (\<lambda>_ _. \<sigma>' ())" by (subst unit_fun_eq_md[of \<sigma>']) simp
       have "\<exists>Z. ito_strong_solution_md M (ito_augment M F) (\<lambda>_::unit. X) (\<lambda>_ t _. t) \<xi> (\<lambda>_. b') (\<lambda>_ _. \<sigma>' ()) Z \<and>
         (AE w in M. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time Y U w \<longrightarrow> Y t w = Z t w)"
-        by (rule ito_lsde_local_agree_md[OF G coeffs \<xi> K(1,3) sol cont N(1) K(2) path Y_def U lip(1)])
+        by (rule ito_lsde_local_agree_md[OF G agreeh \<xi> K(1,3) sol cont N(1) K(2) path Y_def U lip(1)])
           (use lip(2) agree in blast)+
       then show "\<exists>Z. ito_strong_solution_md M (ito_augment M F) (\<lambda>_::unit. X) (\<lambda>_ t _. t) \<xi> (\<lambda>_. b') (\<lambda>i _. \<sigma>' i) Z \<and>
         (AE w in M. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time Y U w \<longrightarrow> Y t w = Z t w)"
@@ -1233,6 +1244,43 @@ proof -
       by (rule props(8)[OF that])
     show "\<zeta> w = (\<Squnion>U\<in>ito_lsde_inner G. ito_exit_time Y U w)" for w by (rule props(9))
   qed
+qed
+
+text \<open>Existence for the canonical cut-offs @{const ito_lsde_bn_md}, @{const ito_lsde_sn_md}.\<close>
+
+theorem ito_lsde_exists_md:
+  fixes \<xi> :: "'a \<Rightarrow> 'v::euclidean_space" and b \<sigma> :: "'v \<Rightarrow> 'v"
+  assumes G: "open G" and coeffs: "ito_lsde_coeffs G b \<sigma>"
+    and \<xi>: "\<xi> \<in> borel_measurable (ito_augment M F 0)"
+    and K: "compact K" "K \<subseteq> G" "\<And>w. \<xi> w \<in> K"
+  obtains Y \<zeta> where
+    "ito_lsde_solution_md M (ito_augment M F) (\<lambda>_::unit. X) G \<xi> b (\<lambda>_. \<sigma>) Y \<zeta>"
+    "ito_stopping_time M (ito_augment M F) \<zeta>"
+    "progressive_process M (ito_augment M F) 0 Y"
+    "\<And>w. Y 0 w = \<xi> w"
+    "\<And>w. 0 < \<zeta> w"
+    "\<And>w. continuous_on {t. 0 \<le> t \<and> ennreal t < \<zeta> w} (\<lambda>t. Y t w)"
+    "\<And>w t. 0 \<le> t \<Longrightarrow> ennreal t < \<zeta> w \<Longrightarrow> Y t w \<in> G"
+    "\<And>w t. 0 \<le> t \<Longrightarrow> Y t w \<in> closure G"
+    "\<And>w t. \<zeta> w \<le> ennreal t \<Longrightarrow> Y t w = Y (enn2real (\<zeta> w)) w"
+    "\<And>w l. \<zeta> w < \<infinity> \<Longrightarrow> ((\<lambda>t. Y t w) \<longlongrightarrow> l) (at_left (enn2real (\<zeta> w))) \<Longrightarrow>
+      Y (enn2real (\<zeta> w)) w = l \<and> l \<in> frontier G"
+    "\<And>w U. \<zeta> w < \<infinity> \<Longrightarrow> U \<in> ito_lsde_inner G \<Longrightarrow> ito_exit_time Y U w < \<zeta> w"
+    "\<And>w. \<zeta> w = (\<Squnion>U\<in>ito_lsde_inner G. ito_exit_time Y U w)"
+proof -
+  obtain Yn where sol: "\<And>n. ito_strong_solution_md M (ito_augment M F) (\<lambda>_::unit. X) (\<lambda>_ t _. t) \<xi>
+      (\<lambda>_. ito_lsde_bn_md G b \<sigma> n) (\<lambda>_ _. ito_lsde_sn_md G b \<sigma> n) (Yn n)"
+    and ad: "\<And>n. adapted (ito_augment M F) (Yn n) borel"
+    and cont: "\<And>n w. continuous_on {0..} (\<lambda>t. Yn n t w)" and init: "\<And>n w. Yn n 0 w = \<xi> w"
+    by (rule ito_lsde_seq_md[OF G coeffs \<xi> K(1) K(3)]) blast
+  have lip: "\<exists>L. L-lipschitz_on UNIV (ito_lsde_bn_md G b \<sigma> n) \<and> L-lipschitz_on UNIV (ito_lsde_sn_md G b \<sigma> n)" for n
+    using ito_lsde_bn_md_lipschitz[OF G coeffs] by metis
+  have agree: "ito_lsde_bn_md G b \<sigma> n x = b x \<and> ito_lsde_sn_md G b \<sigma> n x = \<sigma> x"
+    if "x \<in> ito_lsde_exhaust G n" for n x
+    using ito_lsde_bn_md_eq[OF G coeffs subsetD[OF closure_subset that]] by simp
+  show thesis
+    by (rule ito_lsde_exists_md_of_seq[where bh = "ito_lsde_bn_md G b \<sigma>" and sh = "ito_lsde_sn_md G b \<sigma>",
+          OF G \<xi> K lip agree sol ad cont init]) (simp, rule that, assumption+)
 qed
 
 theorem ito_lsde_unique_md:

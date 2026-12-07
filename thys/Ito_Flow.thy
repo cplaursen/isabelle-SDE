@@ -52,12 +52,12 @@ proof -
     have "(\<lambda>n. ?r n x) \<longlonglongrightarrow> x" for x :: real
     proof (rule LIMSEQ_I)
       fix e :: real assume e: "0 < e"
-      obtain N where N: "inverse e < 2 ^ N" using real_arch_pow[of 2 "inverse e"] by auto
+      have mesh: "(\<lambda>n. 1 / (2::real) ^ n) \<longlonglongrightarrow> 0" by (rule LIMSEQ_divide_realpow_zero) simp
+      from order_tendstoD(2)[OF mesh e] obtain N where N: "\<And>n. N \<le> n \<Longrightarrow> 1 / (2::real) ^ n < e"
+        unfolding eventually_sequentially by blast
       show "\<exists>N. \<forall>n\<ge>N. norm (?r n x - x) < e"
       proof (intro exI[of _ N] allI impI)
         fix n assume n: "N \<le> n"
-        have "2 ^ N \<le> (2::real) ^ n" using n by simp
-        then have pn: "inverse e < 2 ^ n" using N by linarith
         have p0: "0 < (2::real) ^ n" by simp
         have f1: "real_of_int \<lfloor>2 ^ n * x\<rfloor> \<le> 2 ^ n * x" "2 ^ n * x < real_of_int \<lfloor>2 ^ n * x\<rfloor> + 1"
           using floor_correct[of "2 ^ n * x"] by auto
@@ -67,7 +67,7 @@ proof -
         proof -
           have "x - ?r n x < 1 / 2 ^ n" unfolding eq
             by (rule divide_strict_right_mono[OF _ p0]) (use f1(2) in linarith)
-          also have "\<dots> < e" using pn e p0 by (simp add: field_simps inverse_eq_divide)
+          also have "\<dots> < e" by (rule N[OF n])
           finally show ?thesis .
         qed
         ultimately show "norm (?r n x - x) < e" by simp

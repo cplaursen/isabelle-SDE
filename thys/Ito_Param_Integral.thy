@@ -381,7 +381,7 @@ begin
 text \<open>A family of integrands is jointly progressive when, for each horizon, it is
   measurable on the parameter space times the time interval times the augmented algebra.\<close>
 
-definition ito_param_progressive :: "'p measure \<Rightarrow> ('p \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real) \<Rightarrow> bool" where
+definition ito_param_progressive :: "'p measure \<Rightarrow> ('p \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'b::topological_space) \<Rightarrow> bool" where
   "ito_param_progressive P H \<longleftrightarrow> (\<forall>t\<ge>0. (\<lambda>(p, s, w). H p s w) \<in>
      borel_measurable (P \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ito_augment M F t))"
 

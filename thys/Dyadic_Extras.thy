@@ -119,9 +119,11 @@ lemma dyadic_scale_exists:
   assumes t: "0 < t" "t \<le> (1/2) ^ N"
   obtains n where "N \<le> n" "(1/2) ^ Suc n < t" "t \<le> (1/2) ^ n"
 proof -
-  obtain m where m: "(1/2::real) ^ m < t" using real_arch_pow_inv[OF t(1), of "1/2"] by auto
+  have lim: "(\<lambda>n. (1/2::real) ^ n) \<longlonglongrightarrow> 0" by (rule LIMSEQ_power_zero) simp
+  from order_tendstoD(2)[OF lim t(1)] obtain m where m: "\<And>n. m \<le> n \<Longrightarrow> (1/2::real) ^ n < t"
+    unfolding eventually_sequentially by blast
   have ex: "\<exists>n. (1/2::real) ^ Suc n < t"
-    using m t(1) by (intro exI[of _ m]) (simp; linarith)
+    by (intro exI[of _ m] m) simp
   define n where "n = (LEAST n. (1/2::real) ^ Suc n < t)"
   have n1: "(1/2::real) ^ Suc n < t" unfolding n_def by (rule LeastI_ex[OF ex])
   have n2: "t \<le> (1/2) ^ n"

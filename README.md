@@ -164,7 +164,8 @@ thys/
   Ito_Filtration_Transfer.thy # strong solutions transfer from a smaller filtration (e.g. natural) to a larger one
   Ito_Regular_Hitting.thy     # hitting times of regular (dyadically certified) paths as joint stopping times; certified flows
   Ito_Param_Flow.thy          # flows of locally Lipschitz SDEs depending measurably on a parameter; lifetime a joint stopping time; natural-filtration version
-  Ito_Param_Flow_Regular.thy  # a pathwise regular version of a parametric flow (dyadic regularisation), jointly measurable with its lifetime and left limit
+  Ito_Param_Flow_Regular.thy  # regularise Euclidean paths using rational times, with jointly measurable lifetime and left limit
+  Ito_Natural_Freeze.thy      # an outcome algebra for natural paths independent of the ambient initial information
   Shift_Strong_Markov.thy     # strong Markov property of a measure-preserving shift at optional times; null-set augmentation keeps independence and measurability
   Ito_Multi_Brownian.thy      # Brownian motion in several dimensions: scalar relative components coupled by joint independent increments
   Ito_Vector_Integral.thy     # vector Itô integrals: Euclidean-space-valued integrands against a finite family of scalar drivers, as sums of scalar integrals
@@ -174,8 +175,16 @@ thys/
   Ito_Picard_Vector.thy       # vector SDEs: multi-driver solution notion ito_strong_solution_md, Picard existence and pathwise uniqueness for Lipschitz coefficients (one Brownian driver), bridge to ito_vec_integral_rep
   Ito_Local_Lipschitz_SDE_Vector.thy # vector locally Lipschitz SDEs (one driver): stopped-difference agreement, agree-until-exit, coordinatewise McShane cut-off, ito_lsde_solution_md existence/uniqueness, ito_lsde_props_md; scalar = 1-d vector equation
   Ito_Dynkin_Vector.thy       # vector C² calculus (sums, products, compositions, bumps, compactly supported extensions), Itô formula along vector strong solutions, locale ito_lsde_process_md (a sublocale of ito_lsde_paths), vector Dynkin martingale, supermartingale and Ville inequalities
+  Ito_Vector_Filtration_Transfer.thy # transfer one-driver vector solutions from the augmented natural to the ambient filtration
+  Ito_Param_Flow_Vector.thy   # jointly progressive Euclidean local flows with jointly stopping lifetimes (one Brownian driver)
 scripts/build.sh
 ```
+
+`ito_lsde_param_flow_md_exists_natural` selects one total pair (flow and
+lifetime) with both natural joint measurability and the ambient solution
+contract. For each fixed admissible start, `ito_lsde_param_flow_md_good_AE`
+identifies the pair with a local solution almost surely. The exceptional set
+may depend on the start; continuity in the initial value is not asserted.
 
 Localization and the formula form a separate branch; the generic additive
 and Brownian Picard existence and uniqueness proofs use neither. On each prefix `[0,u]`, the squared S² distance between

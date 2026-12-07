@@ -473,8 +473,10 @@ lemma dyadic_between:
   assumes "0 \<le> t" "t < b"
   shows "\<exists>n k. t < real k / 2 ^ n \<and> real k / 2 ^ n < b"
 proof -
-  obtain n where n: "(1/2) ^ n < b - t"
-    using real_arch_pow_inv[of "b - t" "1/2"] assms by auto
+  have lim: "(\<lambda>n. (1/2::real) ^ n) \<longlonglongrightarrow> 0" by (rule LIMSEQ_power_zero) simp
+  have gap: "0 < b - t" using assms by simp
+  from order_tendstoD(2)[OF lim gap] obtain n where n: "(1/2) ^ n < b - t"
+    unfolding eventually_sequentially by blast
   define k where "k = nat \<lfloor>t * 2 ^ n\<rfloor> + 1"
   have fl: "0 \<le> \<lfloor>t * 2 ^ n\<rfloor>" using assms(1) by simp
   have rk: "real k = real_of_int \<lfloor>t * 2 ^ n\<rfloor> + 1"

@@ -218,20 +218,17 @@ qed
 
 subsection \<open>Strong solutions\<close>
 
-lemma transfer_strong_solution_on:
-  assumes sol: "ito_strong_solution_on (proc_source W) G (process W) (\<lambda>t _. t) T \<xi> b \<sigma> Y"
-  shows "ito_strong_solution_on (proc_source W) F (process W) (\<lambda>t _. t) T \<xi> b \<sigma> Y"
+lemma transfer_sde_integral_witness:
+  assumes T: "0 \<le> T"
+    and w: "ito_sde_integral_witness (proc_source W) G (process W) (\<lambda>t _. t) T \<sigma> Y P J"
+  shows "ito_sde_integral_witness (proc_source W) F (process W) (\<lambda>t _. t) T \<sigma> Y P J"
 proof -
-  have T: "0 \<le> T" using sol unfolding ito_strong_solution_on_def ito_horizon_def ito_horizon_axioms_def by blast
   interpret GT: brownian_horizon W G T by (intro brownian_horizon.intro G brownian_horizon_axioms.intro T)
   interpret FT: brownian_horizon W F T by (intro brownian_horizon.intro F brownian_horizon_axioms.intro T)
-  obtain P J where w: "ito_sde_integral_witness (proc_source W) G (process W) (\<lambda>t _. t) T \<sigma> Y P J"
-    and eq: "AE w in proc_source W. \<forall>t\<in>{0..T}. Y t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) + J t w"
-    using sol unfolding ito_strong_solution_on_def by blast
   have P: "predictable_process (proc_source W) G 0 P"
     and HL: "case_prod P \<in> ito_L2_space GT.energy.bracket_energy"
     using w unfolding ito_sde_integral_witness_def by blast+
-  have wF: "ito_sde_integral_witness (proc_source W) F (process W) (\<lambda>t _. t) T \<sigma> Y P J"
+  show ?thesis
     unfolding ito_sde_integral_witness_def
   proof (intro conjI ballI)
     show "predictable_process (proc_source W) F 0 P" by (rule transfer_predictable[OF P])
@@ -244,6 +241,19 @@ proof -
     show "J t \<in> ito_horizon.ito_integral_at (proc_source W) F (process W) (\<lambda>t _. t) (case_prod P) t"
       by (rule transfer_integral_at[OF _ Ht]) (use t w in \<open>auto simp: ito_sde_integral_witness_def\<close>)
   qed (use w in \<open>unfold ito_sde_integral_witness_def; blast\<close>)+
+qed
+
+lemma transfer_strong_solution_on:
+  assumes sol: "ito_strong_solution_on (proc_source W) G (process W) (\<lambda>t _. t) T \<xi> b \<sigma> Y"
+  shows "ito_strong_solution_on (proc_source W) F (process W) (\<lambda>t _. t) T \<xi> b \<sigma> Y"
+proof -
+  have T: "0 \<le> T" using sol unfolding ito_strong_solution_on_def ito_horizon_def ito_horizon_axioms_def by blast
+  interpret FT: brownian_horizon W F T by (intro brownian_horizon.intro F brownian_horizon_axioms.intro T)
+  obtain P J where w: "ito_sde_integral_witness (proc_source W) G (process W) (\<lambda>t _. t) T \<sigma> Y P J"
+    and eq: "AE w in proc_source W. \<forall>t\<in>{0..T}. Y t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) + J t w"
+    using sol unfolding ito_strong_solution_on_def by blast
+  have wF: "ito_sde_integral_witness (proc_source W) F (process W) (\<lambda>t _. t) T \<sigma> Y P J"
+    by (rule transfer_sde_integral_witness[OF T w])
   show ?thesis
     unfolding ito_strong_solution_on_def
   proof (intro conjI exI)

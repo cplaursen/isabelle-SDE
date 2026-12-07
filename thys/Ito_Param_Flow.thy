@@ -71,7 +71,8 @@ qed
 text \<open>Drift integrals of jointly progressive processes are jointly progressive.\<close>
 
 lemma param_drift_measurable:
-  fixes Y :: "'p \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and b :: "'p \<Rightarrow> real \<Rightarrow> real"
+  fixes Y :: "'p \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'b::topological_space"
+    and b :: "'p \<Rightarrow> 'b \<Rightarrow> 'c::{banach,second_countable_topology}"
   assumes Y: "(\<lambda>(p, s, w). Y p s w) \<in> borel_measurable (P \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M N)"
     and b: "(\<lambda>(p, x). b p x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)" and t: "0 \<le> t"
   shows "(\<lambda>(p, s, w). LINT r:{0<..s}|lborel. b p (Y p r w)) \<in>
@@ -376,6 +377,7 @@ proof (intro allI impI)
 qed
 
 lemma ito_param_add_progressive:
+  fixes Y Z :: "'p \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'b::{second_countable_topology,real_normed_vector}"
   assumes "ito_param_progressive P Y" "ito_param_progressive P Z"
   shows "ito_param_progressive P (\<lambda>p s w. Y p s w + Z p s w)"
   using assms unfolding ito_param_progressive_def case_prod_unfold by (auto intro: borel_measurable_add)
@@ -782,7 +784,7 @@ text \<open>The domain of the parameter-dependent equation, and the measurabilit
   it makes the compact exhaustion of the sections measurable in the parameter.\<close>
 
 definition ito_lsde_param_coeffs ::
-  "'p measure \<Rightarrow> ('p \<Rightarrow> real set) \<Rightarrow> ('p \<Rightarrow> real \<Rightarrow> real) \<Rightarrow> ('p \<Rightarrow> real \<Rightarrow> real) \<Rightarrow> bool" where
+  "'p measure \<Rightarrow> ('p \<Rightarrow> 'v::euclidean_space set) \<Rightarrow> ('p \<Rightarrow> 'v \<Rightarrow> 'v) \<Rightarrow> ('p \<Rightarrow> 'v \<Rightarrow> 'v) \<Rightarrow> bool" where
   "ito_lsde_param_coeffs P G b \<sigma> \<longleftrightarrow>
     (\<forall>p\<in>space P. open (G p) \<and> ito_lsde_coeffs (G p) (b p) (\<sigma> p)) \<and>
     {(p, x). p \<in> space P \<and> x \<in> G p} \<in> sets (P \<Otimes>\<^sub>M borel) \<and>
@@ -837,7 +839,28 @@ next
   qed
 qed
 
+lemma open_UNIV_iff_infdist_zero:
+  fixes G :: "'v::real_normed_vector set"
+  assumes "open G"
+  shows "G = UNIV \<longleftrightarrow> 0 \<in> G \<and> infdist 0 (- G) = 0"
+proof
+  assume "G = UNIV" then show "0 \<in> G \<and> infdist 0 (- G) = 0" by (simp add: infdist_def)
+next
+  assume q: "0 \<in> G \<and> infdist 0 (- G) = 0"
+  show "G = UNIV"
+  proof (rule ccontr)
+    assume "G \<noteq> UNIV"
+    then have "- G \<noteq> {}" by auto
+    moreover have "closed (- G)" using assms by (simp add: closed_Compl)
+    ultimately have "0 \<in> - G" using q in_closed_iff_infdist_zero by blast
+    then show False using q by simp
+  qed
+qed
+
+text \<open>The exhaustion is jointly measurable, for a state space of any dimension.\<close>
+
 lemma ito_lsde_param_exhaust_measurable:
+  fixes G :: "'p \<Rightarrow> 'v::euclidean_space set"
   assumes "ito_lsde_param_coeffs P G b \<sigma>"
   shows "{(p, x). p \<in> space P \<and> x \<in> ito_lsde_exhaust (G p) n} \<in> sets (P \<Otimes>\<^sub>M borel)"
 proof -
@@ -851,26 +874,25 @@ proof -
       by (auto simp: space_pair_measure)
     then show ?thesis using Gm by (simp add: pred_def)
   qed
-  have sec: "(\<lambda>p. (p, q)) \<in> P \<rightarrow>\<^sub>M P \<Otimes>\<^sub>M (borel :: real measure)" for q :: real
+  have sec: "(\<lambda>p. (p, 0)) \<in> P \<rightarrow>\<^sub>M P \<Otimes>\<^sub>M (borel :: 'v measure)"
     by measurable
-  have U: "Measurable.pred P (\<lambda>p. \<exists>q\<in>\<rat>. q \<in> G p \<and> infdist q (- G p) = 0)"
-  proof (rule measurable_pred_countable[OF countable_rat])
-    fix q :: real
-    have "Measurable.pred P (\<lambda>p. (\<lambda>(p, x). x \<in> G p) (p, q))"
+  have U: "Measurable.pred P (\<lambda>p. 0 \<in> G p \<and> infdist 0 (- G p) = 0)"
+  proof -
+    have "Measurable.pred P (\<lambda>p. (\<lambda>(p, x). x \<in> G p) (p, 0))"
       by (rule measurable_compose[OF sec Gp])
-    moreover have "(\<lambda>p. (\<lambda>(p, x). infdist x (- G p)) (p, q)) \<in> borel_measurable P"
+    moreover have "(\<lambda>p. (\<lambda>(p, x). infdist x (- G p)) (p, 0)) \<in> borel_measurable P"
       by (rule measurable_compose[OF sec dm])
-    ultimately show "Measurable.pred P (\<lambda>p. q \<in> G p \<and> infdist q (- G p) = 0)" by simp
+    ultimately show ?thesis by simp
   qed
-  have U2: "Measurable.pred (P \<Otimes>\<^sub>M borel) (\<lambda>(p, x::real). \<exists>q\<in>\<rat>. q \<in> G p \<and> infdist q (- G p) = 0)"
+  have U2: "Measurable.pred (P \<Otimes>\<^sub>M borel) (\<lambda>(p, x::'v). 0 \<in> G p \<and> infdist 0 (- G p) = 0)"
     using measurable_compose[OF measurable_fst U] by (simp add: case_prod_unfold)
-  have "Measurable.pred (P \<Otimes>\<^sub>M borel) (\<lambda>(p, x::real). \<bar>x\<bar> < real n \<and>
-      ((\<exists>q\<in>\<rat>. q \<in> G p \<and> infdist q (- G p) = 0) \<or> inverse (real (Suc n)) < infdist x (- G p)))"
+  have "Measurable.pred (P \<Otimes>\<^sub>M borel) (\<lambda>(p, x::'v). norm x < real n \<and>
+      ((0 \<in> G p \<and> infdist 0 (- G p) = 0) \<or> inverse (real (Suc n)) < infdist x (- G p)))"
     using U2 dm unfolding case_prod_unfold by measurable
-  moreover have "{z \<in> space (P \<Otimes>\<^sub>M borel). (\<lambda>(p, x::real). \<bar>x\<bar> < real n \<and>
-      ((\<exists>q\<in>\<rat>. q \<in> G p \<and> infdist q (- G p) = 0) \<or> inverse (real (Suc n)) < infdist x (- G p))) z} =
+  moreover have "{z \<in> space (P \<Otimes>\<^sub>M borel). (\<lambda>(p, x::'v). norm x < real n \<and>
+      ((0 \<in> G p \<and> infdist 0 (- G p) = 0) \<or> inverse (real (Suc n)) < infdist x (- G p))) z} =
       {(p, x). p \<in> space P \<and> x \<in> ito_lsde_exhaust (G p) n}"
-    using op open_UNIV_iff_infdist by (auto simp: space_pair_measure ito_lsde_exhaust_def)
+    using op open_UNIV_iff_infdist_zero by (auto simp: space_pair_measure ito_lsde_exhaust_def)
   ultimately show ?thesis by (simp add: pred_def)
 qed
 

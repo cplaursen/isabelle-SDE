@@ -336,8 +336,8 @@ text \<open>The glued process of @{theory Ito_Integral.Ito_Local_Lipschitz_SDE} 
   continuity of the pieces is needed.\<close>
 
 lemma ito_lsde_glue_param_measurable:
-  fixes Yn :: "nat \<Rightarrow> 'q \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and \<tau> :: "nat \<Rightarrow> 'q \<Rightarrow> 'a \<Rightarrow> ennreal"
-    and \<xi> :: "'q \<Rightarrow> 'a \<Rightarrow> real"
+  fixes Yn :: "nat \<Rightarrow> 'q \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::{banach,second_countable_topology}"
+    and \<tau> :: "nat \<Rightarrow> 'q \<Rightarrow> 'a \<Rightarrow> ennreal" and \<xi> :: "'q \<Rightarrow> 'a \<Rightarrow> 'v"
   assumes Ym: "\<And>n. (\<lambda>(q, s, w). Yn n q s w) \<in> borel_measurable (Q \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M N)"
     and \<tau>m: "\<And>n r. 0 \<le> r \<Longrightarrow> r \<le> t \<Longrightarrow> Measurable.pred (Q \<Otimes>\<^sub>M N) (\<lambda>(q, w). \<tau> n q w \<le> ennreal r)"
     and \<xi>m: "(\<lambda>(q, w). \<xi> q w) \<in> borel_measurable (Q \<Otimes>\<^sub>M N)"
