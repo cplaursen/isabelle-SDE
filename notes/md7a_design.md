@@ -1,0 +1,421 @@
+# MD.7a — distinct-driver orthogonality on a finite horizon
+
+Design against Ito_Integral `c6a7698`, Isabelle-SdL `ad0a6d4:PLAN.md`
+(Decision 17, Representation, MD.7). The signatures below are written for Isar,
+not prover-checked. This is a design only; it does not advance the plan's
+completion status.
+
+## Interface and landing
+
+Use the existing `ito_orthogonal_drivers M F X A` in `Ito_Multi_Brownian`.
+For a pair the proof uses only the two `driver` facts and
+`orthogonal[OF ij] : martingale M F 0 (\<lambda>t w. X i t w * X j t w)`.
+No `finite` type class, Brownian increment independence, common clock,
+zero initial values for the **drivers**, or extra moment hypotheses are
+needed. The existing `relative_multi_brownian.orthogonal` interpretation
+supplies the Brownian instance; for `unit`, the distinct-index premise is
+vacuous. Orthogonality in *unconditional mean* alone would not suffice:
+coefficients can be arbitrary functions of the raw common past.
+
+Create `thys/Ito_Multi_Covariation.thy`, importing `Ito_Multi_Brownian` only
+for this landing (the chain through `Ito_Local_SDE_Comparison`,
+`Ito_Local_SDE`, `Ito_Local_Bridge`, and `Ito_Localization` already includes
+`Ito_Process`). Register immediately after `Ito_Multi_Brownian` in `ROOT` at
+integration. No change to existing locales or integral definitions. Do not
+introduce a pairwise energy measure, an L¹ quotient, a new representative
+predicate, or an import from `Ito_Vector_Integral`. Use separate
+`ito_horizon.bracket_energy M F (A k) T` for each input. A pair of §7 frozen
+representatives has the literal zero predictable cross compensator: the
+product is a true L¹ martingale. This is not a claim that the product is
+zero a.s., not a pathwise qvar theorem, and not a uniqueness theorem for
+arbitrary signed BV compensators. No global predictability requirement on
+`H : real \<times> 'a \<Rightarrow> real` beyond membership in its bracket-energy
+L² trace space is needed. Use `case_prod H` at the call site for curried inputs. The
+literal constant-zero process is predictable (`afp.predictable_process_const'`),
+continuous, of zero variation and normalized at zero, so no version
+selection is needed for the compensator itself.
+
+## A. From the driver product to elementary products
+
+In `context ito_orthogonal_drivers`, first prove:
+
+```isabelle
+lemma conditional_mixed_increment_zero:
+  assumes ij: "i \<noteq> j" and st: "0 \<le> s" "s \<le> t"
+  shows "integrable M (\<lambda>w. (X i t w - X i s w) * (X j t w - X j s w))"
+    and "AE w in M. cond_exp M (F s)
+      (\<lambda>v. (X i t v - X i s v) * (X j t v - X j s v)) w = 0"
+```
+
+Interpret both drivers and their underlying martingales. All three terms of
+`delta (Xi * Xj) = Xi_s * delta Xj + Xj_s * delta Xi + delta Xi * delta Xj`
+are integrable by `integrable_real_product_of_squares`, using
+`ito_driver.integrable_squared_increment` and the corresponding slice
+facts. Get conditional mean zero of the left side by
+`martingale.cond_exp_diff_eq_zero[OF orthogonal[OF ij] st]`. For each past
+term use the other component's `ito_driver.weighted_increment_zero(1)` (or
+`cond_exp_measurable_mult(2)` and its `conditional_increment_zero`). Now
+subtract by conditional linearity on `afp.sigma_finite_subalgebra_F[OF st(1)]`.
+No condition on `X i 0` is used. The first conclusion explicitly supplies
+integrability of the unweighted mixed increment for the weighting step.
+
+Design the following private one-cell seam in the same context. `P` and `Q`
+are the two past sums, `h` and `g` the respective cell coefficients, and
+`B` is a raw past event:
+
+```isabelle
+private lemma ito_mixed_cell_product_set_integral:
+  fixes P Q h g :: "'a \<Rightarrow> real"
+  assumes ij: "i \<noteq> j" and st: "0 \<le> s" "s \<le> t"
+    and B: "B \<in> sets (F s)"
+    and past: "P \<in> borel_measurable (F s)" "Q \<in> borel_measurable (F s)"
+      "h \<in> borel_measurable (F s)" "g \<in> borel_measurable (F s)"
+    and sq: "integrable M (\<lambda>w. (P w)^2)" "integrable M (\<lambda>w. (Q w)^2)"
+    and en: "integrable M (\<lambda>w. (h w)^2 * (A i t w - A i s w))"
+      "integrable M (\<lambda>w. (g w)^2 * (A j t w - A j s w))"
+  shows "set_lebesgue_integral M B
+      (\<lambda>w. (P w + h w * (X i t w - X i s w)) *
+           (Q w + g w * (X j t w - X j s w))) =
+    set_lebesgue_integral M B (\<lambda>w. P w * Q w)"
+```
+
+Let `U = h * delta Xi`, `V = g * delta Xj`. Get `F t` measurability and L²
+of `U,V` from each `finite_energy_increment(1,2)`. Products `P*V`, `Q*U`
+and `U*V` are L¹ by `integrable_real_product_of_squares`; multiply by the
+bounded event indicator using `integrable_mult_indicator`. For the mixed
+term apply `cond_exp_measurable_mult(2)` to **one** multiplier
+`indicator B * h * g` and the unweighted mixed increment: only the product
+and the unweighted increment need to be integrable, not the multiplier.
+The two past-sum terms use `weighted_increment_zero(2)` with multipliers
+`indicator B * P * g` or `indicator B * Q * h`. To integrate the mixed term,
+copy the whole-space `cond_exp_set_integral` argument at the end of
+`Ito_Driver.weighted_increment_zero`. Expand `(P+U)*(Q+V)-P*Q`; the three
+indicator-weighted integrals vanish. This handles unbounded grid
+coefficients of finite **own-clock** energy and does not assume a fourth
+moment.
+
+For aligned grids use an accumulator, following the induction in
+`Ito_Isometry.ito_grid_sum_accumulator` and the two-way time case in
+`Ito_Process.grid_sum_set_increment_zero` (both are private proof templates,
+not importable API). Proposed private statement in the same context:
+
+```isabelle
+private lemma ito_aligned_grid_product_set_integral:
+  fixes P Q :: "'a \<Rightarrow> real"
+  assumes ij: "i \<noteq> j" and a: "0 \<le> a"
+    and st: "0 \<le> s" "s \<le> T" "s \<le> a \<or> s \<in> set bs"
+    and B: "B \<in> sets (F s)"
+    and part: "ito_partition a T bs"
+    and C: "ito_past_measurable F a bs C" "ito_finite_energy M (A i) a bs C"
+    and D: "ito_past_measurable F a bs D" "ito_finite_energy M (A j) a bs D"
+    and past: "P \<in> borel_measurable (F a)" "Q \<in> borel_measurable (F a)"
+    and sq: "integrable M (\<lambda>w. (P w)^2)" "integrable M (\<lambda>w. (Q w)^2)"
+  shows "set_lebesgue_integral M B
+      (\<lambda>w. (P w + ito_grid_sum (X i) a bs C s w) *
+           (Q w + ito_grid_sum (X j) a bs D s w)) =
+    set_lebesgue_integral M B
+      (\<lambda>w. (P w + ito_grid_sum (X i) a bs C T w) *
+           (Q w + ito_grid_sum (X j) a bs D T w))"
+```
+
+Induct on `bs` with `a P Q` arbitrary (keep `s,T,B` fixed). At `b # bs`,
+carry `P + C b * delta Xi` and `Q + D b * delta Xj` into the tail at `b`;
+`finite_energy_increment` and `measurable_F_mono` give the induction
+premises and `spaceN_add`/`ito_L2_space_iff` handle the accumulated square
+moments. If `b \<le> s`, the head increment is full at both times and the IH
+suffices. Otherwise the knot premise and the tail's partition bounds give
+`s \<le> a`; the tails at `s` are zero by `ito_grid_sum_before`. The IH
+reduces the terminal product integral to the updated accumulator product;
+apply the one-cell equality with `B` carried to `F a` by `sets_F_mono`.
+Empty grids need no divisions or positive horizon.
+
+Public statements (same locale):
+
+```isabelle
+lemma ito_aligned_grid_product_martingale:
+  assumes ij: "i \<noteq> j" and T: "0 \<le> T"
+    and C: "ito_horizon.ito_energy_grid M F (A i) T bs C"
+    and D: "ito_horizon.ito_energy_grid M F (A j) T bs D"
+  shows "martingale M F 0
+    (\<lambda>t w. ito_grid_sum (X i) 0 bs C t w * ito_grid_sum (X j) 0 bs D t w)"
+
+lemma ito_aligned_grid_distinct_drivers_isometry:
+  assumes ij: "i \<noteq> j" and T: "0 \<le> T"
+    and C: "ito_horizon.ito_energy_grid M F (A i) T bs C"
+    and D: "ito_horizon.ito_energy_grid M F (A j) T bs D"
+  shows "expectation (\<lambda>w. ito_grid_sum (X i) 0 bs C T w * ito_grid_sum (X j) 0 bs D T w) = 0"
+    and "expectation (\<lambda>w. (ito_grid_sum (X i) 0 bs C T w + ito_grid_sum (X j) 0 bs D T w)^2) =
+      integral\<^sup>L (ito_horizon.bracket_energy M F (A i) T) (\<lambda>z. (case_prod (ito_step 0 bs C) z)^2) +
+      integral\<^sup>L (ito_horizon.bracket_energy M F (A j) T) (\<lambda>z. (case_prod (ito_step 0 bs D) z)^2)"
+
+lemma ito_grid_distinct_drivers_product_martingale:
+  assumes ij: "i \<noteq> j" and T: "0 \<le> T"
+    and C: "ito_horizon.ito_energy_grid M F (A i) T bs C"
+    and D: "ito_horizon.ito_energy_grid M F (A j) T cs D"
+  shows "martingale M F 0
+    (\<lambda>t w. ito_grid_sum (X i) 0 bs C t w * ito_grid_sum (X j) 0 cs D t w)"
+```
+
+* For the first statement use `afp.martingale_of_set_integral_eq`. Adaptedness
+  and L¹ of every slice follow from the two `ito_grid_sum_process` facts
+  using `adapted_real_mult` and `integrable_real_product_of_squares`.
+  At `0 \<le> s \<le> t`, if `T \<le> s` both sums are frozen. Else set
+  `u = min t T` and insert `{s,u} - {0}` into the shared grid with
+  `ito_refine_step` / `ito_grid_energy_refine`, separately for each clock.
+  Cut the resulting list with `takeWhile (\<lambda>b. b \<le> u)` (use
+  `ito_partition_prefix`, `ito_prefix_past`, `ito_prefix_finite_energy`).
+  At `u` use `ito_grid_sum_prefix_stopped`; at `s \<le> u` the discarded
+  cells contribute zero since their left endpoints are at least `u`.
+  This last identity has a short list induction (the private
+  `Ito_Process.grid_sum_prefix_before` is the template; don't cite it as
+  public). Use the accumulator with `a=0`, `P=Q=0`. If `u=0` or `s=u`,
+  equality is reflexive. This treats a slice in an unfinished cell too.
+* For the isometry take `B = space M`, `s = 0`, use the normalized grid sums
+  and `martingale.set_integral_eq`. Expand the square (all terms integrable)
+  and use the two `ito_elementary_terminal_isometry(4)` identities.
+* For different grids, use `sorted_list_of_set (set bs \<union> set cs)`.
+  Refine the two inputs separately with the other endpoint set, using
+  `ito_refine_step(1,2,4)` and each horizon's `ito_grid_energy_refine(2)`.
+  The pointwise identities hold at **all** times, not just the knots, so
+  the aligned product theorem applies. No common approximation in two
+  energy measures is needed.
+
+## B. L²×L² to L¹, independent of the grids
+
+Use `context filtered_probability_space` for the following proof unit in
+`Ito_Multi_Covariation`. The last statement consumes a property of the
+*approximating sequence only*, not of the desired limit.
+
+```isabelle
+private lemma ito_L2_expectation_abs_mult_le:
+  fixes f g :: "'a \<Rightarrow> real"
+  assumes "f \<in> ito_L2_space M" "g \<in> ito_L2_space M"
+  shows "expectation (\<lambda>w. abs (f w * g w)) \<le>
+    ito_L2_dist M f 0 * ito_L2_dist M g 0"
+
+private lemma ito_L2_product_L1_limit:
+  fixes f g :: "nat \<Rightarrow> 'a \<Rightarrow> real" and F0 G0 :: "'a \<Rightarrow> real"
+  assumes f: "\<And>n. f n \<in> ito_L2_space M" and g: "\<And>n. g n \<in> ito_L2_space M"
+    and lim: "F0 \<in> ito_L2_space M" "G0 \<in> ito_L2_space M"
+    and conv: "(\<lambda>n. ito_L2_dist M (f n) F0) \<longlonglongrightarrow> 0"
+      "(\<lambda>n. ito_L2_dist M (g n) G0) \<longlonglongrightarrow> 0"
+  shows "(\<lambda>n. expectation (\<lambda>w. abs (f n w * g n w - F0 w * G0 w))) \<longlonglongrightarrow> 0"
+
+lemma ito_product_martingale_L2_limit:
+  fixes U V :: "nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+    and J K :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes ad: "adapted F J borel" "adapted F K borel"
+    and lim: "\<And>t. 0 \<le> t \<Longrightarrow> J t \<in> ito_L2_space M"
+      "\<And>t. 0 \<le> t \<Longrightarrow> K t \<in> ito_L2_space M"
+    and approx: "\<And>n t. 0 \<le> t \<Longrightarrow> U n t \<in> ito_L2_space M"
+      "\<And>n t. 0 \<le> t \<Longrightarrow> V n t \<in> ito_L2_space M"
+    and conv: "\<And>t. 0 \<le> t \<Longrightarrow> (\<lambda>n. ito_L2_dist M (U n t) (J t)) \<longlonglongrightarrow> 0"
+      "\<And>t. 0 \<le> t \<Longrightarrow> (\<lambda>n. ito_L2_dist M (V n t) (K t)) \<longlonglongrightarrow> 0"
+    and prod: "\<And>n. martingale M F 0 (\<lambda>t w. U n t w * V n t w)"
+  shows "martingale M F 0 (\<lambda>t w. J t w * K t w)"
+```
+
+For the first bound derive the squared Cauchy–Schwarz estimate using
+`Cauchy_Schwarz_nn_integral`, `nn_integral_eq_integral`, and
+`ito_L2_dist_sq` (compare the **private** `ito_abs_cross_energy_moment` in
+`Ito_Covariation`, with `N=M` and real-valued functions directly). Product
+L¹ is already supplied by `integrable_real_product_of_squares`. Take the
+nonnegative bound without dividing, including zero norms. For the second
+bound expand the error as `(f_n - F0)*g_n + F0*(g_n - G0)`. Integrate the
+triangle bound and apply the first lemma to each term; `ito_L2_dist_tendsto`
+against the constant zero function gives convergence of `||g_n||₂` to
+`||G0||₂`. The resulting upper bound tends to zero. For the last theorem,
+restrict to `B \<in> sets (F s)` (hence `sets M`). The error in the two set
+integrals of products is bounded by the expectation of their absolute
+difference (via `abs (indicator B) \<le> 1`). Pass equality at `s,t` by
+`LIMSEQ_unique`, as in `ito_integral_process_martingale`. Check limit
+adaptedness separately with `adapted_real_mult` and slice integrability
+via L²×L²; neither AE convergence nor path suprema are required. The
+private `Ito_Process.set_integral_error_le_L2` is the wrong bound to apply
+to the products themselves: they need not be L².
+
+## C. Integration seam and public endpoint
+
+In `context ito_orthogonal_drivers`:
+
+```isabelle
+lemma ito_integral_process_distinct_drivers_product_martingale:
+  fixes H G :: "real \<times> 'a \<Rightarrow> real"
+  assumes ij: "i \<noteq> j" and T: "0 \<le> T"
+    and H: "H \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    and G: "G \<in> ito_L2_space (ito_horizon.bracket_energy M F (A j) T)"
+    and J: "adapted F J borel" "\<And>t. T \<le> t \<Longrightarrow> J t = J T"
+      "\<And>t. t \<in> {0..T} \<Longrightarrow> J t \<in> ito_horizon.ito_integral_at M F (X i) (A i) H t"
+    and K: "adapted F K borel" "\<And>t. T \<le> t \<Longrightarrow> K t = K T"
+      "\<And>t. t \<in> {0..T} \<Longrightarrow> K t \<in> ito_horizon.ito_integral_at M F (X j) (A j) G t"
+  shows "martingale M F 0 (\<lambda>t w. J t w * K t w)"
+
+lemma ito_integral_at_distinct_drivers_orthogonal:
+  fixes H G :: "real \<times> 'a \<Rightarrow> real"
+  assumes ij: "i \<noteq> j" and T: "0 \<le> T" and t: "t \<in> {0..T}"
+    and H: "H \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    and G: "G \<in> ito_L2_space (ito_horizon.bracket_energy M F (A j) T)"
+    and U: "U \<in> ito_horizon.ito_integral_at M F (X i) (A i) H t"
+    and V: "V \<in> ito_horizon.ito_integral_at M F (X j) (A j) G t"
+  shows "integrable M (\<lambda>w. U w * V w)"
+    and "expectation (\<lambda>w. U w * V w) = 0"
+    and "expectation (\<lambda>w. (U w + V w)^2) =
+      integral\<^sup>L (ito_horizon.bracket_energy M F (A i) t) (\<lambda>z. (H z)^2) +
+      integral\<^sup>L (ito_horizon.bracket_energy M F (A j) t) (\<lambda>z. (G z)^2)"
+```
+
+Interpret `I: ito_horizon M F "X i" "A i" T` and `L: ito_horizon M F "X j"
+"A j" T` using `ito_horizon.intro[OF driver]` and `ito_horizon_axioms.intro`.
+Use `I.ito_elementary_dense` and `L.ito_elementary_dense` independently.
+`ito_grid_sum_fixed_time_L2` gives pointwise-in-time L² convergence at
+*every* prefix (by sandwiching with the errors on `[0,T]`); after `T` freeze
+both sides. `ito_grid_sum_process(4)` and `ito_integral_process_martingale(2)`
+supply their L² memberships. Now apply B using A's different-grid theorem
+for each pair of approximants. Continuity and normalization are not
+hypotheses needed by the martingale argument: the existing
+`ito_integral_process_progressive_exists` supplies both (and the exact
+slice memberships) for simultaneous representatives. Applied to those
+representatives, the product is AE continuous on one event by intersection;
+no uncountable intersection of slice AE facts is involved.
+
+For arbitrary prefix class members use those actual normalized reps and
+`ito_integral_at_class` / `ito_L2_class_def`: `U = J t` and `V = K t` AE at
+this fixed `t`. The integrability holds for any class members, and the
+product expectation equals that of `J t * K t`; the latter is zero by the
+whole-space martingale equality and the pointwise zero initial slices.
+For the last conjunct, use `horizon_input_L2` and
+`ito_terminal_integral_second_moment` in the two *t*-horizon interpretations
+and expand the square. The product is not assigned an `ito_L2_class`.
+At `T=0`, the actual normalized reps are pointwise zero on nonnegative
+time, whereas arbitrary members of the zero slice class are only zero AE.
+
+## Why not prove it by linearity in the driver?
+
+`relative_multi_brownian.linear_combination_driver` is a real reuse seam:
+for the Brownian pair it gives `Xi ± Xj` with bracket `2t`. Generically
+one could first prove the two-driver version with bracket `Ai + Aj` for
+both signs by expanding the compensated square and invoking `orthogonal`.
+`ito_terminal_integral_driver_linear` and `ito_integral_process_driver_linear`
+then identify the **same input** integrated against these combinations
+with sums/differences of its two integrals. Together with the §7 square
+compensation, that can show the equal-input case (once the input is in all
+appropriate energy spaces and the two combination clocks are identified).
+But polarizing in the input only gives `B(H,G) + B(G,H) = 0`, where
+`B(H,G)` puts `H` on driver `i` and `G` on driver `j` (equivalently the sum
+of the two products is a martingale). Commuting real multiplication does
+not swap the input-to-driver assignments. There is also no assumption
+that `H` is L² for `Aj` or `G` for `Ai`. `Ito_Covariation`'s current
+`ito_cross_bracket_compensated_martingale` polarizes two inputs on **one**
+driver with one energy, so it cannot repair either issue. Conditioning
+first is valid at the weakest practical interface and avoids constructing
+extra drivers or combined bracket measures for MD.7a. Polarization once
+the product martingale is established will be useful for qvar.
+
+## Execution and acceptance
+
+Two independent Flash proof units, one upstream `Brownian_Motion` heap
+server and separate cached I/R states; the parent is the only source
+writer and check owner.
+
+| State | Owned proof goals | Dependencies and return gate |
+|---|---|---|
+| `md7a_grid` | A: conditional mixed increment, one cell, aligned accumulator, aligned and different-grid products, elementary isometry | Only existing driver/elementary/process API. Return replayable I/R text for A, with the mixed cell weighted by the past event and with the interior-prefix case handled. No use of B or specialization to Brownian motion. |
+| `md7a_limit` | B: Cauchy–Schwarz bound, L¹ product limit, product martingale closure | Only existing L² space, measure and martingale API. Return replayable I/R text for B, no application to a particular grid and no A lemma injected as an axiom. |
+
+The parent checks a minimal complete theory/context first to seed the
+loaded document. Fork/use separate named I/Rs from the checked theory
+header or context boundaries just before `end`; try the declarations as
+REPL commands on those states, not as unfinished source lemmas. Keep the
+shared source unchanged while the two states are in use. Serialize any
+Sledgehammer calls; keep tactic timeouts bounded. The parent replays and
+integrates A and B, then fills C and the regressions. One focused retry
+with the concrete error is enough before escalation; no statement/locale
+redesign in routine proof filling.
+
+Future implementation acceptance, all required:
+
+1. `conditional_mixed_increment_zero`, both grid product theorems, the
+   elementary isometry, `ito_integral_process_distinct_drivers_product_martingale`
+   and `ito_integral_at_distinct_drivers_orthogonal` elaborate and close with
+   the displayed hypotheses. No admissions, new axioms, extra Brownian or
+   boundedness premises, or same-input replacement for the unequal-input
+   result. Registers the new theory with no import cycle; no edits for later
+   milestones. The actual §7 class at `t` and the appropriate `t`-energy,
+   not just an abstract limit or a terminal moment, are in the API.
+2. Include two regression lemmas in the new theory:
+   `ito_distinct_drivers_crossing_grid_prefix_example` in
+   `relative_multi_brownian`: take `i \<noteq> j`, `T=3`, grids `[1,3]` and
+   `[2,3]`, coefficients `2,-1` and `3,1` respectively, and the unfinished
+   prefix `t=5/2`. Use `ito_energy_grid_bounded` and
+   `ito_grid_sum_fixed_time_class` on actual capped sums; verify their
+   cross expectation is zero there and the square of their sum has mean
+   `24 = 11/2 + 37/2` (using Brownian `dt` energy). This is a relative-BM
+   theorem, not a new construction of canonical multidimensional Brownian
+   motion. `ito_distinct_drivers_zero_horizon_example` in
+   `ito_orthogonal_drivers`: the actual normalized progressive witnesses
+   are pointwise zero on nonnegative time but arbitrary slice class members
+   only vanish AE; test the process and slice conclusions without requiring
+   a nonempty grid. Existing one-driver results remain unchanged.
+3. Parent verification from the project root using the shared wrappers:
+   `proof.sh config` must report `Brownian_Motion` (never the Ito_Integral
+   heap) and the Isabelle2025-2/matching AFP paths. Reuse a suitable named
+   ready server or prepare the parent once, start and `wait-ready`; all
+   worker I/Rs use that same named server. Parent submits
+   `proof.sh check thys/Ito_Multi_Covariation.thy --command-timeout 10`,
+   waits for terminal `ok` with `proof.sh check-wait`, checks diagnostics
+   and `proof.sh query sorry thys/Ito_Multi_Covariation.thy` (none).
+   Run one final `"$HOME/Documents/Isabelle/scripts/build.sh"` using
+   Isabelle2026 and the matching release AFP. Review the diff (including
+   ROOT, regressions, no staged/unrelated files before handoff); only then
+   record this landing as complete separately from the rest of MD.7.
+
+## After MD.7a (ordering only)
+
+1. Prove preservation of orthogonality under a **common** raw stop, with
+   versions agreed on a single AE event (`ito_stopped_driver`,
+   `martingale_ito_stop`, `martingale_fixed_time_AE_cong`). For centered
+   stopped drivers also subtract the initial-value terms, justified by
+   L² and past-measurable multiplication; centering is not definitionally
+   silent. Then take common stages controlling both stopped energies and
+   use `local_ito_integral_rep_stopped_horizon` / the cutoff comparison API
+   to obtain a local product martingale. For general local drivers, separate
+   scalar witnesses alone do **not** witness orthogonality; require or
+   derive a compatible raw orthogonality witness. No expected unstopped
+   path energy is asserted.
+2. Capped dyadic distinct-driver cross qvar: for each compact use the
+   two integral brackets `B_J`, `B_K` (for continuous frozen reps, use
+   `continuous_square_integrable_martingale_bracket` if starting from only
+   trace L² inputs). After MD.7a, `(J ± K)^2 - (B_J+B_K)`
+   are true martingales in a finite-horizon square-integrable stage by
+   expansion. This supplies the same bracket for `J+K` and `J-K` (verify
+   the other `ito_driver` premises). Apply
+   `capped_dyadic_qvar_uniform_in_probability` to each and
+   `ito_cross_qvar_polarization`; use measurable error bounds and a union
+   bound. The finite version only needs MD.7a; the local version also
+   needs common stages. Do not assert convergence for arbitrary partitions.
+3. For MD.3–4, combine same-driver coordinate qvar with zero distinct-driver
+   qvar using finite common subsequences and the existing weighted-qvar
+   machinery (unweighted cancellation alone does not imply weighted
+   convergence). For MD.5, sum the finite prefix second moments over
+   drivers and a state basis to get the vector isometry; apply Doob to
+   each coordinate **sum** and use the existing S²v Volterra iteration with
+   the column Lipschitz/energy sum. Picard can proceed from the vector
+   isometry without waiting for the formula; Brownian `dt` is what gives
+   the ordinary time-integrated Volterra estimate. For MD.6, first lift
+   stopped difference/agree-until-exit and cutoff/exhaustion from multi-driver
+   Picard; then lift the formula-dependent Dynkin/Ville results and reuse
+   the parametric/regular flow interfaces. Keep the `unit`/scalar corollaries;
+   no MD.8 (joint strong Markov/fresh model) or 7b proof work here.
+
+## Implementation checkpoints
+
+- [x] Seed `Ito_Multi_Covariation` and prove `conditional_mixed_increment_zero`
+  and `ito_L2_expectation_abs_mult_le`. Two Flash agents replayed these in
+  separate I/R states on the same `Brownian_Motion` server. The integrated
+  source passed Isabelle2025-2 IC2 with no errors or admissions. The private
+  bound lives in an anonymous context nested inside `filtered_probability_space`.
+  The theory is not registered in `ROOT` yet.
+- [ ] One-cell product equality and L¹ product convergence.
+- [ ] Accumulator/refinement, grid product martingale and elementary isometry;
+  product martingale closure under L² limits.
+- [ ] Actual §7 classes, regressions, `ROOT` registration and release build.
