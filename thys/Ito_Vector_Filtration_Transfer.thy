@@ -66,4 +66,74 @@ qed
 
 end
 
+section \<open>Transfer for several Brownian drivers\<close>
+
+context
+  fixes M :: "'a measure" and G F :: "real \<Rightarrow> 'a measure"
+    and W :: "'i::finite \<Rightarrow> (real, 'a, real) stochastic_process"
+  assumes G: "relative_multi_brownian M G W"
+    and F: "relative_multi_brownian M F W"
+    and sub: "\<And>t. 0 \<le> t \<Longrightarrow> sets (G t) \<subseteq> sets (F t)"
+begin
+
+lemma transfer_strong_solution_multi_md_on:
+  fixes Y :: "real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+  assumes sol: "ito_strong_solution_md_on M G (\<lambda>i. process (W i))
+    (\<lambda>_ t _. t) T \<xi> b \<sigma> Y"
+  shows "ito_strong_solution_md_on M F (\<lambda>i. process (W i))
+    (\<lambda>_ t _. t) T \<xi> b \<sigma> Y"
+proof -
+  interpret Gm: relative_multi_brownian M G W by (rule G)
+  interpret Fm: relative_multi_brownian M F W by (rule F)
+  let ?i = "undefined::'i"
+  obtain P J where h: "\<forall>i. ito_horizon M G (process (W i)) (\<lambda>t _. t) T"
+    and init: "\<xi> \<in> borel_measurable (G 0)"
+    and ad: "adapted_on {0..T} G Y borel"
+    and cont: "AE w in M. continuous_on {0..T} (\<lambda>t. Y t w)"
+    and drift: "AE w in M. set_integrable lborel {0<..T} (\<lambda>s. b s (Y s w))"
+    and wit: "\<forall>i. \<forall>c\<in>Basis.
+      ito_sde_integral_witness M G (process (W i)) (\<lambda>t _. t) T
+        (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)"
+    and eq: "AE w in M. \<forall>t\<in>{0..T}.
+      Y t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) +
+        (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c)"
+    using sol unfolding ito_strong_solution_md_on_def by blast
+  have h0: "ito_horizon M G (process (W ?i)) (\<lambda>t _. t) T"
+    by (rule spec[OF h])
+  have T0: "0 \<le> T" by (rule ito_horizon.horizon_nonnegative[OF h0])
+  have hF: "ito_horizon M F (process (W i)) (\<lambda>t _. t) T" for i
+    by (intro ito_horizon.intro[OF Fm.component_driver[of i]]
+        ito_horizon_axioms.intro T0)
+  have initF: "\<xi> \<in> borel_measurable (F 0)"
+    by (rule transfer_measurable[OF Gm.component[of ?i] Fm.component[of ?i] sub
+          order_refl init])
+  have adF: "adapted_on {0..T} F Y borel"
+    by (rule transfer_adapted_on[OF Gm.component[of ?i] Fm.component[of ?i] sub ad]) auto
+  have witF: "ito_sde_integral_witness M F (process (W i)) (\<lambda>t _. t) T
+      (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)"
+    if c: "c \<in> Basis" for i c
+  proof -
+    have wG: "ito_sde_integral_witness (proc_source (W i)) G
+        (process (W i)) (\<lambda>t _. t) T
+        (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)"
+      using wit c unfolding Gm.source by blast
+    show ?thesis
+      using transfer_sde_integral_witness[OF Gm.component[of i]
+        Fm.component[of i] sub T0 wG]
+      unfolding Gm.source .
+  qed
+  show ?thesis unfolding ito_strong_solution_md_on_def
+    by (intro conjI allI ballI exI[of _ P] exI[of _ J] hF initF adF cont drift witF eq)
+qed
+
+theorem transfer_strong_solution_multi_md:
+  assumes "ito_strong_solution_md M G (\<lambda>i. process (W i))
+    (\<lambda>_ t _. t) \<xi> b \<sigma> Y"
+  shows "ito_strong_solution_md M F (\<lambda>i. process (W i))
+    (\<lambda>_ t _. t) \<xi> b \<sigma> Y"
+  using assms transfer_strong_solution_multi_md_on
+  unfolding ito_strong_solution_md_def by blast
+
+end
+
 end
