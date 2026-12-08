@@ -2473,6 +2473,303 @@ proof -
   show ?thesis by (rule that[OF Sm S0 Ssup Stail])
 qed
 
+lemma (in filtered_probability_space) ito_cross_qvar_capped_cell_cong:
+  fixes J K J' K' :: "real \<Rightarrow> 'a \<Rightarrow> real" and T t :: real and n :: nat
+  assumes T: "0 \<le> T" and t: "t \<in> {0..T}"
+    and jc: "\<And>s. s \<in> {0..T} \<Longrightarrow> J' s w = J s w"
+    and kc: "\<And>s. s \<in> {0..T} \<Longrightarrow> K' s w = K s w"
+  shows "ito_horizon.ito_cross_qvar J' K' T n t w = ito_horizon.ito_cross_qvar J K T n t w"
+proof -
+  let ?Z = "\<lambda>(_ :: real) (_ :: 'a). (0 :: real)"
+  have Zm: "martingale M F 0 ?Z" by (rule afp.martingale_zero)
+  have Zd: "ito_driver M F ?Z ?Z"
+  proof (intro ito_driver.intro filtered_probability_space_axioms ito_driver_axioms.intro)
+    show "predictable_process M F 0 ?Z" by (rule afp.predictable_process_const') simp
+    show "martingale M F 0 (\<lambda>t w. (?Z t w)^2 - ?Z t w)" using Zm by simp
+  qed (use Zm in auto)
+  interpret H: ito_horizon M F ?Z ?Z T
+    by (intro ito_horizon.intro[OF Zd] ito_horizon_axioms.intro T)
+  have dm0: "min t (T * real j / 2^n) \<in> {0..T}" for j :: nat
+  proof -
+    have jj: "(0::real) \<le> real j" by simp
+    have pos: "(0::real) < 2^n" by simp
+    have lb: "0 \<le> T * real j / 2^n" using T jj pos by simp
+    show ?thesis using T t lb by (auto simp: atLeastAtMost_iff)
+  qed
+  have dm1: "min t (T * (1 + real j) / 2^n) \<in> {0..T}" for j :: nat
+  proof -
+    have jj: "(0::real) \<le> 1 + real j" by simp
+    have pos: "(0::real) < 2^n" by simp
+    have lb: "0 \<le> T * (1 + real j) / 2^n" using T jj pos by simp
+    show ?thesis using T t lb by (auto simp: atLeastAtMost_iff)
+  qed
+  have cellgen: "(J' c1 w - J' c0 w) * (K' c1 w - K' c0 w) =
+      (J c1 w - J c0 w) * (K c1 w - K c0 w)"
+    if e0: "J' c0 w = J c0 w" and e1: "J' c1 w = J c1 w"
+      and f0: "K' c0 w = K c0 w" and f1: "K' c1 w = K c1 w"
+    for c0 c1 :: real
+    by (simp only: e0 e1 f0 f1)
+  show ?thesis
+    unfolding H.ito_cross_qvar_def Let_def
+    by (rule sum.cong[OF refl]) (intro allI impI cellgen jc kc dm0 dm1)
+qed
+
+lemma (in filtered_probability_space) local_ito_integral_cross_qvar_zero_uniform_in_probability:
+  fixes X A H Y C G J K :: "real \<Rightarrow> 'a \<Rightarrow> real" and T :: real
+  assumes T: "0 \<le> T"
+    and brA: "ito_bracket M F A" and brC: "ito_bracket M F C"
+    and contX: "AE w in M. continuous_on {0..} (\<lambda>t. X t w)"
+      and contY: "AE w in M. continuous_on {0..} (\<lambda>t. Y t w)"
+    and J: "local_ito_integral_rep M F X A H J"
+    and K: "local_ito_integral_rep M F Y C G K"
+    and cross: "ito_raw_local_martingale_witness M F
+      (\<lambda>t w. (X t w - X 0 w) * (Y t w - Y 0 w))"
+  obtains S :: "nat \<Rightarrow> 'a \<Rightarrow> real" where
+    "\<And>n. S n \<in> borel_measurable M" "\<And>n w. 0 \<le> S n w"
+    "AE w in M. \<forall>n. S n w = (SUP t\<in>{0..T}. \<bar>ito_horizon.ito_cross_qvar J K T n t w\<bar>)"
+    "\<And>e. 0 < e \<Longrightarrow> (\<lambda>n. measure M {w\<in>space M. e < S n w}) \<longlonglongrightarrow> 0"
+proof -
+  (* ---- (1) synchronised common stages and the ACTUAL stopped products -----
+     local_ito_integral_rep_product_martingale (HEAD, verified):
+       returns one shared stop r, both stage families, the true stage product
+       martingales for the sampled representative product, and the raw witness
+       for J*K.  No artificial freezing at T: the stage integrals are already
+       stopped at r n, and every cross-qvar sample point lies in {0..T}.      *)
+  obtain r U B V D where
+      stgA: "local_ito_integral_stages M F X A H r U B"
+    and stgB: "local_ito_integral_stages M F Y C G r V D"
+    and prodm: "\<And>n::nat. martingale M F 0
+      (\<lambda>t w. J (ito_stop (r n) t w) w * K (ito_stop (r n) t w) w)"
+    and wit: "ito_raw_local_martingale_witness M F (\<lambda>t w. J t w * K t w)"
+    by (rule local_ito_integral_rep_product_martingale[OF brA brC contX contY J K cross]) blast
+  note aD = local_ito_integral_stagesD[OF stgA]
+  note bD = local_ito_integral_stagesD[OF stgB]
+  (* aD(1) stop, aD(2) mono, aD(3) exhaust, aD(4) driver, aD(5) path/clock eq,
+     aD(6) L2 of case_prod H against the stopped clock energy   (same for bD).
+     NOTE: the 4th obtain premise `wit` is bound because the obtains-shape
+     demands it; this lane does NOT need the raw witness of J*K (prodm already
+     supplies the true stage products). *)
+  have stopr: "\<And>n::nat. ito_stopping_time M F (r n)" by (rule aD(1))
+  have monor: "\<And>w. mono (\<lambda>n::nat. r n w)" by (rule aD(2))
+  have exh: "AE w in M. \<forall>t\<ge>0. \<exists>n::nat. ennreal t < r n w" by (rule aD(3))
+
+  (* ---- (2) facts of the two reps ----------------------------------------- *)
+  have pJ: "progressive_process M F 0 J"
+    using J unfolding local_ito_integral_rep_def by blast
+  have pK: "progressive_process M F 0 K"
+    using K unfolding local_ito_integral_rep_def by blast
+  have cJ: "AE w in M. continuous_on {0..} (\<lambda>t. J t w)"
+    using J unfolding local_ito_integral_rep_def by blast
+  have cK: "AE w in M. continuous_on {0..} (\<lambda>t. K t w)"
+    using K unfolding local_ito_integral_rep_def by blast
+  (* progressive_process is a sublocale of adapted_process (AFP
+     Martingales. Stochastic_Process:373), cf. the checked idiom
+     Ito_Brownian_Local_Uniqueness:743. *)
+  have adJ: "adapted F J borel"
+  proof -
+    interpret PJ: progressive_process M F 0 J by (rule pJ)
+    show ?thesis using PJ.adapted_process_axioms by (simp add: adapted_iff_afp_adapted_process)
+  qed
+  have adK: "adapted F K borel"
+  proof -
+    interpret PK: progressive_process M F 0 K by (rule pK)
+    show ?thesis using PK.adapted_process_axioms by (simp add: adapted_iff_afp_adapted_process)
+  qed
+  have cJT: "AE w in M. continuous_on {0..T} (\<lambda>t. J t w)"
+    using cJ by eventually_elim (auto intro: continuous_on_subset)
+  have cKT: "AE w in M. continuous_on {0..T} (\<lambda>t. K t w)"
+    using cK by eventually_elim (auto intro: continuous_on_subset)
+
+  (* ---- (3) EXACT measurable compact supremum of the ORIGINAL paths --------
+     (landed finite endpoint) 3 facts, no martingale premise on J/K.         *)
+  obtain S where Sm: "\<And>n. S n \<in> borel_measurable M" and S0: "\<And>n w. 0 \<le> S n w"
+    and Ssup: "AE w in M. \<forall>n. S n w =
+      (SUP t\<in>{0..T}. \<bar>ito_horizon.ito_cross_qvar J K T n t w\<bar>)"
+    by (rule ito_cross_qvar_abs_sup_version[OF T adJ adK cJT cKT]) blast
+  let ?E = "\<lambda>e n. {w\<in>space M. e < S n w}"
+
+  (* ---- (4) stage-reach events: measurable, decreasing, null intersection --- *)
+  let ?L = "\<lambda>m. {w\<in>space M. r m w \<le> ennreal T}"
+  have L: "?L m \<in> sets M" for m
+    using ito_stopping_timeD[OF stopr T, of m] subalgebra_F[of T]
+    by (auto simp: subalgebra_def)
+  (* verbatim tail idiom of Ito_Formula:2267-2276 *)
+  have stop_tail: "(\<lambda>m. measure M (?L m)) \<longlonglongrightarrow> 0"
+  proof -
+    have dec: "decseq ?L"
+      by (rule decseq_SucI) (auto intro: order_trans[OF monoD[OF monor le_SucI[OF order_refl]]])
+    have ran: "range ?L \<subseteq> sets M" using L by blast
+    have "AE w in M. \<not> (\<forall>m. r m w \<le> ennreal T)" using exh
+      by eventually_elim (use T in \<open>auto simp: not_le\<close>)
+    then have zero: "emeasure M {w\<in>space M. \<forall>m. r m w \<le> ennreal T} = 0"
+      by (rule emeasure_eq_0_AE)
+    have "(\<Inter>m. ?L m) = {w\<in>space M. \<forall>m. r m w \<le> ennreal T}" by auto
+    then have "emeasure M (\<Inter>m. ?L m) = 0" by (simp only: zero)
+    then have "measure M (\<Inter>m. ?L m) = 0" by (simp add: measure_def)
+    then show ?thesis using finite_Lim_measure_decseq[OF ran dec] by simp
+  qed
+
+  (* ---- (5) per stage: exact stage error, bound by the reach event --------- *)
+  have stage_tail: "\<exists>R. (\<lambda>n. measure M {w\<in>space M. e < R n w}) \<longlonglongrightarrow> 0 \<and>
+      (\<forall>n. measure M (?E e n) \<le> measure M (?L m) + measure M {w\<in>space M. e < R n w})"
+    if e: "0 < e" for e m
+  proof -
+    let ?Ju = "\<lambda>t w. J (ito_stop (r m) t w) w"
+    let ?Kv = "\<lambda>t w. K (ito_stop (r m) t w) w"
+    (* true martingales of the sampled stage integrals *)
+    have mJu: "martingale M F 0 ?Ju"
+      by (rule ito_bracket.local_ito_integral_rep_stopped(2)[OF brA J stgA])
+    have mKv: "martingale M F 0 ?Kv"
+      by (rule ito_bracket.local_ito_integral_rep_stopped(2)[OF brC K stgB])
+    (* fixed slices are L2: stage class membership + stage clock L2 + class def *)
+    have sqJu: "integrable M (\<lambda>w. (?Ju t w)^2)" if t: "0 \<le> t" for t
+    proof -
+      interpret Th: ito_horizon M F "U m" "B m" t
+        by (intro ito_horizon.intro[OF aD(4)] ito_horizon_axioms.intro t)
+      have h2: "case_prod H \<in> ito_L2_space Th.bracket_energy" using aD(6)[OF t] .
+      have sl: "?Ju t \<in> Th.ito_integral_at (case_prod H) t"
+        by (rule ito_bracket.local_ito_integral_rep_stopped(1)[OF brA J stgA t])
+      have tt: "t \<le> t" by simp
+      obtain Z where Zcls: "Th.ito_integral_at (case_prod H) t = ito_L2_class M Z"
+        by (rule Th.ito_integral_at_class[OF t tt h2]) blast
+      have "?Ju t \<in> ito_L2_space M" using sl Zcls by (auto simp: ito_L2_class_def)
+      then show ?thesis by (simp only: ito_L2_space_iff)
+    qed
+    have sqKv: "integrable M (\<lambda>w. (?Kv t w)^2)" if t: "0 \<le> t" for t
+    proof -
+      interpret Th: ito_horizon M F "V m" "D m" t
+        by (intro ito_horizon.intro[OF bD(4)] ito_horizon_axioms.intro t)
+      have h2: "case_prod G \<in> ito_L2_space Th.bracket_energy" using bD(6)[OF t] .
+      have sl: "?Kv t \<in> Th.ito_integral_at (case_prod G) t"
+        by (rule ito_bracket.local_ito_integral_rep_stopped(1)[OF brC K stgB t])
+      have tt: "t \<le> t" by simp
+      obtain Z where Zcls: "Th.ito_integral_at (case_prod G) t = ito_L2_class M Z"
+        by (rule Th.ito_integral_at_class[OF t tt h2]) blast
+      have "?Kv t \<in> ito_L2_space M" using sl Zcls by (auto simp: ito_L2_class_def)
+      then show ?thesis by (simp only: ito_L2_space_iff)
+    qed
+    (* paths: continuous on {0..} by composition of ito_stop with the rep paths *)
+    have cJu: "AE w in M. continuous_on {0..} (\<lambda>t. ?Ju t w)"
+      using cJ
+    proof eventually_elim
+      fix w assume jc: "continuous_on {0..} (\<lambda>t. J t w)"
+      show "continuous_on {0..} (\<lambda>t. ?Ju t w)"
+        by (rule continuous_on_ito_stop[of J w "r m", OF jc])
+    qed
+    have cKv: "AE w in M. continuous_on {0..} (\<lambda>t. ?Kv t w)"
+      using cK
+    proof eventually_elim
+      fix w assume kc: "continuous_on {0..} (\<lambda>t. K t w)"
+      show "continuous_on {0..} (\<lambda>t. ?Kv t w)"
+        by (rule continuous_on_ito_stop[of K w "r m", OF kc])
+    qed
+    (* brackets for the stopped integrals (no predictable input needed here) *)
+    obtain Bj where drvJu: "ito_driver M F ?Ju Bj"
+      by (rule continuous_square_integrable_martingale_bracket[OF mJu sqJu cJu]) blast
+    obtain Bk where drvKv: "ito_driver M F ?Kv Bk"
+      by (rule continuous_square_integrable_martingale_bracket[OF mKv sqKv cKv]) blast
+    have pm: "martingale M F 0 (\<lambda>t w. ?Ju t w * ?Kv t w)" using prodm[of m] .
+    (* (landed finite endpoint) true-product qvar lemma at the SAME T:
+       gives the exact measurable stage error and its probability tail *)
+    obtain R where Rm: "\<And>n. R n \<in> borel_measurable M" and R0: "\<And>n w. 0 \<le> R n w"
+      and Rsup: "AE w in M. \<forall>n. R n w =
+        (SUP t\<in>{0..T}. \<bar>ito_horizon.ito_cross_qvar ?Ju ?Kv T n t w\<bar>)"
+      and Rtail: "\<And>c. 0 < c \<Longrightarrow>
+        (\<lambda>n. measure M {w\<in>space M. c < R n w}) \<longlonglongrightarrow> 0"
+      by (rule ito_cross_qvar_zero_of_product_martingale[OF T drvJu drvKv pm]) blast
+    let ?EJ = "\<lambda>n. {w\<in>space M. e < R n w}"
+    have EJm: "?EJ n \<in> sets M" for n using Rm by measurable
+    (* outside ?L m the stop r m is unreached on all of {0..T}, so both staged
+       paths agree with the originals at every sampled point *)
+    have sub: "AE w in M. w \<in> ?E e n \<longrightarrow> w \<in> ?L m \<union> ?EJ n" for n
+      using Ssup Rsup
+    proof eventually_elim
+      fix w assume se: "\<forall>n. S n w =
+          (SUP t\<in>{0..T}. \<bar>ito_horizon.ito_cross_qvar J K T n t w\<bar>)"
+        and re: "\<forall>n. R n w =
+          (SUP t\<in>{0..T}. \<bar>ito_horizon.ito_cross_qvar ?Ju ?Kv T n t w\<bar>)"
+      show "w \<in> ?E e n \<longrightarrow> w \<in> ?L m \<union> ?EJ n"
+      proof
+        assume wE: "w \<in> ?E e n"
+        show "w \<in> ?L m \<union> ?EJ n"
+        proof (cases "r m w \<le> ennreal T")
+          case True
+          with wE show ?thesis by simp
+        next
+          case False
+          have agreeJ: "?Ju s w = J s w" if s: "s \<in> {0..T}" for s
+          proof -
+            have le: "ennreal s \<le> r m w"
+              using s False by (auto intro: order_trans[OF ennreal_leI])
+            have sr: "0 \<le> s" using s by simp
+            have st: "ito_stop (r m) s w = s" by (rule ito_stop_unreached) (rule sr, rule le)
+            show ?thesis by (simp add: st)
+          qed
+          have agreeK: "?Kv s w = K s w" if s: "s \<in> {0..T}" for s
+          proof -
+            have le: "ennreal s \<le> r m w"
+              using s False by (auto intro: order_trans[OF ennreal_leI])
+            have sr: "0 \<le> s" using s by simp
+            have st: "ito_stop (r m) s w = s" by (rule ito_stop_unreached) (rule sr, rule le)
+            show ?thesis by (simp add: st)
+          qed
+          have cq: "\<bar>ito_horizon.ito_cross_qvar J K T n t w\<bar> =
+              \<bar>ito_horizon.ito_cross_qvar ?Ju ?Kv T n t w\<bar>" if t: "t \<in> {0..T}" for t
+          proof -
+            have "ito_horizon.ito_cross_qvar ?Ju ?Kv T n t w =
+                ito_horizon.ito_cross_qvar J K T n t w"
+            proof (rule ito_cross_qvar_capped_cell_cong
+                [where J' = ?Ju and K' = ?Kv, OF T t])
+              show "\<And>s. s \<in> {0..T} \<Longrightarrow> ?Ju s w = J s w" by (rule agreeJ)
+              show "\<And>s. s \<in> {0..T} \<Longrightarrow> ?Kv s w = K s w" by (rule agreeK)
+            qed
+            then show ?thesis by simp
+          qed
+          (* same compact set {0..T}, same resolution n: only the integrands
+             are exchanged, so the two exact suprema coincide *)
+          have sup: "(SUP t\<in>{0..T}. \<bar>ito_horizon.ito_cross_qvar J K T n t w\<bar>) =
+              (SUP t\<in>{0..T}. \<bar>ito_horizon.ito_cross_qvar ?Ju ?Kv T n t w\<bar>)"
+            by (rule arg_cong[where f = Sup, OF image_cong]) (use cq in auto)
+          have same: "S n w = R n w"
+            using se[rule_format, of n] re[rule_format, of n] sup by simp
+          with wE show ?thesis by simp
+        qed
+      qed
+    qed
+    have bound: "measure M (?E e n) \<le> measure M (?L m) + measure M (?EJ n)" for n
+    proof -
+      have "measure M (?E e n) \<le> measure M (?L m \<union> ?EJ n)"
+        by (rule finite_measure_mono_AE[OF sub sets.Un[OF L EJm]])
+      also have "\<dots> \<le> measure M (?L m) + measure M (?EJ n)"
+        by (rule measure_subadditive[OF L EJm]) simp_all
+      finally show ?thesis .
+    qed
+    have Rlim: "(\<lambda>n. measure M (?EJ n)) \<longlonglongrightarrow> 0" by (rule Rtail[OF e])
+    with bound Rlim show ?thesis by blast
+  qed
+
+  (* ---- (6) first choose the stage, then the resolution -------------------- *)
+  have limit: "(\<lambda>n. measure M (?E e n)) \<longlonglongrightarrow> 0" if e: "0 < e" for e
+  proof (rule LIMSEQ_I)
+    fix d :: real assume d: "0 < d"
+    obtain m where m: "measure M (?L m) < d/2"
+      using LIMSEQ_D[OF stop_tail half_gt_zero[OF d]] by force
+    obtain R where R: "(\<lambda>n. measure M {w\<in>space M. e < R n w}) \<longlonglongrightarrow> 0"
+      and bd: "\<And>n. measure M (?E e n)
+        \<le> measure M (?L m) + measure M {w\<in>space M. e < R n w}"
+      using stage_tail[OF e, of m] by blast
+    obtain N where N: "\<And>n. N \<le> n \<Longrightarrow> measure M {w\<in>space M. e < R n w} < d/2"
+      using LIMSEQ_D[OF R half_gt_zero[OF d]] by force
+    show "\<exists>N. \<forall>n\<ge>N. norm (measure M (?E e n) - 0) < d"
+    proof (intro exI[of _ N] allI impI)
+      fix n assume n: "N \<le> n"
+      have "measure M (?E e n) < d" using bd[of n] m N[OF n] by linarith
+      then show "norm (measure M (?E e n) - 0) < d" by simp
+    qed
+  qed
+  show ?thesis by (rule that[OF Sm S0 Ssup limit])
+qed
+
 context ito_orthogonal_drivers
 begin
 

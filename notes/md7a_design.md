@@ -569,6 +569,47 @@ witnesses merely to implement the event-encoded stop.
 - [x] Isabelle2026 release gate for this preparation: closed as part of the
   `fdc6ce0` session build (see "Isabelle2026 release gate: closed").
 
+## MD.7 §3 local cross-qvar checkpoint
+
+- [x] `ito_cross_qvar_capped_cell_cong` and
+  `local_ito_integral_cross_qvar_zero_uniform_in_probability`, integrated
+  verbatim from the independently replayed block (296 ASCII lines, sha256
+  `e371683b...0d955da3`) at theory level after
+  `ito_integral_cross_qvar_zero_uniform_in_probability` and before the
+  prefix-isometry `context ito_orthogonal_drivers`; the diff over `7f5bba6` is
+  297 additions and 0 deletions, with no new import and no `ROOT` change. The
+  helper compares one cross-qvar sample cell under pointwise agreement on
+  `{0..T}`, so it keeps the same `T` and `n`; the endpoint takes the two
+  drivers' brackets and paths, the two `local_ito_integral_rep`s and the raw
+  mixed witness `\<lambda>t w. (X t w - X 0 w) * (Y t w - Y 0 w)`, derives the
+  synchronised stages and the true stopped stage products internally, and
+  returns a measurable nonnegative sequence equal a.s. to the exact compact
+  supremum of the **original** reps' cross qvar on that same `T, n` grid,
+  together with its convergence in probability along the full sequence. No
+  global predictability premise, no assumed true product and no extra
+  hypothesis is added. The intended `Ito_Multi_Covariation` and the downstream
+  `Ito_S2_Vector` passed one Isabelle2025-2 IC2 check together on the guarded
+  server `ito_md7` (`--command-timeout 10`, `ok 147751ms`, terminal) with zero
+  diagnostics and zero admissions in both files. Windows guard log for this
+  batch: `/tmp/ito-md7-guard.log` (the older
+  `/tmp/md7a_stage_server_watch.log` is stale and must not be read as the
+  current guard).
+- [x] Independent vector-bound export audit for the released `fdc6ce0` source,
+  which the earlier host-memory guard had prevented: `thys/Ito_S2_Vector.thy`
+  is byte identical to `fdc6ce0` (empty diff), and the exported
+  `Ito_S2_Vector.ito_orthogonal_drivers.ito_vec_integral_process_prefix_S2`
+  still reads exactly `J \<in> ito_S2v_space u` plus
+  `ito_S2v_moment M u J \<le> 4 * (\<Sum>i\<in>S. \<Sum>c\<in>Basis. \<integral>\<^sup>L
+  (ito_horizon.bracket_energy M F (A i) u) ...)`, under only `finite S`,
+  `0 \<le> u`, the per-column own-clock energy, compact adaptedness, a.s.
+  compact continuity, prefix-class membership and the coordinate equation: no
+  driver-count factor and no identity for `ito_S2v_sup`. This recheck also
+  supplied the diagnostics and admissions the blocked lane could not query
+  (zero errors, zero `sorry`/`oops`).
+- [ ] Isabelle2026 release gate for the local cross-qvar: pending. The closed
+  gate above covers source through `fdc6ce0` only; this integration is newer
+  and no 2026 rebuild was run in this batch.
+
 ## MD.5 finite-prefix vector isometry checkpoint
 
 - [x] `ito_vec_integral_at_prefix_isometry` (stored locale-qualified as
