@@ -1209,4 +1209,91 @@ qed
 
 end
 
+context relative_multi_brownian
+begin
+
+abbreviation multi_param_progressive where
+  "multi_param_progressive \<equiv>
+    relative_brownian_motion.ito_param_progressive (W (undefined::'i)) F"
+
+lemma multi_param_progressive_component:
+  "multi_param_progressive P H \<longleftrightarrow>
+    relative_brownian_motion.ito_param_progressive (W i) F P H"
+proof -
+  interpret B: relative_brownian_motion "W (undefined::'i)" F by (rule component)
+  interpret I: relative_brownian_motion "W i" F by (rule component)
+  show ?thesis by (simp only: B.ito_param_progressive_def I.ito_param_progressive_def source)
+qed
+
+lemma ito_integral_param_multi_family:
+  fixes P :: "'p measure" and C :: "'c set"
+    and H :: "'i \<Rightarrow> 'c \<Rightarrow> 'p \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes Hp: "\<And>i c. c \<in> C \<Longrightarrow> multi_param_progressive P (H i c)"
+    and Hc: "\<And>i c p. c \<in> C \<Longrightarrow> p \<in> space P \<Longrightarrow>
+      AE w in M. continuous_on {0..} (\<lambda>s. H i c p s w)"
+    and Hb: "\<And>i c p T. c \<in> C \<Longrightarrow> p \<in> space P \<Longrightarrow> 0 \<le> T \<Longrightarrow>
+      (\<integral>\<^sup>+s. (\<integral>\<^sup>+w. ennreal ((H i c p s w)\<^sup>2) \<partial>M)
+         \<partial>restrict_space lborel {0<..T}) < \<infinity>"
+  obtains J where
+    "\<And>i c. c \<in> C \<Longrightarrow> multi_param_progressive P (J i c)"
+    "\<And>i c p. c \<in> C \<Longrightarrow> p \<in> space P \<Longrightarrow>
+      AE w in M. continuous_on {0..} (\<lambda>t. J i c p t w)"
+    "\<And>i c p. c \<in> C \<Longrightarrow> p \<in> space P \<Longrightarrow>
+      J i c p 0 = (\<lambda>_. 0)"
+    "\<And>i c p Q T t. c \<in> C \<Longrightarrow> p \<in> space P \<Longrightarrow>
+      predictable_process M (ito_augment M F) 0 Q \<Longrightarrow>
+      (AE w in M. \<forall>s\<in>{0..T}. Q s w = H i c p s w) \<Longrightarrow>
+      t \<in> {0..T} \<Longrightarrow>
+      J i c p t \<in> ito_horizon.ito_integral_at M (ito_augment M F)
+        (X i) (\<lambda>t _. t) (case_prod Q) t"
+proof -
+  let ?A = "ito_augment M F"
+  let ?good = "\<lambda>i c I.
+    multi_param_progressive P I \<and>
+    (\<forall>p\<in>space P. AE w in M. continuous_on {0..} (\<lambda>t. I p t w)) \<and>
+    (\<forall>p\<in>space P. I p 0 = (\<lambda>_. 0)) \<and>
+    (\<forall>p Q T t. p \<in> space P \<longrightarrow>
+      predictable_process M ?A 0 Q \<longrightarrow>
+      (AE w in M. \<forall>s\<in>{0..T}. Q s w = H i c p s w) \<longrightarrow>
+      t \<in> {0..T} \<longrightarrow>
+      I p t \<in> ito_horizon.ito_integral_at M ?A (X i)
+        (\<lambda>t _. t) (case_prod Q) t)"
+  have ex: "\<exists>I. ?good i c I" if c: "c \<in> C" for i c
+  proof -
+    interpret Wi: relative_brownian_motion "W i" F by (rule component)
+    note src = source[of i]
+    have hip: "Wi.ito_param_progressive P (H i c)"
+      by (rule multi_param_progressive_component[THEN iffD1, OF Hp[OF c]])
+    have int: "\<exists>I. Wi.ito_param_progressive P I \<and>
+        (\<forall>p\<in>space P. AE w in M. continuous_on {0..} (\<lambda>t. I p t w)) \<and>
+        (\<forall>p\<in>space P. I p 0 = (\<lambda>_. 0)) \<and>
+        (\<forall>p Q T t. p \<in> space P \<longrightarrow> predictable_process M ?A 0 Q \<longrightarrow>
+          (AE w in M. \<forall>s\<in>{0..T}. Q s w = H i c p s w) \<longrightarrow>
+          t \<in> {0..T} \<longrightarrow>
+          I p t \<in> ito_horizon.ito_integral_at M ?A (X i) (\<lambda>t _. t) (case_prod Q) t)"
+      by (rule Wi.ito_integral_param[unfolded src, OF hip Hc[OF c] Hb[OF c]]) blast+
+    then obtain I where ip: "Wi.ito_param_progressive P I"
+      and ic: "\<And>p. p \<in> space P \<Longrightarrow> AE w in M. continuous_on {0..} (\<lambda>t. I p t w)"
+      and i0: "\<And>p. p \<in> space P \<Longrightarrow> I p 0 = (\<lambda>_. 0)"
+      and ii: "\<And>p Q T t. p \<in> space P \<Longrightarrow> predictable_process M ?A 0 Q \<Longrightarrow>
+        (AE w in M. \<forall>s\<in>{0..T}. Q s w = H i c p s w) \<Longrightarrow>
+        t \<in> {0..T} \<Longrightarrow>
+        I p t \<in> ito_horizon.ito_integral_at M ?A (X i) (\<lambda>t _. t) (case_prod Q) t"
+      by blast
+    have ip': "multi_param_progressive P I"
+      by (rule multi_param_progressive_component[THEN iffD2, OF ip])
+    show ?thesis using ip' ic i0 ii by blast
+  qed
+  have allC: "\<forall>i. \<exists>J. \<forall>c\<in>C. ?good i c (J c)"
+  proof
+    fix i
+    have "\<forall>c\<in>C. \<exists>I. ?good i c I" using ex by blast
+    then show "\<exists>J. \<forall>c\<in>C. ?good i c (J c)" by (rule bchoice)
+  qed
+  from choice[OF allC] obtain J where "\<forall>i. \<forall>c\<in>C. ?good i c (J i c)" by blast
+  then show thesis by (intro that[of J]) blast+
+qed
+
+end
+
 end
