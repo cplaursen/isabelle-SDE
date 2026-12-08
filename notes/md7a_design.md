@@ -369,6 +369,23 @@ Future implementation acceptance, all required:
    ROOT, regressions, no staged/unrelated files before handoff); only then
    record this landing as complete separately from the rest of MD.7.
 
+## PaperLib comparison
+
+`formal-papers/PaperLib/Probability/StochasticCalculus/MultiIto.lean`
+(surveyed at `d081ab71d`) proves terminal cross expectation for unequal
+inputs, then passes to conditioning using a stop equal to `s` on a past
+event and `t` elsewhere. The Isabelle aligned-grid route requires less
+infrastructure: the one-cell weighted cancellation already handles the
+past event and `ito_grid_energy_refine` preserves each input's own-clock
+energy. Lean's unweighted coefficient L² assumption is not valid for a
+generic bracket. If the refined-grid argument needs a fallback, insert
+`s,u` and mask the coefficients on `(s,u]` of one input by `indicator B`,
+where `B ∈ sets (F s)`. Predictability follows from the left endpoints;
+own-clock finite energy follows by restriction of the existing energy.
+Terminal orthogonality of the two interval sums then tests the mixed
+increment. This avoids needing stopped-driver and stopped-integral
+witnesses merely to implement the event-encoded stop.
+
 ## After MD.7a (ordering only)
 
 1. Prove preservation of orthogonality under a **common** raw stop, with
@@ -418,6 +435,8 @@ Future implementation acceptance, all required:
 - [x] One-cell product equality and L¹ product convergence, proved in the two
   shared I/R lanes and verified in the integrated source by Isabelle2025-2 IC2
   (zero errors or admissions).
-- [ ] Accumulator/refinement, grid product martingale and elementary isometry;
-  product martingale closure under L² limits.
+- [x] `ito_product_martingale_L2_limit`: transfer the past-event identities
+  with an L¹ bound on the error in each set integral. Integrated source
+  passed Isabelle2025-2 IC2 (zero errors or admissions).
+- [ ] Accumulator/refinement, grid product martingale and elementary isometry.
 - [ ] Actual §7 classes, regressions, `ROOT` registration and release build.

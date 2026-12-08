@@ -347,6 +347,97 @@ qed
 
 text \<open>Pass the past-event integral identities to the limit in L1.\<close>
 
+lemma ito_product_martingale_L2_limit:
+  fixes U V :: "nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+    and J K :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes ad: "adapted F J borel" "adapted F K borel"
+    and lim: "\<And>t. 0 \<le> t \<Longrightarrow> J t \<in> ito_L2_space M"
+      "\<And>t. 0 \<le> t \<Longrightarrow> K t \<in> ito_L2_space M"
+    and approx: "\<And>n t. 0 \<le> t \<Longrightarrow> U n t \<in> ito_L2_space M"
+      "\<And>n t. 0 \<le> t \<Longrightarrow> V n t \<in> ito_L2_space M"
+    and conv: "\<And>t. 0 \<le> t \<Longrightarrow> (\<lambda>n. ito_L2_dist M (U n t) (J t)) \<longlonglongrightarrow> 0"
+      "\<And>t. 0 \<le> t \<Longrightarrow> (\<lambda>n. ito_L2_dist M (V n t) (K t)) \<longlonglongrightarrow> 0"
+    and prod: "\<And>n. martingale M F 0 (\<lambda>t w. U n t w * V n t w)"
+  shows "martingale M F 0 (\<lambda>t w. J t w * K t w)"
+proof -
+  let ?P = "\<lambda>t w. J t w * K t w"
+  have adP: "adapted F ?P borel" by (rule adapted_real_mult[OF ad])
+  have intP: "integrable M (?P t)" if t: "0 \<le> t" for t
+    using lim[OF t] unfolding ito_L2_space_iff
+    by (intro integrable_real_product_of_squares) blast+
+  have err: "\<bar>set_lebesgue_integral M B f - set_lebesgue_integral M B g\<bar>
+      \<le> expectation (\<lambda>w. \<bar>f w - g w\<bar>)"
+    if BM: "B \<in> sets M" and fi: "integrable M f" and gi: "integrable M g"
+    for B :: "'a set" and f g :: "'a \<Rightarrow> real"
+  proof -
+    have si: "set_integrable M B f" "set_integrable M B g"
+      unfolding set_integrable_def
+      by (rule integrable_mult_indicator[OF BM fi], rule integrable_mult_indicator[OF BM gi])
+    have di: "integrable M (\<lambda>w. f w - g w)" using fi gi by simp
+    have ii': "integrable M (\<lambda>w. indicator B w *\<^sub>R (f w - g w))"
+      by (rule integrable_mult_indicator[OF BM di])
+    have ii: "integrable M (\<lambda>w. indicator B w * (f w - g w))"
+      using ii' by (simp add: real_scaleR_def)
+    have lin: "expectation (\<lambda>w. indicator B w * (f w - g w)) =
+        expectation (\<lambda>w. indicator B w * f w) - expectation (\<lambda>w. indicator B w * g w)"
+      using si unfolding set_integrable_def
+      by (simp add: algebra_simps real_scaleR_def)
+    have eq: "\<bar>set_lebesgue_integral M B f - set_lebesgue_integral M B g\<bar> =
+        \<bar>expectation (\<lambda>w. indicator B w * (f w - g w))\<bar>"
+      unfolding set_lebesgue_integral_def using lin by (simp add: real_scaleR_def)
+    also have "\<dots> \<le> expectation (\<lambda>w. \<bar>indicator B w * (f w - g w)\<bar>)"
+      using Bochner_Integration.integral_norm_bound[of M "\<lambda>w. indicator B w * (f w - g w)"]
+      by (simp only: real_norm_def)
+    also have "\<dots> \<le> expectation (\<lambda>w. \<bar>f w - g w\<bar>)"
+    proof (rule Bochner_Integration.integral_mono)
+      show "integrable M (\<lambda>w. \<bar>indicator B w * (f w - g w)\<bar>)" by (rule integrable_abs[OF ii])
+      show "integrable M (\<lambda>w. \<bar>f w - g w\<bar>)" by (rule integrable_abs[OF di])
+      show "\<bar>indicator B w * (f w - g w)\<bar> \<le> \<bar>f w - g w\<bar>" for w
+        by (simp add: indicator_def)
+    qed
+    finally show ?thesis .
+  qed
+  show ?thesis
+  proof (rule afp.martingale_of_set_integral_eq
+      [OF adapted_iff_afp_adapted_process[THEN iffD1, OF adP] intP])
+    fix B s t assume st: "0 \<le> s" "s \<le> t" and B: "B \<in> F s"
+    have BM: "B \<in> sets M" using B subalgebra_F[of s] by (auto simp: subalgebra_def)
+    have prodint: "integrable M (\<lambda>w. U n u w * V n u w)" if u: "0 \<le> u" for n u
+      using approx(1)[OF u] approx(2)[OF u] unfolding ito_L2_space_iff
+      by (intro integrable_real_product_of_squares) blast+
+    have bound: "\<bar>set_lebesgue_integral M B (\<lambda>w. U n u w * V n u w) -
+        set_lebesgue_integral M B (\<lambda>w. J u w * K u w)\<bar>
+        \<le> expectation (\<lambda>w. \<bar>U n u w * V n u w - J u w * K u w\<bar>)"
+      if u: "0 \<le> u" for n u
+      by (rule err[OF BM prodint[OF u] intP[OF u]])
+    have convP: "(\<lambda>n. expectation (\<lambda>w. \<bar>U n u w * V n u w - J u w * K u w\<bar>))
+        \<longlonglongrightarrow> 0" if u: "0 \<le> u" for u
+    proof (rule ito_L2_product_L1_limit[OF _ _ _ _ conv(1)[OF u] conv(2)[OF u]])
+      fix n show "U n u \<in> ito_L2_space M" using approx(1)[OF u] .
+    next
+      fix n show "V n u \<in> ito_L2_space M" using approx(2)[OF u] .
+    next
+      show "J u \<in> ito_L2_space M" using lim(1)[OF u] .
+    next
+      show "K u \<in> ito_L2_space M" using lim(2)[OF u] .
+    qed
+    have limu: "(\<lambda>n. set_lebesgue_integral M B (\<lambda>w. U n u w * V n u w)) \<longlonglongrightarrow>
+        set_lebesgue_integral M B (\<lambda>w. J u w * K u w)" if u: "0 \<le> u" for u
+    proof -
+      have "(\<lambda>n. \<bar>set_lebesgue_integral M B (\<lambda>w. U n u w * V n u w) -
+          set_lebesgue_integral M B (\<lambda>w. J u w * K u w)\<bar>) \<longlonglongrightarrow> 0"
+        by (rule tendsto_sandwich[OF _ _ tendsto_const convP[OF u]])
+          (auto intro!: always_eventually bound[OF u])
+      then show ?thesis by (simp add: LIMSEQ_iff dist_real_def)
+    qed
+    have eq: "set_lebesgue_integral M B (\<lambda>w. U n s w * V n s w) =
+        set_lebesgue_integral M B (\<lambda>w. U n t w * V n t w)" for n
+      by (rule martingale.set_integral_eq[OF prod B st])
+    show "set_lebesgue_integral M B (?P s) = set_lebesgue_integral M B (?P t)"
+      by (rule LIMSEQ_unique[OF limu[OF st(1)]]) (simp only: eq limu[OF order_trans[OF st]])
+  qed
+qed
+
 end
 
 end
