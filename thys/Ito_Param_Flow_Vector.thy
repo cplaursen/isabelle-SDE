@@ -1296,4 +1296,216 @@ qed
 
 end
 
+lemma (in relative_brownian_motion) ito_sde_integral_witness_prefix_ae_eq:
+  assumes T: "0 \<le> T"
+    and wit: "ito_sde_integral_witness M F X (\<lambda>t _. t) T \<sigma> Y Q K"
+    and Jc: "AE w in M. continuous_on {0..} (\<lambda>t. J t w)"
+    and Jt: "\<And>t. t \<in> {0..T} \<Longrightarrow>
+      J t \<in> ito_horizon.ito_integral_at M F X (\<lambda>t _. t) (case_prod Q) t"
+  shows "AE w in M. \<forall>t\<in>{0..T}. J t w = K t w"
+proof -
+  interpret B: brownian_horizon W F T
+    by (intro brownian_horizon.intro relative_brownian_motion_axioms
+        brownian_horizon_axioms.intro T)
+  note D = B.energy.ito_sde_integral_witnessD[OF wit]
+  have sub: "{0..T} \<subseteq> {0..}" using T by auto
+  have Kc: "AE w in M. continuous_on {0..T} (\<lambda>t. K t w)"
+    using D(6) by (rule AE_mp) (auto intro!: continuous_on_subset[OF _ sub])
+  have Jcont: "AE w in M. continuous_on {0..T} (\<lambda>t. J t w)"
+    using Jc by (rule AE_mp) (auto intro!: continuous_on_subset[OF _ sub])
+  show ?thesis
+    by (rule B.energy.ito_integral_process_unique[OF D(2) Jt D(7) Jcont Kc])
+qed
+
+context relative_multi_brownian
+begin
+
+lemma ito_param_picard_step_multi_md:
+  fixes P :: "'p measure" and b :: "'p \<Rightarrow> 'v::euclidean_space \<Rightarrow> 'v"
+    and \<sigma> :: "'p \<Rightarrow> 'i \<Rightarrow> 'v \<Rightarrow> 'v"
+    and \<xi> :: "'p \<Rightarrow> 'a \<Rightarrow> 'v"
+  assumes lip: "\<And>p. p \<in> space P \<Longrightarrow>
+      (L p)-lipschitz_on UNIV (b p) \<and> (\<forall>i. (L p)-lipschitz_on UNIV (\<sigma> p i))"
+    and bm: "(\<lambda>(p, x). b p x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    and sm: "\<And>i. (\<lambda>(p, x). \<sigma> p i x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    and xm: "(\<lambda>(p, w). \<xi> p w) \<in> borel_measurable (P \<Otimes>\<^sub>M ito_augment M F 0)"
+    and x2: "\<And>p. p \<in> space P \<Longrightarrow> integrable M (\<lambda>w. (norm (\<xi> p w))\<^sup>2)"
+    and Y: "multi_param_progressive P Y"
+    and YS: "\<And>p T. p \<in> space P \<Longrightarrow> 0 \<le> T \<Longrightarrow>
+      Y p \<in> filtered_probability_space.ito_S2v_space M (ito_augment M F) T"
+  obtains Y' where "multi_param_progressive P Y'"
+    "\<And>p T. p \<in> space P \<Longrightarrow> 0 \<le> T \<Longrightarrow>
+      Y' p \<in> filtered_probability_space.ito_S2v_space M (ito_augment M F) T"
+    "\<And>p T. p \<in> space P \<Longrightarrow> 0 \<le> T \<Longrightarrow>
+      \<exists>U. brownian_multi_picard_md.brownian_multi_picard_md_rep M (ito_augment M F) W T
+        (\<xi> p) (\<lambda>_. b p) (\<lambda>i _. \<sigma> p i) (Y p) U \<and>
+        (AE w in M. \<forall>t\<in>{0..T}. Y' p t w = U t w)"
+    "\<And>p w. p \<in> space P \<Longrightarrow> Y' p 0 w = \<xi> p w"
+proof -
+  let ?A = "ito_augment M F"
+  let ?i = "undefined::'i"
+  let ?Kb = "\<lambda>p. L p + norm (b p 0)"
+  let ?Ks = "\<lambda>p. sqrt (\<Sum>i\<in>UNIV. (L p + norm (\<sigma> p i 0))^2)"
+  interpret B: relative_brownian_motion "W ?i" F by (rule component)
+  note src = source[of ?i]
+  interpret A: relative_multi_brownian M ?A W
+    by (rule relative_multi_brownian_ito_augment) unfold_locales
+  have xA: "\<xi> p \<in> borel_measurable (?A 0)" if "p \<in> space P" for p
+    using measurable_Pair2[OF xm that] by simp
+  have pic: "brownian_multi_picard_md M ?A W T (\<xi> p)
+        (\<lambda>_. b p) (\<lambda>i _. \<sigma> p i) (L p) (?Kb p) (?Ks p) (\<lambda>_. L p)"
+    if p: "p \<in> space P" and T: "0 \<le> T" for p T
+    by (rule A.brownian_multi_picard_md_lipschitz[OF T xA[OF p] x2[OF p]])
+      (use lip[OF p] in blast)+
+  let ?H = "\<lambda>i c p s w. \<sigma> p i (Y p s w) \<bullet> c"
+  have Hp: "multi_param_progressive P (?H i c)" if "c \<in> Basis" for i c
+    by (rule B.ito_param_compose_progressive[OF Y, of "\<lambda>p x. \<sigma> p i x \<bullet> c"])
+      (use sm[of i] in measurable)
+  have Yc: "AE w in M. continuous_on {0..} (\<lambda>s. Y p s w)"
+    if p: "p \<in> space P" for p
+    by (rule B.ito_param_S2v_continuous[unfolded src, OF YS[OF p]])
+  have sc: "continuous_on UNIV (\<sigma> p i)" if p: "p \<in> space P" for p i
+    using lip[OF p] lipschitz_on_continuous_on by blast
+  have Hc: "AE w in M. continuous_on {0..} (\<lambda>s. ?H i c p s w)"
+    if "c \<in> Basis" and p: "p \<in> space P" for i c p
+    using Yc[OF p] by eventually_elim
+      (intro continuous_intros continuous_on_compose2[OF sc[OF p]], auto)
+  have Hb: "(\<integral>\<^sup>+s. (\<integral>\<^sup>+w. ennreal ((?H i c p s w)\<^sup>2) \<partial>M)
+      \<partial>restrict_space lborel {0<..T}) < \<infinity>"
+    if c: "c \<in> Basis" and p: "p \<in> space P" and T: "0 \<le> T" for i c p T
+  proof -
+    interpret pc: brownian_multi_picard_md M ?A W T "\<xi> p"
+        "\<lambda>_. b p" "\<lambda>i _. \<sigma> p i" "L p" "?Kb p" "?Ks p" "\<lambda>_. L p"
+      by (rule pic[OF p T])
+    show ?thesis by (rule pc.multi_column_nn_integral_finite[OF YS[OF p T] c])
+  qed
+  have fam: "\<exists>J. (\<forall>i c. c \<in> Basis \<longrightarrow> multi_param_progressive P (J i c)) \<and>
+      (\<forall>i c p. c \<in> Basis \<longrightarrow> p \<in> space P \<longrightarrow>
+        (AE w in M. continuous_on {0..} (\<lambda>t. J i c p t w))) \<and>
+      (\<forall>i c p. c \<in> Basis \<longrightarrow> p \<in> space P \<longrightarrow> J i c p 0 = (\<lambda>_. 0)) \<and>
+      (\<forall>i c p Q T t. c \<in> Basis \<longrightarrow> p \<in> space P \<longrightarrow>
+        predictable_process M ?A 0 Q \<longrightarrow>
+        (AE w in M. \<forall>s\<in>{0..T}. Q s w = ?H i c p s w) \<longrightarrow>
+        t \<in> {0..T} \<longrightarrow>
+        J i c p t \<in> ito_horizon.ito_integral_at M ?A (X i) (\<lambda>t _. t) (case_prod Q) t)"
+    by (rule ito_integral_param_multi_family[where C=Basis and H="?H", OF Hp Hc Hb]) blast+
+  from fam obtain J where Jp: "\<And>i c. c \<in> Basis \<Longrightarrow> multi_param_progressive P (J i c)"
+    and Jc: "\<And>i c p. c \<in> Basis \<Longrightarrow> p \<in> space P \<Longrightarrow>
+      AE w in M. continuous_on {0..} (\<lambda>t. J i c p t w)"
+    and J0: "\<And>i c p. c \<in> Basis \<Longrightarrow> p \<in> space P \<Longrightarrow>
+      J i c p 0 = (\<lambda>_. 0)"
+    and Ji: "\<And>i c p Q T t. c \<in> Basis \<Longrightarrow> p \<in> space P \<Longrightarrow>
+      predictable_process M ?A 0 Q \<Longrightarrow>
+      (AE w in M. \<forall>s\<in>{0..T}. Q s w = ?H i c p s w) \<Longrightarrow>
+      t \<in> {0..T} \<Longrightarrow>
+      J i c p t \<in> ito_horizon.ito_integral_at M ?A (X i) (\<lambda>t _. t) (case_prod Q) t"
+    by blast
+  define Y' where "Y' p t w = \<xi> p w + (LINT s:{0<..t}|lborel. b p (Y p s w)) +
+      (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c p t w) *\<^sub>R c)" for p t w
+  have Dp: "multi_param_progressive P (\<lambda>p t w. LINT s:{0<..t}|lborel. b p (Y p s w))"
+    unfolding B.ito_param_progressive_def
+    using Y by (auto simp: B.ito_param_progressive_def intro!: param_drift_measurable[OF _ bm])
+  have sum_p: "multi_param_progressive P (\<lambda>p t w. \<Sum>i\<in>UNIV. J i c p t w)"
+    if c: "c \<in> Basis" for c
+  proof (unfold B.ito_param_progressive_def src, intro allI impI)
+    fix t :: real assume t: "0 \<le> t"
+    let ?Q = "P \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t"
+    have m_i: "(\<lambda>(p, s, w). J i c p s w) \<in> borel_measurable ?Q" for i
+    proof -
+      from Jp[OF c] have "multi_param_progressive P (J i c)" .
+      with t show ?thesis unfolding B.ito_param_progressive_def src by simp
+    qed
+    have sum_m: "(\<lambda>z. \<Sum>i\<in>UNIV. (\<lambda>(p, s, w). J i c p s w) z) \<in> borel_measurable ?Q"
+      using m_i by (intro borel_measurable_sum) auto
+    then show "(\<lambda>(p, s, w). \<Sum>i\<in>UNIV. J i c p s w) \<in> borel_measurable ?Q"
+      by (simp add: case_prod_unfold)
+  qed
+  have Np: "multi_param_progressive P (\<lambda>p t w. \<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c p t w) *\<^sub>R c)"
+    by (rule B.ito_param_progressive_Basis) (rule sum_p)
+  have Y'p: "multi_param_progressive P Y'"
+    unfolding Y'_def
+    by (intro B.ito_param_add_progressive B.ito_param_const_progressive[unfolded src, OF xm] Dp Np)
+  have main: "\<exists>U. brownian_multi_picard_md.brownian_multi_picard_md_rep M ?A W T
+        (\<xi> p) (\<lambda>_. b p) (\<lambda>i _. \<sigma> p i) (Y p) U \<and>
+      (AE w in M. \<forall>t\<in>{0..T}. Y' p t w = U t w) \<and> Y' p \<in> A.ito_S2v_space T"
+    if p: "p \<in> space P" and T: "0 \<le> T" for p T
+  proof -
+    interpret pc: brownian_multi_picard_md M ?A W T "\<xi> p"
+        "\<lambda>_. b p" "\<lambda>i _. \<sigma> p i" "L p" "?Kb p" "?Ks p" "\<lambda>_. L p"
+      by (rule pic[OF p T])
+    note S = YS[OF p T]
+    obtain U where U: "pc.brownian_multi_picard_md_rep (Y p) U"
+      by (rule pc.brownian_multi_picard_md_rep_exists[OF S])
+    obtain Q K where K: "\<And>i c. c \<in> Basis \<Longrightarrow>
+        ito_sde_integral_witness M ?A (X i) (\<lambda>t _. t) T
+          (\<lambda>s x. \<sigma> p i x \<bullet> c) (Y p) (Q i c) (K i c)"
+      and Ueq: "AE w in M. \<forall>t\<in>{0..T}.
+        U t w = \<xi> p w + (LINT s:{0<..t}|lborel. b p (Y p s w)) +
+          (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. K i c t w) *\<^sub>R c)"
+      by (rule pc.brownian_multi_picard_md_rep_equation[OF S U]) blast
+    have JK: "AE w in M. \<forall>t\<in>{0..T}. J i c p t w = K i c t w" if c: "c \<in> Basis" for i c
+    proof -
+      interpret I: relative_brownian_motion "W i" ?A by (rule A.component)
+      have wit: "ito_sde_integral_witness M ?A (X i) (\<lambda>t _. t) T
+          (\<lambda>s x. \<sigma> p i x \<bullet> c) (Y p) (Q i c) (K i c)"
+        using K[OF c] .
+      have Qp: "predictable_process M ?A 0 (Q i c)"
+        and Qe: "AE w in M. \<forall>s\<in>{0..T}. Q i c s w = ?H i c p s w"
+        using wit unfolding ito_sde_integral_witness_def by blast+
+      show ?thesis
+        by (rule I.ito_sde_integral_witness_prefix_ae_eq[unfolded source[of i],
+              OF T wit Jc[OF c p] Ji[OF c p Qp Qe]])
+    qed
+    have jall: "AE w in M. \<forall>i\<in>UNIV. \<forall>c\<in>Basis. \<forall>t\<in>{0..T}. J i c p t w = K i c t w"
+      by (rule AE_finite_allI, simp, rule AE_finite_allI[OF finite_Basis]) (rule JK)
+    have eq: "AE w in M. \<forall>t\<in>{0..T}. Y' p t w = U t w"
+      using jall Ueq
+    proof eventually_elim
+      fix w
+      assume j: "\<forall>i\<in>UNIV. \<forall>c\<in>Basis. \<forall>t\<in>{0..T}. J i c p t w = K i c t w"
+        and u: "\<forall>t\<in>{0..T}. U t w = \<xi> p w + (LINT s:{0<..t}|lborel. b p (Y p s w)) +
+          (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. K i c t w) *\<^sub>R c)"
+      show "\<forall>t\<in>{0..T}. Y' p t w = U t w"
+      proof
+        fix t assume t: "t \<in> {0..T}"
+        have sums: "(\<Sum>i\<in>UNIV. J i c p t w) = (\<Sum>i\<in>UNIV. K i c t w)" if "c \<in> Basis" for c
+          by (intro sum.cong) (use j t that in auto)
+        have "(\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c p t w) *\<^sub>R c) =
+            (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. K i c t w) *\<^sub>R c)"
+          by (intro sum.cong) (use sums in auto)
+        then show "Y' p t w = U t w" using u t by (simp add: Y'_def)
+      qed
+    qed
+    have US: "U \<in> A.ito_S2v_space T"
+      by (rule pc.brownian_multi_picard_md_rep_S2[OF S U])
+    have ad: "adapted_on {0..T} ?A (Y' p) borel"
+      using B.ito_param_progressive_section(2)[unfolded src, OF Y'p p]
+      unfolding adapted_def adapted_on_def by auto
+    have TT: "T \<in> {0..T}" using T by simp
+    have S2: "Y' p \<in> A.ito_S2v_space T"
+    proof (rule A.ito_S2v_spaceI_bound[OF T ad _ A.ito_S2v_sup_L2[OF US]])
+      show "AE w in M. continuous_on {0..T} (\<lambda>t. Y' p t w)"
+        using eq A.ito_S2v_continuous[OF US]
+        by eventually_elim (metis (no_types, lifting) continuous_on_cong)
+      show "AE w in M. \<forall>t\<in>{0..T}. norm (Y' p t w) \<le> ito_S2v_sup T U w"
+        using eq A.ito_S2v_value_le[OF US TT] by eventually_elim auto
+    qed
+    show ?thesis using U eq S2 by blast
+  qed
+  show thesis
+  proof (rule that[OF Y'p])
+    show "\<And>p T. p \<in> space P \<Longrightarrow> 0 \<le> T \<Longrightarrow> Y' p \<in> A.ito_S2v_space T"
+      using main by blast
+    show "\<And>p T. p \<in> space P \<Longrightarrow> 0 \<le> T \<Longrightarrow>
+      \<exists>U. brownian_multi_picard_md.brownian_multi_picard_md_rep M ?A W T
+        (\<xi> p) (\<lambda>_. b p) (\<lambda>i _. \<sigma> p i) (Y p) U \<and>
+        (AE w in M. \<forall>t\<in>{0..T}. Y' p t w = U t w)"
+      using main by blast
+    show "Y' p 0 w = \<xi> p w" if p: "p \<in> space P" for p w
+      using J0[OF _ p] by (simp add: Y'_def set_lebesgue_integral_def)
+  qed
+qed
+
+end
+
 end
