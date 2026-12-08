@@ -646,6 +646,204 @@ qed
 
 end
 
+definition ito_weighted_cross_qvar ::
+  "(real \<Rightarrow> 'a \<Rightarrow> real) \<Rightarrow> (real \<Rightarrow> 'a \<Rightarrow> real) \<Rightarrow>
+    real \<Rightarrow> (real \<Rightarrow> 'a \<Rightarrow> real) \<Rightarrow> nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" where
+  "ito_weighted_cross_qvar J K T G n t w =
+    (capped_dyadic_weighted_qvar (\<lambda>s w. J s w + K s w) T G n t w -
+     capped_dyadic_weighted_qvar (\<lambda>s w. J s w - K s w) T G n t w) / 4"
+
+lemma uniform_limit_diff_div4_zero:
+  fixes a b :: "nat \<Rightarrow> real \<Rightarrow> real" and l :: "real \<Rightarrow> real"
+    and I :: "real set"
+  assumes A: "uniform_limit I a l sequentially"
+    and B: "uniform_limit I b l sequentially"
+  shows "uniform_limit I (\<lambda>j t. (a j t - b j t) / 4) (\<lambda>_. (0::real)) sequentially"
+proof (rule uniform_limitI)
+  fix e :: real assume e: "0 < e"
+  have A': "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>I. dist (a j t) (l t) < 2 * e"
+    by (rule uniform_limitD[OF A]) (use e in simp)
+  have B': "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>I. dist (b j t) (l t) < 2 * e"
+    by (rule uniform_limitD[OF B]) (use e in simp)
+  from A' B' show "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>I. dist ((a j t - b j t) / 4) 0 < e"
+  proof eventually_elim
+    fix j assume aj: "\<forall>t\<in>I. dist (a j t) (l t) < 2 * e"
+      and bj: "\<forall>t\<in>I. dist (b j t) (l t) < 2 * e"
+    show "\<forall>t\<in>I. dist ((a j t - b j t) / 4) 0 < e"
+    proof
+      fix t assume t: "t \<in> I"
+      have tri: "dist (a j t) (b j t) \<le> dist (a j t) (l t) + dist (l t) (b j t)"
+        by (rule dist_triangle)
+      have co: "dist (l t) (b j t) = dist (b j t) (l t)" by (rule dist_commute)
+      have bd: "dist (a j t) (b j t) < 4 * e"
+      proof -
+        have le: "dist (a j t) (b j t) \<le> dist (a j t) (l t) + dist (b j t) (l t)"
+          using tri co by linarith
+        have gt: "dist (a j t) (l t) + dist (b j t) (l t) < 2 * e + 2 * e"
+          by (intro add_strict_mono aj[rule_format, OF t] bj[rule_format, OF t])
+        show ?thesis using le gt by linarith
+      qed
+      have "dist ((a j t - b j t) / 4) 0 = dist (a j t) (b j t) / 4"
+        by (simp add: dist_real_def abs_divide)
+      also have "\<dots> < (4 * e) / 4" by (intro divide_strict_right_mono bd) simp
+      also have "\<dots> = e" by simp
+      finally show "dist ((a j t - b j t) / 4) 0 < e" .
+    qed
+  qed
+qed
+
+lemma (in filtered_probability_space) ito_weighted_cross_qvar_zero_AE_refine:
+  fixes r :: "nat \<Rightarrow> nat"
+    and J K B D :: "real \<Rightarrow> 'a \<Rightarrow> real" and T :: real
+  assumes T: "0 \<le> T" and r: "strict_mono r"
+    and drvJ: "ito_driver M F J B" and drvK: "ito_driver M F K D"
+    and prod: "martingale M F 0 (\<lambda>t w. J t w * K t w)"
+    and G: "AE w in M. continuous_on {0..T} (\<lambda>s. G s w)"
+  obtains q where "strict_mono q"
+    "AE w in M. uniform_limit {0..T}
+      (\<lambda>j t. ito_weighted_cross_qvar J K T G (r (q j)) t w)
+      (\<lambda>_. (0::real)) sequentially"
+proof -
+  have sum_drv: "ito_driver M F (\<lambda>t w. J t w + K t w) (\<lambda>t w. B t w + D t w)"
+    by (rule ito_driver_sum_diff_shared_bracket[OF drvJ drvK prod])
+  have diff_drv: "ito_driver M F (\<lambda>t w. J t w - K t w) (\<lambda>t w. B t w + D t w)"
+    by (rule ito_driver_sum_diff_shared_bracket(2)[OF drvJ drvK prod])
+  interpret SP: ito_driver M F "\<lambda>t w. J t w + K t w" "\<lambda>t w. B t w + D t w"
+    by (rule sum_drv)
+  interpret SM: ito_driver M F "\<lambda>t w. J t w - K t w" "\<lambda>t w. B t w + D t w"
+    by (rule diff_drv)
+  obtain q1 where q1: "strict_mono q1"
+    and Q1: "AE w in M. uniform_limit {0..T}
+      (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. J s w + K s w) T (r (q1 j)) t w)
+      (\<lambda>t. B t w + D t w) sequentially"
+    by (rule SP.capped_dyadic_qvar_uniform_AE_refine[OF T r]) blast
+  have rq1: "strict_mono (\<lambda>j. r (q1 j))" using r q1 by (simp add: strict_mono_def)
+  obtain q2 where q2: "strict_mono q2"
+    and Q2: "AE w in M. uniform_limit {0..T}
+      (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. J s w - K s w) T (r (q1 (q2 j))) t w)
+      (\<lambda>t. B t w + D t w) sequentially"
+    by (rule SM.capped_dyadic_qvar_uniform_AE_refine[OF T rq1]) blast
+  have rq: "strict_mono (\<lambda>j. r (q1 (q2 j)))" using r q1 q2 by (simp add: strict_mono_def)
+  have restrict: "uniform_limit {0..T} (\<lambda>j. h (q2 j)) l sequentially"
+    if that: "uniform_limit {0..T} h l sequentially"
+    for h :: "nat \<Rightarrow> real \<Rightarrow> real" and l :: "real \<Rightarrow> real"
+    by (rule uniform_limitI, rule eventually_subseq[OF q2], rule uniform_limitD[OF that])
+  have Q1q: "AE w in M. uniform_limit {0..T}
+      (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. J s w + K s w) T (r (q1 (q2 j))) t w)
+      (\<lambda>t. B t w + D t w) sequentially"
+    using Q1 by eventually_elim (rule restrict)
+  have W1: "AE w in M. uniform_limit {0..T}
+      (\<lambda>j t. capped_dyadic_weighted_qvar (\<lambda>s w. J s w + K s w) T G (r (q1 (q2 j))) t w)
+      (\<lambda>t. LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (\<lambda>t w. B t w + D t w) T w. G s w)
+      sequentially"
+    by (rule SP.capped_dyadic_weighted_qvar_AE[OF T rq Q1q G])
+  have W2: "AE w in M. uniform_limit {0..T}
+      (\<lambda>j t. capped_dyadic_weighted_qvar (\<lambda>s w. J s w - K s w) T G (r (q1 (q2 j))) t w)
+      (\<lambda>t. LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (\<lambda>t w. B t w + D t w) T w. G s w)
+      sequentially"
+    by (rule SM.capped_dyadic_weighted_qvar_AE[OF T rq Q2 G])
+  have both: "AE w in M.
+      uniform_limit {0..T}
+        (\<lambda>j t. capped_dyadic_weighted_qvar (\<lambda>s w. J s w + K s w) T G (r (q1 (q2 j))) t w)
+        (\<lambda>t. LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (\<lambda>t w. B t w + D t w) T w. G s w)
+        sequentially \<and>
+      uniform_limit {0..T}
+        (\<lambda>j t. capped_dyadic_weighted_qvar (\<lambda>s w. J s w - K s w) T G (r (q1 (q2 j))) t w)
+        (\<lambda>t. LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (\<lambda>t w. B t w + D t w) T w. G s w)
+        sequentially"
+    using W1 W2 by (simp only: AE_conj_iff)
+  have final: "AE w in M. uniform_limit {0..T}
+      (\<lambda>j t. ito_weighted_cross_qvar J K T G (r (q1 (q2 j))) t w)
+      (\<lambda>_. (0::real)) sequentially"
+    using both
+  proof eventually_elim
+    fix w
+    assume hyp:
+      "uniform_limit {0..T}
+        (\<lambda>j t. capped_dyadic_weighted_qvar (\<lambda>s w. J s w + K s w) T G (r (q1 (q2 j))) t w)
+        (\<lambda>t. LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (\<lambda>t w. B t w + D t w) T w. G s w)
+        sequentially \<and>
+      uniform_limit {0..T}
+        (\<lambda>j t. capped_dyadic_weighted_qvar (\<lambda>s w. J s w - K s w) T G (r (q1 (q2 j))) t w)
+        (\<lambda>t. LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (\<lambda>t w. B t w + D t w) T w. G s w)
+        sequentially"
+    show "uniform_limit {0..T}
+        (\<lambda>j t. ito_weighted_cross_qvar J K T G (r (q1 (q2 j))) t w)
+        (\<lambda>_. (0::real)) sequentially"
+      unfolding ito_weighted_cross_qvar_def
+      by (rule uniform_limit_diff_div4_zero[OF conjunct1[OF hyp] conjunct2[OF hyp]])
+  qed
+  show thesis
+  proof (rule that[of "q1 \<circ> q2"])
+    show "strict_mono (q1 \<circ> q2)" using q1 q2 by (simp add: strict_mono_def)
+    show "AE w in M. uniform_limit {0..T}
+        (\<lambda>j t. ito_weighted_cross_qvar J K T G (r ((q1 \<circ> q2) j)) t w)
+        (\<lambda>_. (0::real)) sequentially"
+      using final by simp
+  qed
+qed
+
+lemma ito_weighted_cross_qvar_cells:
+  "ito_weighted_cross_qvar J K T G n t w =
+    (let p = (\<lambda>k::nat. min t (T * real k / 2^n)) in
+      \<Sum>k<2^n. G (p k) w *
+        ((J (p (Suc k)) w - J (p k) w) *
+         (K (p (Suc k)) w - K (p k) w)))"
+proof -
+  have cell: "g * ((u' + v') - (u + v))^2 - g * ((u' - v') - (u - v))^2
+      = 4 * (g * ((u' - u) * (v' - v)))" for u u' v v' g :: real
+    by algebra
+  show ?thesis
+    unfolding ito_weighted_cross_qvar_def capped_dyadic_weighted_qvar_def Let_def
+    by (simp add: sum_subtractf[symmetric] sum_divide_distrib[symmetric] cell
+        sum_distrib_left ac_simps)
+qed
+
+lemma ito_weighted_cross_qvar_sum:
+  fixes J K :: "'i \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes S: "finite S"
+  shows "ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i s w) (\<lambda>s w. \<Sum>j\<in>S. K j s w) T G n t w =
+    (\<Sum>i\<in>S. \<Sum>j\<in>S. ito_weighted_cross_qvar (J i) (K j) T G n t w)"
+proof -
+  let ?p = "\<lambda>k::nat. min t (T * real k / 2^n)"
+  let ?dJ = "\<lambda>i k. J i (?p (Suc k)) w - J i (?p k) w"
+  let ?dK = "\<lambda>j k. K j (?p (Suc k)) w - K j (?p k) w"
+  have lhs: "ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i s w) (\<lambda>s w. \<Sum>j\<in>S. K j s w) T G n t w =
+      (\<Sum>i\<in>S. \<Sum>j\<in>S. \<Sum>k<2^n. G (?p k) w * (?dJ i k * ?dK j k))"
+  proof -
+    have "ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i s w) (\<lambda>s w. \<Sum>j\<in>S. K j s w) T G n t w =
+        (\<Sum>k<2^n. G (?p k) w * ((\<Sum>i\<in>S. ?dJ i k) * (\<Sum>j\<in>S. ?dK j k)))"
+      by (simp only: ito_weighted_cross_qvar_cells Let_def sum_subtractf[symmetric])
+    also have "\<dots> = (\<Sum>k<2^n. G (?p k) w * (\<Sum>i\<in>S. \<Sum>j\<in>S. ?dJ i k * ?dK j k))"
+      by (simp add: sum_product)
+    also have "\<dots> = (\<Sum>k<2^n. \<Sum>i\<in>S. \<Sum>j\<in>S. G (?p k) w * (?dJ i k * ?dK j k))"
+      by (simp add: sum_distrib_left)
+    also have "\<dots> = (\<Sum>i\<in>S. \<Sum>j\<in>S. \<Sum>k<2^n. G (?p k) w * (?dJ i k * ?dK j k))"
+      by (subst sum.swap, subst sum.swap, rule sum.cong[OF refl], simp)
+    finally show ?thesis .
+  qed
+  have rhs: "(\<Sum>i\<in>S. \<Sum>j\<in>S. ito_weighted_cross_qvar (J i) (K j) T G n t w) =
+      (\<Sum>i\<in>S. \<Sum>j\<in>S. \<Sum>k<2^n. G (?p k) w * (?dJ i k * ?dK j k))"
+    by (simp add: ito_weighted_cross_qvar_cells Let_def)
+  show ?thesis using lhs rhs by simp
+qed
+
+lemma ito_weighted_cross_qvar_cong_horizon:
+  fixes J J' K K' :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes T: "0 \<le> T" and t: "t \<in> {0..T}"
+    and J: "\<And>s. s \<in> {0..T} \<Longrightarrow> J s w = J' s w"
+    and K: "\<And>s. s \<in> {0..T} \<Longrightarrow> K s w = K' s w"
+  shows "ito_weighted_cross_qvar J K T G n t w = ito_weighted_cross_qvar J' K' T G n t w"
+proof -
+  have sum: "capped_dyadic_weighted_qvar (\<lambda>s w. J s w + K s w) T G n t w =
+      capped_dyadic_weighted_qvar (\<lambda>s w. J' s w + K' s w) T G n t w"
+    by (rule capped_dyadic_weighted_qvar_cong_horizon[OF T t]) (simp add: J K)
+  have diff: "capped_dyadic_weighted_qvar (\<lambda>s w. J s w - K s w) T G n t w =
+      capped_dyadic_weighted_qvar (\<lambda>s w. J' s w - K' s w) T G n t w"
+    by (rule capped_dyadic_weighted_qvar_cong_horizon[OF T t]) (simp add: J K)
+  show ?thesis
+    unfolding ito_weighted_cross_qvar_def using sum diff by simp
+qed
 lemma (in prob_space) L2_tendsto_AE_refine:
   fixes r :: "nat \<Rightarrow> nat"
   assumes D: "\<And>n. D n \<in> ito_L2_space M"

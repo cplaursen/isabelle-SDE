@@ -610,6 +610,54 @@ witnesses merely to implement the event-encoded stop.
   gate above covers source through `fdc6ce0` only; this integration is newer
   and no 2026 rebuild was run in this batch.
 
+## MD.7 weighted cross-qvar checkpoint
+
+- [x] The weighted-pair polarization seam, integrated verbatim from the
+  independently replayed 136 ASCII lines at theory level in
+  `thys/Ito_Multi_Formula.thy`: immediately after the `end` of the
+  `ito_horizon` context (now line 647) and before
+  `lemma (in prob_space) L2_tendsto_AE_refine`, i.e. directly after the
+  weighted block and its `capped_dyadic_weighted_qvar_cong_horizon`. The block
+  consists of the global, type-general definition `ito_weighted_cross_qvar
+  J K T G n t w = (wqvar(J+K) - wqvar(J-K)) / 4` with the **same** `T`, `n`,
+  `G`, `t`, `w` in both terms; the pure metric helper
+  `uniform_limit_diff_div4_zero`; and the theorem
+  `filtered_probability_space.ito_weighted_cross_qvar_zero_AE_refine`. The
+  latter takes `0 \<le> T`, a strict mono `r`, the two drivers `J, K` with
+  brackets `B, D`, the martingale product of `J * K`, and only the weight
+  continuity `AE w. continuous_on {0..T} (\<lambda>s. G s w)`; it returns
+  `strict_mono q` and a.s. uniform convergence of the polarized weighted sums
+  to zero on `{0..T}`. It derives the literal shared clock `B + D` for both
+  signs from `ito_driver_sum_diff_shared_bracket`, refines `r` first for the
+  sum and then for the difference, transports the first limit with
+  `eventually_subseq`, conjoins the two weighted limits with `AE_conj_iff`, and
+  cancels the identical signed integrals. No `ito_horizon` premise leaks: the
+  theorem is `(in filtered_probability_space)` with `T, r, J, K, B, D, G` all
+  explicitly quantified.
+- [x] The three accepted algebra lemmas follow the weighted block in
+  dependency order, reusing the definition above and adding no second copy of
+  it: `ito_weighted_cross_qvar_cells` (cell form with the same `T` and `n`),
+  `ito_weighted_cross_qvar_sum` (bilinear expansion over one finite index set
+  `S` for both drivers; the same `S` on both sides, and `S = {}` is admitted,
+  where both sides are zero), and `ito_weighted_cross_qvar_cong_horizon`
+  (transfer along simultaneous pointwise agreement on `{0..T}` with
+  `0 \<le> T` and `t \<in> {0..T}`, via the existing
+  `capped_dyadic_weighted_qvar_cong_horizon`). The trial scratch replay of the
+  definition was not duplicated, and no private helper of the trial lane was
+  carried over. Diff over `255669a`: 198 additions (136 replayed seam lines,
+  one blank separator, 61 algebra lines), 0 deletions, no new import and no
+  `ROOT` change.
+- [x] One Isabelle2025-2 IC2 check of `Ito_Multi_Formula` on the guarded server
+  `ito_md7` (`--command-timeout 10`, logic `Brownian_Motion`, threads 2):
+  terminal `ok 6713ms`, `error (file): 0 found`, `0 sorry/oops`, and the
+  entities of the checked document list the definition at line 649 and the
+  three algebra lemmas at lines 786, 802 and 831, i.e. the snippet is exactly
+  the replayed 136 lines after the weight block. Windows host memory stayed
+  between 6.1 and 7.2 GiB available (`/tmp/ito-md7-guard.log`), never near the
+  3.5 GiB pause level.
+- [ ] Isabelle2026 release gate for the weighted seam: pending; the closed gate
+  covers source through `fdc6ce0` only.
+
 ## MD.5 finite-prefix vector isometry checkpoint
 
 - [x] `ito_vec_integral_at_prefix_isometry` (stored locale-qualified as
