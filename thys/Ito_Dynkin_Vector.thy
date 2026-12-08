@@ -890,4 +890,506 @@ theorem ville_lsde_md:
 
 end
 
+section \<open>Several Brownian drivers: the Dynkin formula and Ville's inequality\<close>
+
+text \<open>A maximal solution of a vector equation with a finite family of Brownian drivers and
+  locally Lipschitz columns. Its path properties are those of @{locale ito_lsde_paths} for any one
+  component (they do not depend on the driver), so the generic supermartingale and Ville results
+  apply once the stopped Dynkin process is a martingale; that comes from
+  @{text md_multi_dynkin_formula_local}.\<close>
+
+locale ito_lsde_process_multi_md = relative_multi_brownian M F W
+  for M :: "'a measure" and F :: "real \<Rightarrow> 'a measure"
+    and W :: "'i::finite \<Rightarrow> (real, 'a, real) stochastic_process" +
+  fixes G :: "'v::euclidean_space set" and b :: "'v \<Rightarrow> 'v" and \<sigma> :: "'i \<Rightarrow> 'v \<Rightarrow> 'v"
+    and \<xi> :: "'a \<Rightarrow> 'v" and Y :: "real \<Rightarrow> 'a \<Rightarrow> 'v" and \<zeta> :: "'a \<Rightarrow> ennreal"
+  assumes open_G: "open G" and coeffs: "\<And>i. ito_lsde_coeffs G b (\<sigma> i)"
+    and solution: "ito_lsde_solution_md M (ito_augment M F) X G \<xi> b \<sigma> Y \<zeta>"
+    and progressive: "progressive_process M (ito_augment M F) 0 Y"
+    and initial: "\<And>w. Y 0 w = \<xi> w" and initial_G: "\<And>w. \<xi> w \<in> G"
+    and paths: "\<And>w. continuous_on {t. 0 \<le> t \<and> ennreal t < \<zeta> w} (\<lambda>t. Y t w)"
+    and exit_before: "\<And>w U. \<zeta> w < \<infinity> \<Longrightarrow> U \<in> ito_lsde_inner G \<Longrightarrow> ito_exit_time Y U w < \<zeta> w"
+    and lifetime: "\<And>w. \<zeta> w = (\<Squnion>U\<in>ito_lsde_inner G. ito_exit_time Y U w)"
+
+text \<open>The pathwise properties do not depend on the driver: the generic locale for one component.\<close>
+
+sublocale ito_lsde_process_multi_md \<subseteq> paths: ito_lsde_paths "W undefined" F G \<xi> Y \<zeta>
+  rewrites "proc_source (W undefined) = M"
+  by (intro ito_lsde_paths.intro ito_lsde_paths_axioms.intro component)
+    (simp_all only: source, (assumption | rule open_G progressive initial initial_G paths exit_before lifetime)+)
+
+context relative_multi_brownian
+begin
+
+lemma ito_lsde_props_multi_md_process:
+  assumes "ito_lsde_props_multi_md G b \<sigma> \<xi> Y \<zeta>" "open G" "\<And>i. ito_lsde_coeffs G b (\<sigma> i)"
+    "\<And>w. \<xi> w \<in> G"
+  shows "ito_lsde_process_multi_md M F W G b \<sigma> \<xi> Y \<zeta>"
+  using assms unfolding ito_lsde_props_multi_md_def
+  by (intro ito_lsde_process_multi_md.intro relative_multi_brownian_axioms ito_lsde_process_multi_md_axioms.intro) blast+
+
+lemma ito_lsde_process_multi_md_exists:
+  fixes \<xi> :: "'a \<Rightarrow> 'v::euclidean_space" and b :: "'v \<Rightarrow> 'v" and \<sigma> :: "'i \<Rightarrow> 'v \<Rightarrow> 'v"
+  assumes G: "open G" and coeffs: "\<And>i. ito_lsde_coeffs G b (\<sigma> i)"
+    and \<xi>: "\<xi> \<in> borel_measurable (ito_augment M F 0)"
+    and K: "compact K" "K \<subseteq> G" "\<And>w. \<xi> w \<in> K"
+  obtains Y \<zeta> where "ito_lsde_process_multi_md M F W G b \<sigma> \<xi> Y \<zeta>"
+proof -
+  obtain Y \<zeta> where "ito_lsde_props_multi_md G b \<sigma> \<xi> Y \<zeta>"
+    using ito_lsde_props_multi_md_exist[where \<sigma>=\<sigma>, OF G coeffs \<xi> K] by blast
+  then show thesis using K(2,3) by (intro that ito_lsde_props_multi_md_process[OF _ G coeffs]) blast+
+qed
+
+text \<open>A local integral of a bounded predictable integrand against one Brownian component is a martingale.\<close>
+
+lemma local_integral_bounded_martingale:
+  assumes Q: "predictable_process M F 0 Q" and bd: "AE w in M. \<forall>s\<ge>0. \<bar>Q s w\<bar> \<le> K"
+    and I: "local_ito_integral_rep M F (X i) (\<lambda>t _. t) Q I"
+  shows "martingale M F 0 I"
+proof -
+  interpret Wi: relative_brownian_motion "W i" F by (rule component)
+  have Ip: "progressive_process M F 0 I" and I0: "I 0 = 0" using I unfolding local_ito_integral_rep_def by blast+
+  interpret Ipp: progressive_process M F 0 I by (rule Ip)
+  have ad: "adapted F I borel" unfolding adapted_def adapted_on_def by (intro ballI) (rule Ipp.adapted, simp)
+  show ?thesis
+  proof (rule martingale_from_horizon_versions[OF ad])
+    fix T :: real assume T: "0 \<le> T"
+    interpret H: brownian_horizon "W i" F T rewrites "proc_source (W i) = M"
+    proof -
+      show "brownian_horizon (W i) F T" by unfold_locales (rule T)
+      show "proc_source (W i) = M" by (rule source)
+    qed
+    have Qb: "AE w in M. \<forall>s\<in>{0..T}. \<bar>Q s w\<bar> \<le> K" using bd by eventually_elim auto
+    have L2: "case_prod Q \<in> ito_L2_space H.energy.bracket_energy"
+      by (rule H.brownian_predictable_L2_bound(1)[where C="\<lambda>_. K", OF Q _ Qb]) simp
+    obtain K' where K': "K' 0 = 0" "\<And>u. T \<le> u \<Longrightarrow> K' u = K' T" "progressive_process M F 0 K'"
+      "AE w in M. continuous_on {0..} (\<lambda>t. K' t w)" "\<And>t. t \<in> {0..T} \<Longrightarrow> K' t \<in> H.energy.ito_integral_at (case_prod Q) t"
+      and KL: "\<And>L. local_ito_integral_rep M F (X i) (\<lambda>t _. t) (ito_horizon_cut T Q) L \<Longrightarrow> AE w in M. \<forall>t\<in>{0..T}. L t w = K' t w"
+      by (rule H.energy.ito_horizon_cut_local_integral_normalized[OF Q L2]) blast
+    obtain Lc where Lc: "local_ito_integral_rep M F (X i) (\<lambda>t _. t) (ito_horizon_cut T Q) Lc"
+      using H.energy.ito_horizon_cut_local_integral_exists[OF Q L2] by blast
+    have GP: "AE w in M. \<forall>s\<in>{0<..T}. Q s w = ito_horizon_cut T Q s w"
+      by (rule AE_I2) (simp add: ito_horizon_cut_def)
+    have IL: "AE w in M. \<forall>t\<in>{0..T}. I t w = Lc t w"
+      by (rule H.driver.bracket.local_ito_integral_rep_compare_horizon[OF I Lc Q predictable_ito_horizon_cut[OF Q] H.horizon_nonnegative GP])
+    interpret Kp: progressive_process M F 0 K' by (rule K'(3))
+    have Kad: "adapted F K' borel" unfolding adapted_def adapted_on_def by (intro ballI) (rule Kp.adapted, simp)
+    have "martingale M F 0 K'"
+      by (rule H.energy.ito_integral_process_martingale(1)[OF L2 Kad K'(2) K'(5)])
+    then show "\<exists>S. martingale M F 0 S \<and> (\<forall>t\<in>{0..T}. AE w in M. I t w = S t w)"
+      using IL KL[OF Lc] by (intro exI[of _ K']) (auto elim: eventually_mono)
+  qed
+qed
+
+text \<open>Itô's formula along a globally Lipschitz several-driver solution with a test function whose
+  gradient is bounded along the columns: the Dynkin remainder is a continuous martingale.\<close>
+
+lemma ito_formula_strong_solution_multi_md:
+  fixes b' :: "'v::euclidean_space \<Rightarrow> 'v" and \<sigma>' :: "'i \<Rightarrow> 'v \<Rightarrow> 'v" and g :: "'v \<Rightarrow> real"
+    and \<xi> :: "'a \<Rightarrow> 'v" and Z :: "real \<Rightarrow> 'a \<Rightarrow> 'v"
+  assumes Z: "ito_strong_solution_md M F X (\<lambda>_ t _. t) \<xi> (\<lambda>_. b') (\<lambda>i _. \<sigma>' i) Z"
+    and lip: "L-lipschitz_on UNIV b'" "\<And>i. L-lipschitz_on UNIV (\<sigma>' i)"
+    and g: "ito_c2_on_md UNIV g Dg D2g" and bq: "\<And>i x. norm (Dg x (\<sigma>' i x)) \<le> Bq"
+  obtains S where "martingale M F 0 S" "progressive_process M F 0 S" "S 0 = 0"
+    "AE w in M. continuous_on {0..} (\<lambda>t. S t w)"
+    "AE w in M. \<forall>t\<ge>0. g (Z t w) - g (\<xi> w) -
+      (LINT s:{0<..t}|lborel. ito_generator_md b' \<sigma>' Dg D2g (Z s w)) = S t w"
+proof -
+  have cb: "continuous_on UNIV b'" "\<And>i. continuous_on UNIV (\<sigma>' i)"
+    using lip by (blast intro: lipschitz_on_continuous_on)+
+  have joint: "(\<lambda>(t::real, x). if t \<in> {0..} then \<sigma>' i x else 0) \<in> borel_measurable borel" for i
+  proof -
+    have L0: "0 \<le> L" using lip(1) unfolding lipschitz_on_def by blast
+    show ?thesis
+      by (rule ito_coefficient_joint_borel_on_vec[where c="\<lambda>_. \<sigma>' i" and L=L and S="{0..}", OF borel_measurable_const _ L0])
+        (use lipschitz_onD[OF lip(2)[of i]] in \<open>auto simp: dist_norm\<close>)
+  qed
+  obtain H J where HJ: "ito_vec_integrable M F (\<lambda>i t _. t) H" "ito_vec_integral_rep M F X (\<lambda>i t _. t) H J"
+    "AE w in M. \<forall>t\<ge>0. \<forall>i. H i t w = \<sigma>' i (Z t w)"
+    "AE w in M. \<forall>t\<ge>0. Z t w = \<xi> w + (LINT s:{0<..t}|lborel. b' (Z s w)) + J t w"
+    by (rule ito_strong_solution_md_vec_integral[OF Z joint])
+  obtain I where I: "\<And>i c. c \<in> Basis \<Longrightarrow> local_ito_integral_rep M F (X i) (\<lambda>t _. t) (\<lambda>s w. H i s w \<bullet> c) (I i c)"
+    and Jeq: "\<And>t w. J t w = (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. I i c t w) *\<^sub>R c)"
+    by (rule ito_vec_integral_repE[OF HJ(2)]) blast
+  define J' where "J' i t w = (\<Sum>c\<in>Basis. I i c t w *\<^sub>R c)" for i t w
+  have J'c: "J' i t w \<bullet> c = I i c t w" if "c \<in> Basis" for i t w c
+    unfolding J'_def by (rule inner_Basis_sum_scaleR[OF that])
+  have J'sum: "(\<Sum>i\<in>UNIV. J' i t w) = J t w" for t w
+    unfolding J'_def Jeq by (simp add: scaleR_sum_left) (rule sum.swap)
+  have I0: "I i c 0 = 0" if "c \<in> Basis" for i c using I[OF that] unfolding local_ito_integral_rep_def by blast
+  have J'0: "J' i 0 w = 0" for i w unfolding J'_def by (simp add: I0)
+  obtain Z' where Z': "predictable_process M F 0 Z'" "AE w in M. \<forall>t\<ge>0. Z' t w = Z t w"
+    by (rule AE_continuous_adapted_predictable_version[OF ito_strong_solution_md_adapted[OF Z]
+          ito_strong_solution_md_continuous[OF Z]]) blast
+  define \<beta> where "\<beta> s w = b' (Z' s w)" for s w
+  have bj: "case_prod (\<lambda>(t::real) x. b' x \<bullet> c) \<in> borel_measurable borel" for c :: 'v
+  proof -
+    have "(\<lambda>p::real\<times>'v. b' (snd p) \<bullet> c) \<in> borel_measurable borel"
+      by (intro borel_measurable_inner borel_measurable_const borel_measurable_continuous_onI
+          continuous_on_compose2[OF cb(1) continuous_on_snd]) auto
+    then show ?thesis by (simp add: case_prod_beta')
+  qed
+  have \<beta>p: "predictable_process M F 0 (\<lambda>s w. \<beta> s w \<bullet> c)" if "c \<in> Basis" for c
+    unfolding \<beta>_def by (rule predictable_process.compose_predictable[OF Z'(1) afp.measurable_predictable_sigma_fst' bj])
+  define Yv where "Yv s w = \<xi> w + (\<Sum>c\<in>Basis. (LINT u:{0<..s}|lborel. \<beta> u w \<bullet> c) *\<^sub>R c) + (\<Sum>i\<in>UNIV. J' i s w)" for s w
+  have ZY: "AE w in M. \<forall>t\<ge>0. Yv t w = Z t w"
+    using HJ(4) Z'(2) ito_strong_solution_md_continuous[OF Z]
+  proof eventually_elim
+    fix w assume e: "\<forall>t\<ge>0. Z t w = \<xi> w + (LINT s:{0<..t}|lborel. b' (Z s w)) + J t w"
+      and z: "\<forall>t\<ge>0. Z' t w = Z t w" and c: "continuous_on {0..} (\<lambda>t. Z t w)"
+    show "\<forall>t\<ge>0. Yv t w = Z t w"
+    proof (intro allI impI)
+      fix t :: real assume t: "0 \<le> t"
+      have i: "set_integrable lborel {0<..t} (\<lambda>u. b' (Z u w))"
+        by (rule ito_continuous_set_integrable[where T=t])
+          (use t c in \<open>auto intro!: continuous_intros continuous_on_compose2[OF cb(1)] continuous_on_subset[OF c]\<close>)
+      have "(\<Sum>c\<in>Basis. (LINT u:{0<..t}|lborel. \<beta> u w \<bullet> c) *\<^sub>R c) =
+          (\<Sum>c\<in>Basis. (LINT u:{0<..t}|lborel. b' (Z u w) \<bullet> c) *\<^sub>R c)"
+        by (intro sum.cong refl arg_cong2[where f=scaleR] set_lebesgue_integral_cong) (use z in \<open>auto simp: \<beta>_def\<close>)
+      also have "\<dots> = (\<Sum>c\<in>Basis. ((LINT u:{0<..t}|lborel. b' (Z u w)) \<bullet> c) *\<^sub>R c)"
+        using set_integral_inner_Basis[OF i] by simp
+      also have "\<dots> = (LINT u:{0<..t}|lborel. b' (Z u w))" by (rule euclidean_representation)
+      finally show "Yv t w = Z t w" using e[rule_format, OF t] J'sum unfolding Yv_def by simp
+    qed
+  qed
+  have Hp: "predictable_process M F 0 (\<lambda>s w. H i s w \<bullet> c)"
+    "\<And>n. AE w in M. ito_bracket.ito_path_energy M (\<lambda>t _. t) (\<lambda>s w. H i s w \<bullet> c) (real (Suc n)) w < top"
+    if "c \<in> Basis" for i c using HJ(1) that unfolding ito_vec_integrable_def by blast+
+  have Jl: "local_ito_integral_rep M F (X i) (\<lambda>t _. t) (\<lambda>s w. H i s w \<bullet> c) (\<lambda>t w. J' i t w \<bullet> c)"
+    if "c \<in> Basis" for i c using I[OF that] by (simp add: J'c[OF that])
+  have y0: "\<xi> \<in> borel_measurable (F 0)"
+    using ito_strong_solution_mdD[OF Z order_refl] unfolding ito_strong_solution_md_on_def by blast
+  have \<beta>c: "AE w in M. continuous_on {0..} (\<lambda>s. \<beta> s w)"
+    using Z'(2) ito_strong_solution_md_continuous[OF Z]
+  proof eventually_elim
+    fix w assume z: "\<forall>t\<ge>0. Z' t w = Z t w" and c: "continuous_on {0..} (\<lambda>t. Z t w)"
+    have k: "continuous_on {0..} (\<lambda>s. b' (Z s w))" by (rule continuous_on_compose2[OF cb(1) c]) simp
+    have e: "\<And>s. s \<in> {0..} \<Longrightarrow> b' (Z s w) = \<beta> s w" using z by (simp add: \<beta>_def)
+    show "continuous_on {0..} (\<lambda>s. \<beta> s w)" by (rule iffD1[OF continuous_on_cong[OF refl e] k])
+  qed
+  have drift: "AE w in M. \<forall>s>0. \<beta> s w = b' (Yv s w)" using Z'(2) ZY by eventually_elim (auto simp: \<beta>_def)
+  have diffusion: "AE w in M. \<forall>i. \<forall>s>0. H i s w = \<sigma>' i (Yv s w)" using HJ(3) ZY by eventually_elim auto
+  note R = md_multi_dynkin_formula_local[where f=g and y=\<xi> and \<beta>=\<beta> and H=H and J="J'", OF g cb(1) cb(2) Hp(1) Hp(2) Jl y0 \<beta>p \<beta>c
+      drift[unfolded Yv_def] diffusion[unfolded Yv_def], folded Yv_def]
+  obtain Q I2 where Q: "\<And>i. predictable_process M F 0 (Q i)" "\<And>i. AE w in M. \<forall>s\<ge>0. Q i s w = Dg (Yv s w) (H i s w)"
+    "\<And>i. local_ito_integral_rep M F (X i) (\<lambda>t _. t) (Q i) (I2 i)"
+    and fm: "AE w in M. \<forall>t\<ge>0. g (Yv t w) - g (Yv 0 w) -
+      (LINT s:{0<..t}|lborel. ito_generator_md b' \<sigma>' Dg D2g (Yv s w)) = (\<Sum>i\<in>UNIV. I2 i t w)"
+    by (rule R; (assumption | (rule that; assumption+))+)
+  have Qb: "AE w in M. \<forall>s\<ge>0. \<bar>Q i s w\<bar> \<le> Bq" for i
+    using Q(2)[of i] ZY HJ(3)
+  proof eventually_elim
+    fix w assume q: "\<forall>s\<ge>0. Q i s w = Dg (Yv s w) (H i s w)" and zy: "\<forall>t\<ge>0. Yv t w = Z t w"
+      and h: "\<forall>t\<ge>0. \<forall>i. H i t w = \<sigma>' i (Z t w)"
+    show "\<forall>s\<ge>0. \<bar>Q i s w\<bar> \<le> Bq"
+    proof (intro allI impI)
+      fix s :: real assume s: "0 \<le> s"
+      have "Q i s w = Dg (Z s w) (\<sigma>' i (Z s w))" using q h zy s by simp
+      then show "\<bar>Q i s w\<bar> \<le> Bq" using bq[of "Z s w" i] by simp
+    qed
+  qed
+  have mart: "martingale M F 0 (I2 i)" for i by (rule local_integral_bounded_martingale[OF Q(1) Qb Q(3)])
+  have prog: "progressive_process M F 0 (I2 i)" for i using Q(3)[of i] unfolding local_ito_integral_rep_def by blast
+  have I20: "I2 i 0 = 0" for i using Q(3)[of i] unfolding local_ito_integral_rep_def by blast
+  have I2c: "AE w in M. continuous_on {0..} (\<lambda>t. I2 i t w)" for i
+    using Q(3)[of i] unfolding local_ito_integral_rep_def by blast
+  have Sprog: "progressive_process M F 0 (\<lambda>t w. \<Sum>i\<in>UNIV. I2 i t w)"
+  proof (unfold_locales)
+    fix r :: real assume r: "0 \<le> r"
+    show "case_prod (\<lambda>t w. \<Sum>i\<in>UNIV. I2 i t w) \<in> borel_measurable (restrict_space borel {0..r} \<Otimes>\<^sub>M F r)"
+    proof -
+      have "case_prod (I2 i) \<in> borel_measurable (restrict_space borel {0..r} \<Otimes>\<^sub>M F r)" for i
+        using progressive_process.progressive[OF prog[of i] r] by simp
+      then show ?thesis unfolding case_prod_unfold by (intro borel_measurable_sum) auto
+    qed
+  qed
+  have Sc: "AE w in M. continuous_on {0..} (\<lambda>t. \<Sum>i\<in>UNIV. I2 i t w)"
+  proof -
+    have "AE w in M. \<forall>i\<in>UNIV. continuous_on {0..} (\<lambda>t. I2 i t w)" by (rule AE_finite_allI, simp, rule I2c)
+    then show ?thesis by eventually_elim (auto intro: continuous_intros)
+  qed
+  show thesis
+  proof (rule that[of "\<lambda>t w. \<Sum>i\<in>UNIV. I2 i t w"])
+    show "martingale M F 0 (\<lambda>t w. \<Sum>i\<in>UNIV. I2 i t w)" by (rule martingale_sum) (simp_all add: mart)
+    show "progressive_process M F 0 (\<lambda>t w. \<Sum>i\<in>UNIV. I2 i t w)" by (rule Sprog)
+    show "(\<lambda>t w. \<Sum>i\<in>UNIV. I2 i t w) 0 = 0" by (simp add: I20 zero_fun_def)
+    show "AE w in M. continuous_on {0..} (\<lambda>t. \<Sum>i\<in>UNIV. I2 i t w)" by (rule Sc)
+    show "AE w in M. \<forall>t\<ge>0. g (Z t w) - g (\<xi> w) -
+        (LINT s:{0<..t}|lborel. ito_generator_md b' \<sigma>' Dg D2g (Z s w)) = (\<Sum>i\<in>UNIV. I2 i t w)"
+      using fm ZY
+    proof eventually_elim
+      fix w assume f: "\<forall>t\<ge>0. g (Yv t w) - g (Yv 0 w) -
+          (LINT s:{0<..t}|lborel. ito_generator_md b' \<sigma>' Dg D2g (Yv s w)) = (\<Sum>i\<in>UNIV. I2 i t w)"
+        and zy: "\<forall>t\<ge>0. Yv t w = Z t w"
+      show "\<forall>t\<ge>0. g (Z t w) - g (\<xi> w) - (LINT s:{0<..t}|lborel. ito_generator_md b' \<sigma>' Dg D2g (Z s w)) = (\<Sum>i\<in>UNIV. I2 i t w)"
+      proof (intro allI impI)
+        fix t :: real assume t: "0 \<le> t"
+        have Y0: "Yv 0 w = \<xi> w" by (simp add: Yv_def J'0 set_lebesgue_integral_def)
+        have "(LINT s:{0<..t}|lborel. ito_generator_md b' \<sigma>' Dg D2g (Yv s w)) =
+            (LINT s:{0<..t}|lborel. ito_generator_md b' \<sigma>' Dg D2g (Z s w))"
+          by (rule set_lebesgue_integral_cong) (use zy in auto)
+        then show "g (Z t w) - g (\<xi> w) - (LINT s:{0<..t}|lborel. ito_generator_md b' \<sigma>' Dg D2g (Z s w)) = (\<Sum>i\<in>UNIV. I2 i t w)"
+          using f[rule_format, OF t] zy t Y0 by simp
+      qed
+    qed
+  qed
+qed
+
+end
+
+context ito_lsde_process_multi_md
+begin
+
+theorem dynkin_martingale_multi_md:
+  assumes U: "U \<in> ito_lsde_inner G" and V: "open V" "closure U \<subseteq> V" and f: "ito_c2_on_md V f Df D2f"
+  shows "martingale M (ito_augment M F) 0
+    (ito_dynkin_process Y (ito_exit_time Y U) f (ito_generator_md b \<sigma> Df D2f))"
+proof -
+  let ?\<tau> = "ito_exit_time Y U" and ?C = "closure U"
+  let ?Lf = "ito_generator_md b \<sigma> Df D2f"
+  interpret augm: relative_multi_brownian M "ito_augment M F" W
+    by (rule relative_multi_brownian_ito_augment) unfold_locales
+  from U have cC: "compact ?C" and CG: "?C \<subseteq> G" unfolding ito_lsde_inner_def by blast+
+  obtain g Dg D2g Wo Cc where Wo: "open Wo" "?C \<subseteq> Wo" "compact Cc" "Wo \<subseteq> Cc" "Cc \<subseteq> V"
+    and g: "ito_c2_on_md UNIV g Dg D2g"
+    and gW: "\<And>x. x \<in> Wo \<Longrightarrow> g x = f x \<and> Dg x = Df x \<and> D2g x = D2f x"
+    and gout: "\<And>x. x \<notin> Cc \<Longrightarrow> g x = 0 \<and> Dg x = 0 \<and> D2g x = 0"
+    by (rule ito_c2_extension_md[OF V(1) cC V(2) f]) blast
+  obtain B where B: "\<And>x. norm (Dg x) \<le> B"
+    using ito_c2_extension_md_bounded[OF g Wo(3) gout] by blast
+  define \<sigma>' where "\<sigma>' i = ito_lsde_cutoff_md ?C b (\<sigma> i) (\<sigma> i)" for i
+  define b' where "b' = ito_lsde_cutoff_md ?C b (\<sigma> undefined) b"
+  define Li where "Li i = real DIM('v) * ito_lsde_cutoff_const ?C b (\<sigma> i)" for i
+  have cut: "(real DIM('v) * ito_lsde_cutoff_const ?C b (\<sigma> i))-lipschitz_on UNIV (ito_lsde_cutoff_md ?C b (\<sigma> i) b)"
+    "(real DIM('v) * ito_lsde_cutoff_const ?C b (\<sigma> i))-lipschitz_on UNIV (ito_lsde_cutoff_md ?C b (\<sigma> i) (\<sigma> i))"
+    "\<And>x. x \<in> ?C \<Longrightarrow> ito_lsde_cutoff_md ?C b (\<sigma> i) b x = b x"
+    "\<And>x. x \<in> ?C \<Longrightarrow> ito_lsde_cutoff_md ?C b (\<sigma> i) (\<sigma> i) x = \<sigma> i x" for i
+    using ito_lsde_cutoff_md[OF coeffs[of i] cC CG] by blast+
+  have Li0: "0 \<le> Li i" for i
+    using cut(2)[of i] unfolding Li_def lipschitz_on_def by blast
+  define L where "L = (\<Sum>i\<in>UNIV. Li i)"
+  have LiL: "Li i \<le> L" for i unfolding L_def by (rule member_le_sum) (use Li0 in auto)
+  have lipmono: "K-lipschitz_on UNIV f" if "K'-lipschitz_on UNIV f" "K' \<le> K" for K K' :: real and f :: "'v \<Rightarrow> 'v"
+  proof -
+    have "0 \<le> K" using that unfolding lipschitz_on_def by auto
+    moreover have "\<forall>x\<in>UNIV. \<forall>y\<in>UNIV. dist (f x) (f y) \<le> K * dist x y"
+    proof (intro ballI)
+      fix x y :: 'v
+      have "dist (f x) (f y) \<le> K' * dist x y" using lipschitz_onD[OF that(1)] by simp
+      also have "\<dots> \<le> K * dist x y" using that(2) by (intro mult_right_mono) auto
+      finally show "dist (f x) (f y) \<le> K * dist x y" .
+    qed
+    ultimately show ?thesis unfolding lipschitz_on_def by blast
+  qed
+  have LiL': "real DIM('v) * ito_lsde_cutoff_const ?C b (\<sigma> i) \<le> L" for i using LiL[of i] unfolding Li_def .
+  have lip: "L-lipschitz_on UNIV b'" "\<And>i. L-lipschitz_on UNIV (\<sigma>' i)"
+  proof -
+    show "L-lipschitz_on UNIV b'" unfolding b'_def by (rule lipmono[OF cut(1)[of undefined] LiL'])
+    show "L-lipschitz_on UNIV (\<sigma>' i)" for i unfolding \<sigma>'_def by (rule lipmono[OF cut(2)[of i] LiL'])
+  qed
+  have b'C: "\<And>x. x \<in> ?C \<Longrightarrow> b' x = b x" and \<sigma>'C: "\<And>i x. x \<in> ?C \<Longrightarrow> \<sigma>' i x = \<sigma> i x"
+  proof -
+    show "\<And>x. x \<in> ?C \<Longrightarrow> b' x = b x" unfolding b'_def by (rule cut(3))
+    show "\<And>i x. x \<in> ?C \<Longrightarrow> \<sigma>' i x = \<sigma> i x" unfolding \<sigma>'_def by (rule cut(4))
+  qed
+  have cb: "continuous_on UNIV b'" "\<And>i. continuous_on UNIV (\<sigma>' i)"
+    using lipschitz_on_continuous_on[OF lip(1)] lipschitz_on_continuous_on[OF lip(2)] by blast+
+  have sol1: "\<forall>U\<in>ito_lsde_inner G. \<forall>(b'' :: 'v \<Rightarrow> 'v) (\<sigma>'' :: 'i \<Rightarrow> 'v \<Rightarrow> 'v) (L :: real). L-lipschitz_on UNIV b'' \<longrightarrow> (\<forall>i. L-lipschitz_on UNIV (\<sigma>'' i)) \<longrightarrow>
+      (\<forall>x\<in>U. b'' x = b x \<and> (\<forall>i. \<sigma>'' i x = \<sigma> i x)) \<longrightarrow>
+      (\<exists>Z. ito_strong_solution_md M (ito_augment M F) (\<lambda>i. process (W i)) (\<lambda>_ t _. t) \<xi> (\<lambda>_. b'') (\<lambda>i _. \<sigma>'' i) Z \<and>
+        (AE w in M. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time Y U w \<longrightarrow> Y t w = Z t w))"
+    using solution unfolding ito_lsde_solution_md_def by blast
+  obtain Z where Zs: "ito_strong_solution_md M (ito_augment M F) (\<lambda>i. process (W i)) (\<lambda>_ t _. t) \<xi> (\<lambda>_. b') (\<lambda>i _. \<sigma>' i) Z"
+    and ZA: "AE w in M. \<forall>t\<ge>0. ennreal t \<le> ?\<tau> w \<longrightarrow> Y t w = Z t w"
+    using sol1[rule_format, OF U lip(1), of \<sigma>'] lip(2) b'C \<sigma>'C closure_subset by blast
+  have null: "\<And>t. null_sets M \<subseteq> sets ((ito_augment M F) t)" by (rule null_sets_subset_ito_augment)
+  let ?L = "ito_generator_md b' \<sigma>' Dg D2g"
+  have cL: "continuous_on UNIV ?L"
+    by (intro continuous_on_ito_generator_md cb(1) cb(2) ito_c2_on_md_continuous_on(2)[OF g] ito_c2_on_mdD(3)[OF g])
+  have "\<exists>K. \<forall>x\<in>Cc. norm (\<sigma>' i x) \<le> K" for i
+    using compact_imp_bounded[OF compact_continuous_image[OF continuous_on_subset[OF cb(2)[of i] subset_UNIV] Wo(3)]]
+    unfolding bounded_iff by blast
+  then obtain Ki where Ki: "\<And>i x. x \<in> Cc \<Longrightarrow> norm (\<sigma>' i x) \<le> Ki i" by metis
+  define K where "K = (\<Sum>i\<in>UNIV. \<bar>Ki i\<bar>)"
+  have K0: "0 \<le> K" unfolding K_def by (simp add: sum_nonneg)
+  have KiK: "norm (\<sigma>' i x) \<le> K" if "x \<in> Cc" for i x
+  proof -
+    have "norm (\<sigma>' i x) \<le> \<bar>Ki i\<bar>" by (rule order_trans[OF Ki[OF that]]) simp
+    also have "\<dots> \<le> K" unfolding K_def by (rule member_le_sum) auto
+    finally show ?thesis .
+  qed
+  have B0: "0 \<le> B" using B[of 0] norm_ge_zero order_trans by blast
+  have bq: "norm (Dg x (\<sigma>' i x)) \<le> B * K" for i x
+  proof (cases "x \<in> Cc")
+    case True
+    have "norm (Dg x (\<sigma>' i x)) \<le> norm (Dg x) * norm (\<sigma>' i x)" by (rule norm_blinfun)
+    also have "\<dots> \<le> B * K" using B[of x] KiK[OF True] by (intro mult_mono) (auto simp: B0 K0 order_trans[OF norm_ge_zero])
+    finally show ?thesis .
+  next
+    case False
+    then show ?thesis using gout[of x] by (simp add: B0 K0)
+  qed
+  have stop_le: "ennreal s \<le> ?\<tau> w \<Longrightarrow> 0 \<le> s \<Longrightarrow> ito_stop ?\<tau> s w = s" for s w
+    by (simp add: ito_stop_def min_def)
+  have DDg: "ito_dynkin_process Y ?\<tau> f ?Lf t w =
+      g (Y (ito_stop ?\<tau> t w) w) - g (Y 0 w) - (LINT s:{0<..ito_stop ?\<tau> t w}|lborel. ?L (Y s w))" for t w
+  proof (cases "\<xi> w \<in> U")
+    case True
+    let ?\<sigma> = "ito_stop ?\<tau> t w"
+    have inC: "Y s w \<in> ?C" if "s \<in> {0..?\<sigma>}" for s
+    proof -
+      have "ennreal s \<le> ennreal ?\<sigma>" using that by (intro ennreal_leI) simp
+      also have "\<dots> \<le> ?\<tau> w" by simp
+      finally have "ito_stop ?\<tau> s w = s" using that by (intro stop_le) simp_all
+      then show ?thesis using paths.stopped_in_closure[OF U True, of s] by simp
+    qed
+    have "?\<sigma> \<in> {0..?\<sigma>}" using ito_stop_nonneg[of ?\<tau> t w] by simp
+    then have s1: "Y ?\<sigma> w \<in> ?C" by (rule inC)
+    have s0: "Y 0 w \<in> ?C" using inC[of 0] ito_stop_nonneg[of ?\<tau> t w] by simp
+    have "(LINT s:{0<..?\<sigma>}|lborel. ?Lf (Y s w)) = (LINT s:{0<..?\<sigma>}|lborel. ?L (Y s w))"
+    proof (rule set_lebesgue_integral_cong)
+      show "{0<..?\<sigma>} \<in> sets lborel" by simp
+    next
+      show "\<forall>s. s \<in> {0<..?\<sigma>} \<longrightarrow> ?Lf (Y s w) = ?L (Y s w)"
+      proof (intro allI impI)
+        fix s assume s: "s \<in> {0<..?\<sigma>}"
+        have yC: "Y s w \<in> ?C" by (rule inC) (use s in auto)
+        have yW: "Y s w \<in> Wo" by (rule subsetD[OF Wo(2) yC])
+        show "?Lf (Y s w) = ?L (Y s w)"
+          unfolding ito_generator_md_def using gW[OF yW] b'C[OF yC] \<sigma>'C[OF yC] by simp
+      qed
+    qed
+    moreover have "f (Y ?\<sigma> w) = g (Y ?\<sigma> w)" using gW[OF subsetD[OF Wo(2) s1]] by simp
+    moreover have "f (Y 0 w) = g (Y 0 w)" using gW[OF subsetD[OF Wo(2) s0]] by simp
+    ultimately show ?thesis unfolding ito_dynkin_process_def by simp
+  next
+    case False
+    then have "?\<tau> w = 0" using paths.exit_zero by blast
+    then have "ito_stop ?\<tau> t w = 0" by (simp add: ito_stop_def)
+    then show ?thesis unfolding ito_dynkin_process_def by (simp add: set_lebesgue_integral_def)
+  qed
+  have Dad: "adapted (ito_augment M F) (ito_dynkin_process Y ?\<tau> f ?Lf) borel"
+    unfolding DDg[abs_def] using paths.dynkin_adapted[OF U ito_c2_on_md_continuous_on(1)[OF g] cL] by (simp add: DDg[abs_def])
+  show ?thesis
+  proof (rule paths.aug.martingale_from_horizon_versions[OF Dad])
+    fix T :: real assume T: "0 \<le> T"
+    obtain S where S: "martingale M (ito_augment M F) 0 S" "progressive_process M (ito_augment M F) 0 S" "S 0 = 0"
+      "AE w in M. continuous_on {0..} (\<lambda>t. S t w)"
+      "AE w in M. \<forall>t\<ge>0. g (Z t w) - g (\<xi> w) - (LINT s:{0<..t}|lborel. ?L (Z s w)) = S t w"
+      by (rule augm.ito_formula_strong_solution_multi_md[OF Zs lip g bq])
+    have St: "martingale M (ito_augment M F) 0 (\<lambda>t w. S (ito_stop ?\<tau> t w) w)"
+      by (rule paths.aug.martingale_ito_stop[OF paths.exit_stopping_time[OF U] S(1,2,4)])
+    show "\<exists>S'. martingale M (ito_augment M F) 0 S' \<and> (\<forall>t\<in>{0..T}. AE w in M. ito_dynkin_process Y ?\<tau> f ?Lf t w = S' t w)"
+    proof (rule exI[of _ "\<lambda>t w. S (ito_stop ?\<tau> t w) w"], rule conjI[OF St], intro ballI)
+      fix t assume t: "t \<in> {0..T}"
+      show "AE w in M. ito_dynkin_process Y ?\<tau> f ?Lf t w = S (ito_stop ?\<tau> t w) w"
+        using ZA S(5)
+      proof eventually_elim
+        fix w assume za: "\<forall>t\<ge>0. ennreal t \<le> ?\<tau> w \<longrightarrow> Y t w = Z t w"
+          and fo: "\<forall>t\<ge>0. g (Z t w) - g (\<xi> w) - (LINT s:{0<..t}|lborel. ?L (Z s w)) = S t w"
+        let ?\<sigma> = "ito_stop ?\<tau> t w"
+        have \<sigma>0: "0 \<le> ?\<sigma>" by (rule ito_stop_nonneg)
+        have t0: "0 \<le> t" using t by simp
+        have e: "ennreal ?\<sigma> \<le> ennreal t" using t0 by simp
+        have \<sigma>t: "?\<sigma> \<le> t" by (rule iffD1[OF ennreal_le_iff[OF t0] e])
+        show "ito_dynkin_process Y ?\<tau> f ?Lf t w = S ?\<sigma> w"
+        proof (cases "\<xi> w \<in> U")
+          case True
+          have YZ: "Y s w = Z s w" if "s \<in> {0..?\<sigma>}" for s
+          proof -
+            have "ennreal s \<le> ennreal ?\<sigma>" using that by (intro ennreal_leI) simp
+            also have "\<dots> \<le> ?\<tau> w" by simp
+            finally show ?thesis using za that by simp
+          qed
+          have "(LINT s:{0<..?\<sigma>}|lborel. ?L (Y s w)) = (LINT s:{0<..?\<sigma>}|lborel. ?L (Z s w))"
+            by (rule set_lebesgue_integral_cong) (use YZ in auto)
+          moreover have "Y ?\<sigma> w = Z ?\<sigma> w" using YZ \<sigma>0 by simp
+          moreover have "Y 0 w = \<xi> w" by (rule initial)
+          moreover have "g (Z ?\<sigma> w) - g (\<xi> w) - (LINT s:{0<..?\<sigma>}|lborel. ?L (Z s w)) = S ?\<sigma> w"
+            using fo \<sigma>0 \<sigma>t t by auto
+          ultimately show ?thesis by (simp add: DDg)
+        next
+          case False
+          then have "?\<tau> w = 0" using paths.exit_zero by blast
+          then have s0: "?\<sigma> = 0" by (simp add: ito_stop_def)
+          show ?thesis using DDg[of t w] S(3) s0 by (simp add: set_lebesgue_integral_def)
+        qed
+      qed
+    qed
+  qed
+qed
+
+
+text \<open>The generator of the several-driver equation is continuous on a subset of the open set where the
+  coefficients and the derivatives of the test function are.\<close>
+
+lemma generator_multi_md_continuous_on:
+  assumes V: "S \<subseteq> V" "S \<subseteq> G" and f: "ito_c2_on_md V f Df D2f"
+  shows "continuous_on S (ito_generator_md b \<sigma> Df D2f)"
+proof -
+  have cb: "continuous_on G b" "\<And>i. continuous_on G (\<sigma> i)"
+    using ito_lsde_coeffs_continuous_on[OF open_G coeffs] by blast+
+  have cf: "continuous_on V Df" "continuous_on V D2f"
+    using ito_c2_on_md_continuous_on(2)[OF f] ito_c2_on_mdD(3)[OF f] by blast+
+  show ?thesis
+    by (intro continuous_on_ito_generator_md continuous_on_subset[OF cb(1) V(2)] continuous_on_subset[OF cb(2) V(2)]
+        continuous_on_subset[OF cf(1) V(1)] continuous_on_subset[OF cf(2) V(1)])
+qed
+
+lemma dynkin_martingale_multi_md_inner:
+  assumes V: "open V" "G \<subseteq> V" and f: "ito_c2_on_md V f Df D2f" and U: "U \<in> ito_lsde_inner G"
+  shows "martingale M (ito_augment M F) 0
+    (ito_dynkin_process Y (ito_exit_time Y U) f (ito_generator_md b \<sigma> Df D2f))"
+proof -
+  have "closure U \<subseteq> V" using U V(2) unfolding ito_lsde_inner_def by blast
+  then show ?thesis by (rule dynkin_martingale_multi_md[OF U V(1) _ f])
+qed
+
+theorem dynkin_supermartingale_multi_md:
+  assumes U: "U \<in> ito_lsde_inner G" and V: "open V" "G \<subseteq> V" and f: "ito_c2_on_md V f Df D2f"
+    and nn: "\<And>x. x \<in> U \<Longrightarrow> 0 \<le> f x" and nn0: "\<And>w. 0 \<le> f (\<xi> w)"
+    and gen: "\<And>x. x \<in> U \<Longrightarrow> ito_generator_md b \<sigma> Df D2f x \<le> 0"
+    and int: "integrable M (\<lambda>w. f (\<xi> w))"
+  shows "supermartingale M (ito_augment M F) 0 (\<lambda>t w. f (Y (ito_stop (ito_exit_time Y U) t w) w))"
+    and "\<And>t w. 0 \<le> f (Y (ito_stop (ito_exit_time Y U) t w) w)"
+    and "\<And>w. continuous_on {0..} (\<lambda>t. f (Y (ito_stop (ito_exit_time Y U) t w) w))"
+proof -
+  have clG: "closure U \<subseteq> G" using U unfolding ito_lsde_inner_def by blast
+  have cL: "continuous_on (closure U) (ito_generator_md b \<sigma> Df D2f)"
+    by (rule generator_multi_md_continuous_on[OF _ clG f]) (use clG V(2) in blast)
+  note r = paths.dynkin_supermartingale_gen[OF U V ito_c2_on_md_continuous_on(1)[OF f] cL nn nn0 gen int
+      dynkin_martingale_multi_md_inner[OF V f U]]
+  show "supermartingale M (ito_augment M F) 0 (\<lambda>t w. f (Y (ito_stop (ito_exit_time Y U) t w) w))" by (rule r(1))
+  show "\<And>t w. 0 \<le> f (Y (ito_stop (ito_exit_time Y U) t w) w)" by (rule r(2))
+  show "\<And>w. continuous_on {0..} (\<lambda>t. f (Y (ito_stop (ito_exit_time Y U) t w) w))" by (rule r(3))
+qed
+
+theorem ville_lsde_event_multi_md:
+  assumes V: "open V" "G \<subseteq> V" and f: "ito_c2_on_md V f Df D2f"
+    and nn: "\<And>x. x \<in> G \<Longrightarrow> 0 \<le> f x"
+    and gen: "\<And>x. x \<in> G \<Longrightarrow> ito_generator_md b \<sigma> Df D2f x \<le> 0"
+    and int: "integrable M (\<lambda>w. f (\<xi> w))" and c: "0 < c"
+    and A: "A \<in> sets (ito_augment M F 0)"
+  shows "{w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w))} \<in> sets M"
+    and "c * measure M {w\<in>space M. w \<in> A \<and> (\<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w))} \<le> (\<integral>w. indicator A w * f (\<xi> w) \<partial>M)"
+    and "{w\<in>space M. w \<in> A \<and> (\<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w))} \<in> sets M"
+    and "c * measure M {w\<in>space M. w \<in> A \<and> (\<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w))} \<le> (\<integral>w. indicator A w * f (\<xi> w) \<partial>M)"
+  using paths.ville_lsde_event_gen[OF V ito_c2_on_md_continuous_on(1)[OF f] generator_multi_md_continuous_on[OF V(2) order_refl f]
+        nn gen int c dynkin_martingale_multi_md_inner[OF V f] A] by blast+
+
+theorem ville_lsde_multi_md:
+  assumes V: "open V" "G \<subseteq> V" and f: "ito_c2_on_md V f Df D2f"
+    and nn: "\<And>x. x \<in> G \<Longrightarrow> 0 \<le> f x"
+    and gen: "\<And>x. x \<in> G \<Longrightarrow> ito_generator_md b \<sigma> Df D2f x \<le> 0"
+    and int: "integrable M (\<lambda>w. f (\<xi> w))" and c: "0 < c"
+  shows "{w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<in> sets M"
+    and "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c < f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
+    and "{w\<in>space M. \<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w)} \<in> sets M"
+    and "c * measure M {w\<in>space M. \<forall>c'<c. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c' < f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
+    and "c * measure M {w\<in>space M. \<exists>t\<ge>0. ennreal t < \<zeta> w \<and> c \<le> f (Y t w)} \<le> (\<integral>w. f (\<xi> w) \<partial>M)"
+  using paths.ville_lsde_gen[OF V ito_c2_on_md_continuous_on(1)[OF f] generator_multi_md_continuous_on[OF V(2) order_refl f]
+        nn gen int c dynkin_martingale_multi_md_inner[OF V f]] by blast+
+
+end
+
 end
