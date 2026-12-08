@@ -2151,6 +2151,205 @@ proof -
   qed
 qed
 
+lemma multi_ito_S2_add:
+  assumes Y: "Y \<in> ito_S2_space T" and Z: "Z \<in> ito_S2_space T"
+  shows "(\<lambda>t w. Y t w + Z t w) \<in> ito_S2_space T"
+proof -
+  have "(\<lambda>t w. 0 - Z t w) \<in> ito_S2_space T"
+    by (rule ito_S2_diff[OF horizon_nonnegative ito_S2_zero Z])
+  from ito_S2_diff[OF horizon_nonnegative Y this] show ?thesis by simp
+qed
+
+lemma brownian_multi_picard_md_rep_S2:
+  assumes Y: "Y \<in> ito_S2v_space T" and U: "brownian_multi_picard_md_rep Y U"
+  shows "U \<in> ito_S2v_space T"
+proof -
+  obtain B P J where Bp: "\<And>c. c \<in> Basis \<Longrightarrow> predictable_process M F 0 (B c)"
+    and Beq: "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..T}. B c t w = b t (Y t w) \<bullet> c"
+    and Jw: "\<And>i c. c \<in> Basis \<Longrightarrow>
+      ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)"
+    and Uc: "\<And>c t w. c \<in> Basis \<Longrightarrow>
+      U t w \<bullet> c = \<xi> w \<bullet> c + ito_drift_prefix T (B c) t w + (\<Sum>i\<in>UNIV. J i c t w)"
+    by (rule brownian_multi_picard_md_repE[OF U]) blast
+  let ?D = "\<lambda>t w. \<Sum>c\<in>Basis. ito_drift_prefix T (B c) t w *\<^sub>R c"
+  let ?N = "\<lambda>t w. \<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c"
+  have Tin: "T \<in> {0..T}" using horizon_nonnegative by simp
+  have bd: "AE w in M. \<forall>t\<in>{0..T}. \<bar>B c t w\<bar> \<le> Kb * (1 + ito_S2v_sup T Y w)" if c: "c \<in> Basis" for c
+    by (rule multi_input_bound[OF Y Beq[OF c] constants_nonnegative(2) multi_drift_coordinate_growth[OF _ c]])
+  have KbL2: "integrable M (\<lambda>w. (Kb * (1 + ito_S2v_sup T Y w))^2)"
+    using multi_growth_dominator[OF Y, of Kb] by (simp add: ito_L2_space_iff)
+  interpret Ba: brownian_horizon "W (SOME i. True)" F T
+    by (intro brownian_horizon.intro[OF component[of "SOME i. True"]] brownian_horizon_axioms.intro horizon_nonnegative)
+  interpret Ha: ito_horizon M F "X (SOME i. True)" "\<lambda>t _. t" T
+    by (intro ito_horizon.intro[OF component_driver[of "SOME i. True"]] ito_horizon_axioms.intro horizon_nonnegative)
+  have Ma: "Ba.M = M" by (simp add: source)
+  have beq: "Ba.energy.bracket_energy = ito_horizon.bracket_energy M F (\<lambda>t _. t) T"
+    by (simp add: Ba.energy.bracket_energy_def ito_horizon.bracket_energy_def[OF Ha.ito_horizon_axioms] source)
+  have BL2: "case_prod (B c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) T)"
+    if c: "c \<in> Basis" for c
+  proof -
+    have p: "predictable_process Ba.M F 0 (B c)" by (subst Ma) (rule Bp[OF c])
+    have i: "integrable Ba.M (\<lambda>w. (Kb * (1 + ito_S2v_sup T Y w))^2)" by (subst Ma) (rule KbL2)
+    have b: "AE w in Ba.M. \<forall>t\<in>{0..T}. \<bar>B c t w\<bar> \<le> Kb * (1 + ito_S2v_sup T Y w)"
+      by (subst Ma) (rule bd[OF c])
+    have h: "case_prod (B c) \<in> ito_L2_space Ba.energy.bracket_energy"
+      by (rule Ba.brownian_predictable_L2_bound(1)[OF p i b])
+    show ?thesis by (subst beq[symmetric]) (rule h)
+  qed
+  have d2: "ito_drift_prefix T (B c) \<in> ito_S2_space T" if c: "c \<in> Basis" for c
+    by (rule brownian_predictable_drift_moment_multi(1)[OF Bp[OF c] Tin BL2[OF c] bd[OF c]])
+  have D2: "?D \<in> ito_S2v_space T"
+  proof (rule ito_S2v_spaceI)
+    fix c :: 'v assume c: "c \<in> Basis"
+    have e: "(\<lambda>t w. ?D t w \<bullet> c) = ito_drift_prefix T (B c)"
+      by (rule ext)+ (simp add: inner_Basis_sum_scaleR[OF c])
+    show "(\<lambda>t w. ?D t w \<bullet> c) \<in> ito_S2_space T" by (subst e) (rule d2[OF c])
+  qed
+  have en: "case_prod (P i c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) T)"
+    if "i \<in> (UNIV::'i set)" and c: "c \<in> Basis" for i c
+  proof -
+    interpret Hi: ito_horizon M F "X i" "\<lambda>t _. t" T
+      by (intro ito_horizon.intro[OF component_driver[of i]] ito_horizon_axioms.intro horizon_nonnegative)
+    note d = Hi.ito_sde_integral_witnessD[OF Jw[OF c]]
+    show ?thesis using d(2) by simp
+  qed
+  have ad: "adapted_on {0..T} F (J i c) borel" if "i \<in> (UNIV::'i set)" and c: "c \<in> Basis" for i c
+  proof -
+    interpret Hi: ito_horizon M F "X i" "\<lambda>t _. t" T
+      by (intro ito_horizon.intro[OF component_driver[of i]] ito_horizon_axioms.intro horizon_nonnegative)
+    note d = Hi.ito_sde_integral_witnessD[OF Jw[OF c]]
+    interpret Jp: progressive_process M F 0 "J i c" by (rule d(5))
+    have ja: "adapted F (J i c) borel" using Jp.adapted_process_axioms by (simp add: adapted_iff_afp_adapted_process)
+    show ?thesis
+    proof (rule adapted_on_mono[where J="{0..}"])
+      show "adapted_on {0..} F (J i c) borel" by (subst adapted_def[symmetric]) (rule ja)
+      show "{0..T} \<subseteq> {0..}" using horizon_nonnegative by auto
+    qed
+  qed
+  have cont: "AE w in M. continuous_on {0..T} (\<lambda>t. J i c t w)"
+    if "i \<in> (UNIV::'i set)" and c: "c \<in> Basis" for i c
+  proof -
+    interpret Hi: ito_horizon M F "X i" "\<lambda>t _. t" T
+      by (intro ito_horizon.intro[OF component_driver[of i]] ito_horizon_axioms.intro horizon_nonnegative)
+    note d = Hi.ito_sde_integral_witnessD[OF Jw[OF c]]
+    show ?thesis using d(6) by eventually_elim (auto intro: continuous_on_subset)
+  qed
+  have cls: "J i c t \<in> ito_horizon.ito_integral_at M F (X i) (\<lambda>t _. t) (case_prod (P i c)) t"
+    if "i \<in> (UNIV::'i set)" and c: "c \<in> Basis" and t: "t \<in> {0..T}" for i c t
+  proof -
+    interpret Hi: ito_horizon M F "X i" "\<lambda>t _. t" T
+      by (intro ito_horizon.intro[OF component_driver[of i]] ito_horizon_axioms.intro horizon_nonnegative)
+    note d = Hi.ito_sde_integral_witnessD[OF Jw[OF c]]
+    show ?thesis using d(7)[OF t] .
+  qed
+  have coord: "?N t w \<bullet> c = (\<Sum>i\<in>(UNIV::'i set). J i c t w)"
+    if c: "c \<in> Basis" and t: "t \<in> {0..T}" for c t w
+    by (simp add: inner_Basis_sum_scaleR[OF c])
+  have fin: "finite (UNIV::'i set)" by simp
+  have N2: "?N \<in> ito_S2v_space T"
+    by (rule orthogonal.ito_vec_integral_process_prefix_S2
+      [where S=UNIV and u=T and P=P and I=J and J="?N", OF fin horizon_nonnegative en ad cont cls coord])
+  show ?thesis
+  proof (rule ito_S2v_spaceI)
+    fix c :: 'v assume c: "c \<in> Basis"
+    have x2: "(\<lambda>_ w. \<xi> w \<bullet> c) \<in> ito_S2_space T"
+      by (rule ito_S2_const)
+        (use initial_measurable ito_L2_space_inner_Basis[OF measurable_F_imp_M[OF initial_measurable] initial_L2 c]
+          in measurable)
+    have n2: "(\<lambda>t w. \<Sum>i\<in>UNIV. J i c t w) \<in> ito_S2_space T"
+    proof -
+      have e: "(\<lambda>t w. ?N t w \<bullet> c) = (\<lambda>t w. \<Sum>i\<in>UNIV. J i c t w)"
+        by (rule ext)+ (simp add: inner_Basis_sum_scaleR[OF c])
+      have h: "(\<lambda>t w. ?N t w \<bullet> c) \<in> ito_S2_space T" by (rule ito_S2v_spaceD[OF N2 c])
+      show ?thesis by (subst e[symmetric]) (rule h)
+    qed
+    have xd: "(\<lambda>t w. \<xi> w \<bullet> c + ito_drift_prefix T (B c) t w) \<in> ito_S2_space T"
+      by (rule multi_ito_S2_add[OF x2 d2[OF c]])
+    have hsum: "(\<lambda>t w. \<xi> w \<bullet> c + ito_drift_prefix T (B c) t w + (\<Sum>i\<in>UNIV. J i c t w)) \<in> ito_S2_space T"
+      by (rule multi_ito_S2_add[OF xd n2])
+    have eqU: "(\<lambda>t w. U t w \<bullet> c) =
+        (\<lambda>t w. \<xi> w \<bullet> c + ito_drift_prefix T (B c) t w + (\<Sum>i\<in>UNIV. J i c t w))"
+      by (rule ext)+ (simp add: Uc[OF c])
+    show "(\<lambda>t w. U t w \<bullet> c) \<in> ito_S2_space T" by (subst eqU) (rule hsum)
+  qed
+qed
+definition brownian_multi_picard_md_step where
+  "brownian_multi_picard_md_step Y = (SOME U. brownian_multi_picard_md_rep Y U)"
+
+lemma brownian_multi_picard_md_step:
+  assumes Y: "Y \<in> ito_S2v_space T"
+  shows "brownian_multi_picard_md_rep Y (brownian_multi_picard_md_step Y)"
+    "brownian_multi_picard_md_step Y \<in> ito_S2v_space T"
+proof -
+  obtain U where "brownian_multi_picard_md_rep Y U"
+    by (rule brownian_multi_picard_md_rep_exists[OF Y])
+  then show r: "brownian_multi_picard_md_rep Y (brownian_multi_picard_md_step Y)"
+    unfolding brownian_multi_picard_md_step_def by (rule someI[where P="brownian_multi_picard_md_rep Y"])
+  show "brownian_multi_picard_md_step Y \<in> ito_S2v_space T"
+    by (rule brownian_multi_picard_md_rep_S2[OF Y r])
+qed
+
+lemma brownian_multi_picard_md_rep_initial:
+  assumes U: "brownian_multi_picard_md_rep Y U"
+  shows "U 0 w = \<xi> w"
+proof -
+  obtain B P J where Jw: "\<And>i c. c \<in> Basis \<Longrightarrow>
+      ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)"
+    and Uc: "\<And>c t w. c \<in> Basis \<Longrightarrow>
+      U t w \<bullet> c = \<xi> w \<bullet> c + ito_drift_prefix T (B c) t w + (\<Sum>i\<in>UNIV. J i c t w)"
+    by (rule brownian_multi_picard_md_repE[OF U]) blast
+  have zj: "J i c 0 w = 0" if c: "c \<in> Basis" for i c
+  proof -
+    interpret Hi: ito_horizon M F "X i" "\<lambda>t _. t" T
+      by (intro ito_horizon.intro[OF component_driver[of i]] ito_horizon_axioms.intro horizon_nonnegative)
+    note d = Hi.ito_sde_integral_witnessD[OF Jw[OF c]]
+    show ?thesis using d(3) by simp
+  qed
+  have eqc: "U 0 w \<bullet> c = \<xi> w \<bullet> c" if c: "c \<in> Basis" for c
+  proof -
+    have "U 0 w \<bullet> c = \<xi> w \<bullet> c + ito_drift_prefix T (B c) 0 w + (\<Sum>i\<in>UNIV. J i c 0 w)"
+      using Uc[OF c] .
+    then show ?thesis using zj[OF c] by simp
+  qed
+  have "U 0 w = (\<Sum>c\<in>Basis. (U 0 w \<bullet> c) *\<^sub>R c)"
+    by (rule euclidean_representation[symmetric])
+  also have "\<dots> = (\<Sum>c\<in>Basis. (\<xi> w \<bullet> c) *\<^sub>R c)" by (intro sum.cong refl) (simp add: eqc)
+  also have "\<dots> = \<xi> w" by (rule euclidean_representation)
+  finally show ?thesis .
+qed
+
+lemma brownian_multi_picard_md_rep_zero_horizon:
+  assumes T0: "T = 0" and U: "brownian_multi_picard_md_rep Y U" and t: "0 \<le> t"
+  shows "U t w = \<xi> w"
+proof -
+  obtain B P J where Jw: "\<And>i c. c \<in> Basis \<Longrightarrow>
+      ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)"
+    and Uc: "\<And>c t w. c \<in> Basis \<Longrightarrow>
+      U t w \<bullet> c = \<xi> w \<bullet> c + ito_drift_prefix T (B c) t w + (\<Sum>i\<in>UNIV. J i c t w)"
+    by (rule brownian_multi_picard_md_repE[OF U]) blast
+  have mt: "min t T = 0" using T0 t by simp
+  have zj: "J i c t w = 0" if c: "c \<in> Basis" for i c
+  proof -
+    interpret Hi: ito_horizon M F "X i" "\<lambda>t _. t" T
+      by (intro ito_horizon.intro[OF component_driver[of i]] ito_horizon_axioms.intro horizon_nonnegative)
+    note d = Hi.ito_sde_integral_witnessD[OF Jw[OF c]]
+    have h1: "J i c t = J i c T" by (rule d(4)) (use T0 t in simp)
+    have h3: "J i c 0 w = 0" using d(3) by simp
+    show ?thesis using h1 T0 h3 by simp
+  qed
+  have eqc: "U t w \<bullet> c = \<xi> w \<bullet> c" if c: "c \<in> Basis" for c
+  proof -
+    have "U t w \<bullet> c = \<xi> w \<bullet> c + ito_drift_prefix T (B c) t w + (\<Sum>i\<in>UNIV. J i c t w)"
+      using Uc[OF c] .
+    then show ?thesis using mt zj[OF c] by (simp add: ito_drift_prefix_def set_lebesgue_integral_def)
+  qed
+  have "U t w = (\<Sum>c\<in>Basis. (U t w \<bullet> c) *\<^sub>R c)"
+    by (rule euclidean_representation[symmetric])
+  also have "\<dots> = (\<Sum>c\<in>Basis. (\<xi> w \<bullet> c) *\<^sub>R c)" by (intro sum.cong refl) (simp add: eqc)
+  also have "\<dots> = \<xi> w" by (rule euclidean_representation)
+  finally show ?thesis .
+qed
+
 end
 
 end

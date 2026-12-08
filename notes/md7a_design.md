@@ -872,6 +872,61 @@ witnesses merely to implement the event-encoded stop.
 - [ ] Isabelle2026 release gate for the multi-driver Picard witness batch:
   pending; the closed gate covers source through `fdc6ce0` only.
 
+## MD.5 multi-driver Picard self-map checkpoint
+
+- [x] The 198-line ASCII self-map block accepted by proof lane `7f710b8b`
+  (`md5_multi_selfmap_01_verified.thy`, sha256
+  `1ddca572...81b3920b`, byte identical to the fenced block in that lane's
+  output) is integrated verbatim **inside** the committed
+  `brownian_multi_picard_md` locale, immediately after the `_rep_exists` `qed`
+  (line 2152) and before the locale `end`, starting at line 2154. The diff over
+  `3bcef19` is 199 additions and 0 deletions in a single end-of-locale hunk
+  (198 block lines plus one separator blank), with no import, no `ROOT` change,
+  no edit to any other theory, 0 non-ASCII bytes in the insertion, and still
+  0 `sorry`/`oops`/`axiomatization`/`sledgehammer` in the file.
+- [x] Closure and choice: `brownian_multi_picard_md_rep_S2` (line 2163) turns
+  `Y \<in> ito_S2v_space T` plus `brownian_multi_picard_md_rep Y U` into
+  `U \<in> ito_S2v_space T`, closing the drift term through
+  `multi_input_bound`/`multi_growth_dominator`/`brownian_predictable_drift_moment_multi`,
+  the diffusion term through `ito_sde_integral_witnessD` per driver and
+  `orthogonal.ito_vec_integral_process_prefix_S2` at `S = UNIV`, `u = T`, and
+  the initial term through `initial_measurable`/`initial_L2` and `ito_S2_const`.
+  `brownian_multi_picard_md_step Y` (line 2276) is the Hilbert choice
+  `SOME U. brownian_multi_picard_md_rep Y U` (printed `_step_def`), and
+  `brownian_multi_picard_md_step` (line 2279) proves exactly the two facts
+  `rep Y (step Y)` and `step Y \<in> ito_S2v_space T` for `Y \<in> ito_S2v_space T`.
+  `multi_ito_S2_add` (line 2154) is the locale-local scalar S\<^sup>2 addition
+  helper, named distinctly from the unit locale's local `ito_S2_add`.
+- [x] Pointwise initialization and zero horizon:
+  `brownian_multi_picard_md_rep_initial` (line 2292) proves `U 0 w = \<xi> w`
+  for every horizon from the witness facts `J i c 0 = 0` and the drift prefix
+  at `0`, and `brownian_multi_picard_md_rep_zero_horizon` (line 2321) proves
+  `T = 0 \<Longrightarrow> 0 \<le> t \<Longrightarrow> U t w = \<xi> w` using `J i c t = J i c T`
+  and `min t T = 0`. Both are coordinatewise `euclidean_representation`
+  consequences of the retained pointwise coordinate equation.
+- [x] No stronger growth assumptions and no premature claims: the added facts
+  assume only the locale instance, `Y \<in> ito_S2v_space T`, the relation, and
+  `T = 0`/`0 \<le> t` for the zero-horizon statement. There is no representative
+  equivalence or uniqueness, no rep-difference bound, no iterate or contraction
+  statement, and no public-SDE conclusion in this batch. The legacy unit
+  interface is untouched because the whole change is one additive hunk at the
+  end of `Ito_Picard_Vector`: `brownian_picard_md`, `ito_strong_solution_md_on`
+  and `brownian_md_energy_estimate` are byte identical to `3bcef19`.
+- [x] One Isabelle2025-2 IC2 check of `Ito_Picard_Vector` on the guarded server
+  `ito_md7` (`--command-timeout 10`): terminal `ok 2651ms`, `error (file):
+  0 found`, `0 sorry/oops`; the checked document's entities list
+  `multi_ito_S2_add` (2154), `brownian_multi_picard_md_rep_S2` (2163), the
+  `brownian_multi_picard_md_step` definition and lemma (2276, 2279),
+  `brownian_multi_picard_md_rep_initial` (2292) and
+  `brownian_multi_picard_md_rep_zero_horizon` (2321). A short-lived REPL at the
+  locale end printed the exports (two conclusions for `_step`, membership for
+  `_rep_S2`, the two initialization statements) and `_step_def`, then was
+  removed. Windows host memory stayed at 6.3-6.9 GiB available
+  (`/tmp/ito-md7-guard.log`), never near the 3.5 GiB pause level; the server was
+  left `state=ready` with no REPLs.
+- [ ] Isabelle2026 release gate for the self-map closure: pending; the closed
+  gate covers source through `fdc6ce0` only.
+
 ## Isabelle2026 release gate: closed
 
 One real Isabelle2026 session build (never `-n`, which in Isabelle means "take
