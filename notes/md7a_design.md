@@ -438,5 +438,14 @@ witnesses merely to implement the event-encoded stop.
 - [x] `ito_product_martingale_L2_limit`: transfer the past-event identities
   with an L¹ bound on the error in each set integral. Integrated source
   passed Isabelle2025-2 IC2 (zero errors or admissions).
-- [ ] Accumulator/refinement, grid product martingale and elementary isometry.
+- [x] Aligned-grid accumulator `ito_aligned_grid_product_set_integral`, the two
+  list facts it needs (`ito_mem_takeWhile_le`, `ito_grid_sum_prefix_below`),
+  `ito_aligned_grid_product_martingale`,
+  `ito_grid_distinct_drivers_product_martingale` (union refinement, each input
+  refined in its own clock) and
+  `ito_aligned_grid_distinct_drivers_isometry`. Refinement inserts
+  `{s, min t T} - {0}`, the cut is `takeWhile`, and the accumulator runs with
+  zero initial functions. Integrated source passed Isabelle2025-2 IC2 (zero
+  errors or admissions) with no Sledgehammer use; the two public product and
+  isometry statements take only the two own-clock energy grids.
 - [ ] Actual §7 classes, regressions, `ROOT` registration and release build.

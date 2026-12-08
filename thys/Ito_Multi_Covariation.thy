@@ -194,8 +194,480 @@ qed
 
 text \<open>On an aligned grid we carry the two past sums through the cells.\<close>
 
-end
+private lemma ito_aligned_grid_product_set_integral:
+  fixes P Q :: "'a \<Rightarrow> real"
+  assumes ij: "i \<noteq> j" and a: "0 \<le> a"
+    and st: "0 \<le> s" "s \<le> T" "s \<le> a \<or> s \<in> set bs"
+    and B: "B \<in> sets (F s)"
+    and part: "ito_partition a T bs"
+    and C: "ito_past_measurable F a bs C" "ito_finite_energy M (A i) a bs C"
+    and D: "ito_past_measurable F a bs D" "ito_finite_energy M (A j) a bs D"
+    and past: "P \<in> borel_measurable (F a)" "Q \<in> borel_measurable (F a)"
+    and sq: "integrable M (\<lambda>w. (P w)^2)" "integrable M (\<lambda>w. (Q w)^2)"
+  shows "set_lebesgue_integral M B
+      (\<lambda>w. (P w + ito_grid_sum (X i) a bs C s w) *
+           (Q w + ito_grid_sum (X j) a bs D s w)) =
+    set_lebesgue_integral M B
+      (\<lambda>w. (P w + ito_grid_sum (X i) a bs C T w) *
+           (Q w + ito_grid_sum (X j) a bs D T w))"
+  using assms
+proof (induction bs arbitrary: a P Q)
+  case Nil
+  then show ?case by simp
+next
+  case (Cons b bs)
+  have ijn: "i \<noteq> j" and a0: "0 \<le> a" and s0: "0 \<le> s" and sT: "s \<le> T"
+    and knot: "s \<le> a \<or> s \<in> set (b # bs)"
+    and Bm: "B \<in> sets (F s)" and part: "ito_partition a T (b # bs)"
+    and Cp: "ito_past_measurable F a (b # bs) C"
+    and Cf: "ito_finite_energy M (A i) a (b # bs) C"
+    and Dp: "ito_past_measurable F a (b # bs) D"
+    and Df: "ito_finite_energy M (A j) a (b # bs) D"
+    and Pm: "P \<in> borel_measurable (F a)" and Qm: "Q \<in> borel_measurable (F a)"
+    and Psq: "integrable M (\<lambda>w. (P w)^2)" and Qsq: "integrable M (\<lambda>w. (Q w)^2)"
+    using Cons.prems by auto
+  have ab: "a < b" and tp: "ito_partition b T bs" using part by simp_all
+  have ab_le: "a \<le> b" using ab by linarith
+  have aT: "a \<le> T" and bT: "b \<le> T" using ito_partition_bounds[OF part] by auto
+  have b0: "0 \<le> b" using a0 ab by linarith
+  have Ch: "C b \<in> borel_measurable (F a)" and Ctp: "ito_past_measurable F b bs C"
+    and Chf: "integrable M (\<lambda>w. (C b w)^2 * (A i b w - A i a w))"
+    and Ctf: "ito_finite_energy M (A i) b bs C"
+    using Cp Cf by auto
+  have Dh: "D b \<in> borel_measurable (F a)" and Dtp: "ito_past_measurable F b bs D"
+    and Dhf: "integrable M (\<lambda>w. (D b w)^2 * (A j b w - A j a w))"
+    and Dtf: "ito_finite_energy M (A j) b bs D"
+    using Dp Df by auto
+  have knot': "s \<le> b \<or> s \<in> set bs"
+  proof (cases "s \<le> a")
+    case True
+    with ab have "s \<le> b" by linarith
+    then show ?thesis by blast
+  next
+    case False
+    with knot have "s \<in> set (b # bs)" by blast
+    then have "s = b \<or> s \<in> set bs" by simp
+    then show ?thesis by auto
+  qed
+  interpret Di: ito_driver M F "X i" "A i" by (rule driver)
+  interpret Dj: ito_driver M F "X j" "A j" by (rule driver)
+  let ?U = "\<lambda>w. C b w * (X i b w - X i a w)"
+  let ?V = "\<lambda>w. D b w * (X j b w - X j a w)"
+  let ?P' = "\<lambda>w. P w + ?U w"
+  let ?Q' = "\<lambda>w. Q w + ?V w"
+  note U = Di.finite_energy_increment[OF a0 ab_le Ch Chf]
+  note V = Dj.finite_energy_increment[OF a0 ab_le Dh Dhf]
+  have Pb: "P \<in> borel_measurable (F b)" using measurable_F_mono[OF ab_le Pm] .
+  have Qb: "Q \<in> borel_measurable (F b)" using measurable_F_mono[OF ab_le Qm] .
+  have [measurable]: "P \<in> borel_measurable M" using Pm by (rule measurable_F_imp_M)
+  have [measurable]: "Q \<in> borel_measurable M" using Qm by (rule measurable_F_imp_M)
+  have [measurable]: "?U \<in> borel_measurable M" using U(1) by (rule measurable_F_imp_M)
+  have [measurable]: "?V \<in> borel_measurable M" using V(1) by (rule measurable_F_imp_M)
+  have PU: "integrable M (\<lambda>w. P w * ?U w)"
+    by (rule integrable_real_product_of_squares) (simp_all add: Psq U(2))
+  have QV: "integrable M (\<lambda>w. Q w * ?V w)"
+    by (rule integrable_real_product_of_squares) (simp_all add: Qsq V(2))
+  have Psq': "integrable M (\<lambda>w. (?P' w)^2)"
+  proof -
+    have e: "integrable M (\<lambda>w. (P w)^2 + (?U w)^2 + 2 * (P w * ?U w))"
+      using Psq PU U(2) by simp
+    show ?thesis using e by (simp only: power2_sum mult.assoc)
+  qed
+  have Qsq': "integrable M (\<lambda>w. (?Q' w)^2)"
+  proof -
+    have e: "integrable M (\<lambda>w. (Q w)^2 + (?V w)^2 + 2 * (Q w * ?V w))"
+      using Qsq QV V(2) by simp
+    show ?thesis using e by (simp only: power2_sum mult.assoc)
+  qed
+  have P'b: "?P' \<in> borel_measurable (F b)" using Pb U(1) by measurable
+  have Q'b: "?Q' \<in> borel_measurable (F b)" using Qb V(1) by measurable
+  show ?case
+  proof (cases "b \<le> s")
+    case True
+    have as: "a \<le> s" using ab True by linarith
+    have acc: "set_lebesgue_integral M B
+        (\<lambda>w. (?P' w + ito_grid_sum (X i) b bs C s w) *
+             (?Q' w + ito_grid_sum (X j) b bs D s w)) =
+      set_lebesgue_integral M B
+        (\<lambda>w. (?P' w + ito_grid_sum (X i) b bs C T w) *
+             (?Q' w + ito_grid_sum (X j) b bs D T w))"
+      by (rule Cons.IH[OF ijn b0 s0 sT knot' Bm tp Ctp Ctf Dtp Dtf P'b Q'b Psq' Qsq'])
+    have lhs1: "set_lebesgue_integral M B
+        (\<lambda>w. (P w + ito_grid_sum (X i) a (b # bs) C s w) *
+             (Q w + ito_grid_sum (X j) a (b # bs) D s w)) =
+      set_lebesgue_integral M B
+        (\<lambda>w. (?P' w + ito_grid_sum (X i) b bs C s w) *
+             (?Q' w + ito_grid_sum (X j) b bs D s w))"
+      by (simp add: min_absorb2[OF True] min_absorb2[OF as] add.assoc)
+    have rhs1: "set_lebesgue_integral M B
+        (\<lambda>w. (?P' w + ito_grid_sum (X i) b bs C T w) *
+             (?Q' w + ito_grid_sum (X j) b bs D T w)) =
+      set_lebesgue_integral M B
+        (\<lambda>w. (P w + ito_grid_sum (X i) a (b # bs) C T w) *
+             (Q w + ito_grid_sum (X j) a (b # bs) D T w))"
+      by (simp add: min_absorb2[OF bT] min_absorb2[OF aT] add.assoc)
+    show ?thesis using lhs1 acc rhs1 by (simp only: )
+  next
+    case False
+    have sb: "s < b" using False by simp
+    have sb_le: "s \<le> b" using sb by linarith
+    have mi: "s \<le> a"
+    proof -
+      have gt: "\<And>u. u \<in> set bs \<Longrightarrow> b < u"
+        using ito_partition_bounds[OF tp] by auto
+      have "s \<notin> set (b # bs)"
+      proof
+        assume "s \<in> set (b # bs)"
+        then have "b \<le> s" using gt by (auto simp: le_less)
+        with sb show False by linarith
+      qed
+      with knot show ?thesis by blast
+    qed
+    have lhs0: "set_lebesgue_integral M B
+        (\<lambda>w. (P w + ito_grid_sum (X i) a (b # bs) C s w) *
+             (Q w + ito_grid_sum (X j) a (b # bs) D s w)) =
+      set_lebesgue_integral M B (\<lambda>w. P w * Q w)"
+      by (simp only: ito_grid_sum_before[OF part mi] add_0_right)
+    have onB: "B \<in> sets (F a)" using Bm sets_F_mono[OF mi] by blast
+    have cell: "set_lebesgue_integral M B
+        (\<lambda>w. (P w + C b w * (X i b w - X i a w)) *
+             (Q w + D b w * (X j b w - X j a w))) =
+      set_lebesgue_integral M B (\<lambda>w. P w * Q w)"
+      by (rule ito_mixed_cell_product_set_integral
+          [OF ijn a0 ab_le onB Pm Qm Ch Dh Psq Qsq Chf Dhf])
+    have mid: "set_lebesgue_integral M B (\<lambda>w. P w * Q w) =
+      set_lebesgue_integral M B (\<lambda>w. ?P' w * ?Q' w)"
+      by (simp only: cell)
+    have tails: "set_lebesgue_integral M B (\<lambda>w. ?P' w * ?Q' w) =
+      set_lebesgue_integral M B
+        (\<lambda>w. (?P' w + ito_grid_sum (X i) b bs C s w) *
+             (?Q' w + ito_grid_sum (X j) b bs D s w))"
+      by (simp only: ito_grid_sum_before[OF tp sb_le] add_0_right)
+    have acc: "set_lebesgue_integral M B
+        (\<lambda>w. (?P' w + ito_grid_sum (X i) b bs C s w) *
+             (?Q' w + ito_grid_sum (X j) b bs D s w)) =
+      set_lebesgue_integral M B
+        (\<lambda>w. (?P' w + ito_grid_sum (X i) b bs C T w) *
+             (?Q' w + ito_grid_sum (X j) b bs D T w))"
+      by (rule Cons.IH[OF ijn b0 s0 sT knot' Bm tp Ctp Ctf Dtp Dtf P'b Q'b Psq' Qsq'])
+    have rhs0: "set_lebesgue_integral M B
+        (\<lambda>w. (?P' w + ito_grid_sum (X i) b bs C T w) *
+             (?Q' w + ito_grid_sum (X j) b bs D T w)) =
+      set_lebesgue_integral M B
+        (\<lambda>w. (P w + ito_grid_sum (X i) a (b # bs) C T w) *
+             (Q w + ito_grid_sum (X j) a (b # bs) D T w))"
+      by (simp add: min_absorb2[OF bT] min_absorb2[OF aT] add.assoc)
+    show ?thesis using lhs0 mid tails acc rhs0 by (simp only: )
+  qed
+qed
 
+text \<open>Refine at the test times and pass to the common prefix.\<close>
+
+private lemma ito_mem_takeWhile_le:
+  assumes "sorted bs" "s \<in> set bs" "s \<le> u"
+  shows "s \<in> set (takeWhile (\<lambda>b. b \<le> u) bs)"
+  using assms
+proof (induction bs)
+  case (Cons b bs)
+  show ?case
+  proof (cases "s = b")
+    case True
+    with Cons.prems(3) show ?thesis by simp
+  next
+    case False
+    have sb: "s \<in> set bs" using Cons.prems(2) False by simp
+    have hb: "b \<le> s" using Cons.prems(1) sb by (auto simp: sorted_simps(2))
+    have bs: "sorted bs" using Cons.prems(1) by (auto simp: sorted_simps(2))
+    have u: "s \<le> u" using Cons.prems(3) .
+    have bu: "b \<le> u" using hb u by (meson order.trans)
+    show ?thesis using Cons.IH[OF bs sb u] bu hb by simp
+  qed
+qed simp
+
+private lemma ito_grid_sum_prefix_below:
+  fixes Y :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes "ito_partition a U bs" "S = a \<or> S \<in> set bs" "s \<le> S"
+  shows "ito_grid_sum Y a (takeWhile (\<lambda>b. b \<le> S) bs) C s w = ito_grid_sum Y a bs C s w"
+  using assms
+proof (induction bs arbitrary: a)
+  case (Cons b bs)
+  then have p: "ito_partition b U bs" and ab: "a < b" by simp_all
+  show ?case
+  proof (cases "S = a")
+    case True
+    with ab Cons.prems(3) show ?thesis
+      using ito_grid_sum_before[OF Cons.prems(1), of s Y C w] by simp
+  next
+    case False
+    with Cons.prems(2) have "S = b \<or> S \<in> set bs" by auto
+    moreover then have "b \<le> S" using ito_partition_bounds[OF p] by auto
+    ultimately show ?thesis using Cons.IH[OF p _ Cons.prems(3)] by simp
+  qed
+qed simp
+
+text \<open>Two aligned elementary grid sums on distinct drivers have a martingale
+  product, and at the terminal time the cross expectation vanishes while the
+  expected square of the sum is the sum of the two own-clock energies.\<close>
+
+lemma ito_aligned_grid_product_martingale:
+  assumes ij: "i \<noteq> j" and T: "0 \<le> T"
+    and C: "ito_horizon.ito_energy_grid M F (A i) T bs C"
+    and D: "ito_horizon.ito_energy_grid M F (A j) T bs D"
+  shows "martingale M F 0
+    (\<lambda>t w. ito_grid_sum (X i) 0 bs C t w * ito_grid_sum (X j) 0 bs D t w)"
+proof -
+  interpret I: ito_horizon M F "X i" "A i" T
+    by (intro ito_horizon.intro[OF driver] ito_horizon_axioms.intro T)
+  interpret J: ito_horizon M F "X j" "A j" T
+    by (intro ito_horizon.intro[OF driver] ito_horizon_axioms.intro T)
+  let ?Si = "ito_grid_sum (X i) 0 bs C"
+  let ?Sj = "ito_grid_sum (X j) 0 bs D"
+  let ?P = "\<lambda>t w. ?Si t w * ?Sj t w"
+  have mI: "martingale M F 0 ?Si" using C by (rule I.ito_grid_sum_process(3))
+  have mJ: "martingale M F 0 ?Sj" using D by (rule J.ito_grid_sum_process(3))
+  interpret SI: martingale M F 0 ?Si by (rule mI)
+  interpret SJ: martingale M F 0 ?Sj by (rule mJ)
+  have adI: "adapted F ?Si borel" using SI.adapted by (simp add: adapted_def adapted_on_def)
+  have adJ: "adapted F ?Sj borel" using SJ.adapted by (simp add: adapted_def adapted_on_def)
+  have adP: "adapted F ?P borel" using adI adJ by (rule adapted_real_mult)
+  have intI: "?Si t \<in> ito_L2_space M" if t: "0 \<le> t" for t
+    using C t by (rule I.ito_grid_sum_process(4))
+  have intJ: "?Sj t \<in> ito_L2_space M" if t: "0 \<le> t" for t
+    using D t by (rule J.ito_grid_sum_process(4))
+  have intP: "integrable M (?P t)" if t: "0 \<le> t" for t
+    using intI[OF t] intJ[OF t] unfolding ito_L2_space_iff
+    by (intro integrable_real_product_of_squares) blast+
+  note Ci = C[unfolded I.ito_energy_grid_def]
+  note Di = D[unfolded J.ito_energy_grid_def]
+  have gr: "ito_partition 0 T bs" using Ci by blast
+  have pmC: "ito_past_measurable F 0 bs C" using Ci by blast
+  have enC: "ito_finite_energy M (A i) 0 bs C" using Ci by blast
+  have pmD: "ito_past_measurable F 0 bs D" using Di by blast
+  have enD: "ito_finite_energy M (A j) 0 bs D" using Di by blast
+  show ?thesis
+  proof (rule afp.martingale_of_set_integral_eq
+      [OF adapted_iff_afp_adapted_process[THEN iffD1, OF adP] intP])
+    fix B s t assume s: "0 \<le> s" and st: "s \<le> t" and B: "B \<in> F s"
+    show "set_lebesgue_integral M B (?P s) = set_lebesgue_integral M B (?P t)"
+    proof (cases "T \<le> s")
+      case True
+      have fsI: "?Si s = ?Si T" using C True by (rule I.ito_grid_sum_process(2))
+      have ftI: "?Si t = ?Si T" using C order_trans[OF True st] by (rule I.ito_grid_sum_process(2))
+      have fsJ: "?Sj s = ?Sj T" using D True by (rule J.ito_grid_sum_process(2))
+      have ftJ: "?Sj t = ?Sj T" using D order_trans[OF True st] by (rule J.ito_grid_sum_process(2))
+      show ?thesis using fsI ftI fsJ ftJ by simp
+    next
+      case False
+      have sT: "s < T" using False by simp
+      let ?u = "min t T"
+      have u0: "0 \<le> ?u" using s st False by (auto simp: min_def)
+      have uT: "?u \<le> T" by simp
+      have su: "s \<le> ?u" using sT st by (auto simp: min_def)
+      let ?V = "(if s = 0 then {} else {s}) \<union> (if ?u = 0 then {} else {?u})"
+      let ?rs = "sorted_list_of_set (set bs \<union> ?V)"
+      let ?Hi = "ito_step 0 bs C"
+      let ?Hj = "ito_step 0 bs D"
+      have finV: "finite ?V" by simp
+      have bdV: "?V \<subseteq> {0<..T}" using s sT u0 uT by auto
+      note ri = ito_refine_step[OF gr pmC finV bdV]
+      note rj = ito_refine_step[OF gr pmD finV bdV]
+      have enRi: "ito_finite_energy M (A i) 0 ?rs ?Hi"
+        using I.ito_grid_energy_refine(2)[OF gr pmC finV bdV order_refl] enC by blast
+      have enRj: "ito_finite_energy M (A j) 0 ?rs ?Hj"
+        using J.ito_grid_energy_refine(2)[OF gr pmD finV bdV order_refl] enD by blast
+      let ?ps = "takeWhile (\<lambda>b. b \<le> ?u) ?rs"
+      have sk: "?u = 0 \<or> ?u \<in> set ?rs"
+      proof (cases "?u = 0")
+        case True then show ?thesis by simp
+      next
+        case False
+        then have uz: "?u \<in> ?V" by simp
+        have fin: "finite (set bs \<union> ?V)" by simp
+        have "set ?rs = set bs \<union> ?V" using fin by (simp add: set_sorted_list_of_set)
+        then show ?thesis using uz by simp
+      qed
+      have grP: "ito_partition 0 ?u ?ps" using I.ito_partition_prefix[OF ri(1) sk] .
+      have pmPi: "ito_past_measurable F 0 ?ps ?Hi" using I.ito_prefix_past(1)[OF ri(2)] .
+      have pmPj: "ito_past_measurable F 0 ?ps ?Hj" using I.ito_prefix_past(1)[OF rj(2)] .
+      have enPi: "ito_finite_energy M (A i) 0 ?ps ?Hi" using I.ito_prefix_finite_energy(1)[OF enRi] .
+      have enPj: "ito_finite_energy M (A j) 0 ?ps ?Hj" using J.ito_prefix_finite_energy(1)[OF enRj] .
+      have knot: "s \<le> 0 \<or> s \<in> set ?ps"
+      proof (cases "s \<le> 0")
+        case True then show ?thesis by simp
+      next
+        case False
+        then have s0: "0 < s" by simp
+        have sV: "s \<in> ?V" using s0 by simp
+        have srs: "s \<in> set ?rs" using sV by simp
+        have srt: "sorted ?rs" using ito_partition_order[OF ri(1)] by blast
+        have sps: "s \<in> set ?ps" by (rule ito_mem_takeWhile_le[OF srt srs su])
+        show ?thesis using sps by simp
+      qed
+      have acc: "set_lebesgue_integral M B
+          (\<lambda>w. (0 + ito_grid_sum (X i) 0 ?ps ?Hi s w) * (0 + ito_grid_sum (X j) 0 ?ps ?Hj s w)) =
+        set_lebesgue_integral M B
+          (\<lambda>w. (0 + ito_grid_sum (X i) 0 ?ps ?Hi ?u w) * (0 + ito_grid_sum (X j) 0 ?ps ?Hj ?u w))"
+        by (rule ito_aligned_grid_product_set_integral[OF ij _ s su knot B grP pmPi enPi pmPj enPj]; simp)
+      have sI: "ito_grid_sum (X i) 0 ?ps ?Hi s w = ?Si s w" for w
+        by (simp only: ito_grid_sum_prefix_below[OF ri(1) sk su] ri(4))
+      have sJ: "ito_grid_sum (X j) 0 ?ps ?Hj s w = ?Sj s w" for w
+        by (simp only: ito_grid_sum_prefix_below[OF rj(1) sk su] rj(4))
+      have uI: "ito_grid_sum (X i) 0 ?ps ?Hi ?u w = ?Si ?u w" for w
+        by (simp only: I.ito_grid_sum_prefix_stopped[OF ri(1) sk] ri(4))
+      have uJ: "ito_grid_sum (X j) 0 ?ps ?Hj ?u w = ?Sj ?u w" for w
+        by (simp only: J.ito_grid_sum_prefix_stopped[OF rj(1) sk] rj(4))
+      have tI: "?Si t w = ?Si ?u w" for w
+      proof (cases "t \<le> T")
+        case True
+        then have "?u = t" by simp
+        then show ?thesis by simp
+      next
+        case False
+        then have Tt: "T \<le> t" by simp
+        have "?Si t = ?Si T" using C Tt by (rule I.ito_grid_sum_process(2))
+        with False show ?thesis by simp
+      qed
+      have tJ: "?Sj t w = ?Sj ?u w" for w
+      proof (cases "t \<le> T")
+        case True
+        then have "?u = t" by simp
+        then show ?thesis by simp
+      next
+        case False
+        then have Tt: "T \<le> t" by simp
+        have "?Sj t = ?Sj T" using D Tt by (rule J.ito_grid_sum_process(2))
+        with False show ?thesis by simp
+      qed
+      let ?L = "\<lambda>w. (0 + ito_grid_sum (X i) 0 ?ps ?Hi s w) * (0 + ito_grid_sum (X j) 0 ?ps ?Hj s w)"
+      let ?R = "\<lambda>w. (0 + ito_grid_sum (X i) 0 ?ps ?Hi ?u w) * (0 + ito_grid_sum (X j) 0 ?ps ?Hj ?u w)"
+      have la: "set_lebesgue_integral M B ?L = set_lebesgue_integral M B (?P s)"
+        by (simp only: sI sJ add_0)
+      have lb: "set_lebesgue_integral M B ?R = set_lebesgue_integral M B (?P t)"
+        by (simp only: uI uJ tI tJ add_0)
+      show ?thesis using la acc lb by metis
+    qed
+  qed simp
+qed
+
+lemma ito_grid_distinct_drivers_product_martingale:
+  assumes ij: "i \<noteq> j" and T: "0 \<le> T"
+    and C: "ito_horizon.ito_energy_grid M F (A i) T bs C"
+    and D: "ito_horizon.ito_energy_grid M F (A j) T cs D"
+  shows "martingale M F 0
+    (\<lambda>t w. ito_grid_sum (X i) 0 bs C t w * ito_grid_sum (X j) 0 cs D t w)"
+proof -
+  interpret I: ito_horizon M F "X i" "A i" T
+    by (intro ito_horizon.intro[OF driver] ito_horizon_axioms.intro T)
+  interpret J: ito_horizon M F "X j" "A j" T
+    by (intro ito_horizon.intro[OF driver] ito_horizon_axioms.intro T)
+  note Ci = C[unfolded I.ito_energy_grid_def]
+  note Di = D[unfolded J.ito_energy_grid_def]
+  have grC: "ito_partition 0 T bs" using Ci by blast
+  have pmC: "ito_past_measurable F 0 bs C" using Ci by blast
+  have enC: "ito_finite_energy M (A i) 0 bs C" using Ci by blast
+  have grD: "ito_partition 0 T cs" using Di by blast
+  have pmD: "ito_past_measurable F 0 cs D" using Di by blast
+  have enD: "ito_finite_energy M (A j) 0 cs D" using Di by blast
+  have bdC: "set cs \<subseteq> {0<..T}" using grD by (auto dest!: ito_partition_bounds)
+  have bdD: "set bs \<subseteq> {0<..T}" using grC by (auto dest!: ito_partition_bounds)
+  let ?rs = "sorted_list_of_set (set bs \<union> set cs)"
+  let ?Hi = "ito_step 0 bs C"
+  let ?Hj = "ito_step 0 cs D"
+  have swap: "sorted_list_of_set (set cs \<union> set bs) = ?rs" by (simp add: Un_commute)
+  note ri = ito_refine_step[OF grC pmC finite_set bdC]
+  note rj = ito_refine_step[OF grD pmD finite_set bdD, unfolded swap]
+  have enRi: "ito_finite_energy M (A i) 0 ?rs ?Hi"
+    using I.ito_grid_energy_refine(2)[OF grC pmC finite_set bdC order_refl] enC by blast
+  have enRj: "ito_finite_energy M (A j) 0 ?rs ?Hj"
+    using J.ito_grid_energy_refine(2)[OF grD pmD finite_set bdD order_refl, unfolded swap] enD by blast
+  have gridC: "ito_horizon.ito_energy_grid M F (A i) T ?rs ?Hi"
+    using ri(1) ri(2) enRi unfolding I.ito_energy_grid_def by blast
+  have gridD: "ito_horizon.ito_energy_grid M F (A j) T ?rs ?Hj"
+    using rj(1) rj(2) enRj unfolding J.ito_energy_grid_def by blast
+  have m: "martingale M F 0
+      (\<lambda>t w. ito_grid_sum (X i) 0 ?rs ?Hi t w * ito_grid_sum (X j) 0 ?rs ?Hj t w)"
+    by (rule ito_aligned_grid_product_martingale[OF ij T gridC gridD])
+  have eqi: "ito_grid_sum (X i) 0 ?rs ?Hi t w = ito_grid_sum (X i) 0 bs C t w" for t w
+    by (rule ri(4))
+  have eqj: "ito_grid_sum (X j) 0 ?rs ?Hj t w = ito_grid_sum (X j) 0 cs D t w" for t w
+    by (rule rj(4))
+  show ?thesis using m[unfolded eqi eqj] .
+qed
+
+lemma ito_aligned_grid_distinct_drivers_isometry:
+  assumes ij: "i \<noteq> j" and T: "0 \<le> T"
+    and C: "ito_horizon.ito_energy_grid M F (A i) T bs C"
+    and D: "ito_horizon.ito_energy_grid M F (A j) T bs D"
+  shows "expectation (\<lambda>w. ito_grid_sum (X i) 0 bs C T w * ito_grid_sum (X j) 0 bs D T w) = 0"
+    and "expectation (\<lambda>w. (ito_grid_sum (X i) 0 bs C T w + ito_grid_sum (X j) 0 bs D T w)^2) =
+      integral\<^sup>L (ito_horizon.bracket_energy M F (A i) T) (\<lambda>z. (case_prod (ito_step 0 bs C) z)^2) +
+      integral\<^sup>L (ito_horizon.bracket_energy M F (A j) T) (\<lambda>z. (case_prod (ito_step 0 bs D) z)^2)"
+proof -
+  interpret I: ito_horizon M F "X i" "A i" T
+    by (intro ito_horizon.intro[OF driver] ito_horizon_axioms.intro T)
+  interpret J: ito_horizon M F "X j" "A j" T
+    by (intro ito_horizon.intro[OF driver] ito_horizon_axioms.intro T)
+  note Ci = C[unfolded I.ito_energy_grid_def]
+  note Di = D[unfolded J.ito_energy_grid_def]
+  have grC: "ito_partition 0 T bs" using Ci by blast
+  have pmC: "ito_past_measurable F 0 bs C" using Ci by blast
+  have enC: "ito_finite_energy M (A i) 0 bs C" using Ci by blast
+  have grD: "ito_partition 0 T bs" using Di by blast
+  have pmD: "ito_past_measurable F 0 bs D" using Di by blast
+  have enD: "ito_finite_energy M (A j) 0 bs D" using Di by blast
+  let ?Si = "ito_grid_sum (X i) 0 bs C"
+  let ?Sj = "ito_grid_sum (X j) 0 bs D"
+  have m: "martingale M F 0 (\<lambda>t w. ?Si t w * ?Sj t w)"
+    by (rule ito_aligned_grid_product_martingale[OF ij T C D])
+  interpret P: martingale M F 0 "\<lambda>t w. ?Si t w * ?Sj t w" by (rule m)
+  have i0: "?Si 0 = 0" using C by (rule I.ito_grid_sum_process(1))
+  have j0: "?Sj 0 = 0" using D by (rule J.ito_grid_sum_process(1))
+  have si: "?Si T \<in> ito_L2_space M" using C T by (rule I.ito_grid_sum_process(4))
+  have sj: "?Sj T \<in> ito_L2_space M" using D T by (rule J.ito_grid_sum_process(4))
+  have im: "?Si T \<in> borel_measurable M" using si unfolding ito_L2_space_iff by blast
+  have jm: "?Sj T \<in> borel_measurable M" using sj unfolding ito_L2_space_iff by blast
+  have isq: "integrable M (\<lambda>w. (?Si T w)^2)" using si unfolding ito_L2_space_iff by blast
+  have jsq: "integrable M (\<lambda>w. (?Sj T w)^2)" using sj unfolding ito_L2_space_iff by blast
+  have icross: "integrable M (\<lambda>w. ?Si T w * ?Sj T w)"
+    using im jm isq jsq by (rule integrable_real_product_of_squares)
+  have B0: "space M \<in> sets (F 0)" using sets.top[of "F 0"] by (simp add: space_F)
+  have eqT: "set_lebesgue_integral M (space M) (\<lambda>w. ?Si 0 w * ?Sj 0 w) =
+      set_lebesgue_integral M (space M) (\<lambda>w. ?Si T w * ?Sj T w)"
+    by (rule P.set_integral_eq[OF B0 order_refl T])
+  have zero0: "set_lebesgue_integral M (space M) (\<lambda>w. ?Si 0 w * ?Sj 0 w) = 0"
+    using i0 j0 by simp
+  have zeroT: "expectation (\<lambda>w. ?Si T w * ?Sj T w) = 0"
+  proof -
+    have z: "set_lebesgue_integral M (space M) (\<lambda>w. ?Si T w * ?Sj T w) = 0"
+      using eqT zero0 by simp
+    have e: "expectation (\<lambda>w. ?Si T w * ?Sj T w) =
+        set_lebesgue_integral M (space M) (\<lambda>w. ?Si T w * ?Sj T w)"
+      by (rule set_integral_space[OF icross, symmetric])
+    show ?thesis using e z by metis
+  qed
+  have bi: "expectation (\<lambda>w. (?Si T w)^2) =
+      integral\<^sup>L I.bracket_energy (\<lambda>z. (ito_step 0 bs C (fst z) (snd z))^2)"
+    using grC pmC enC by (rule I.ito_elementary_terminal_isometry(4))
+  have bj: "expectation (\<lambda>w. (?Sj T w)^2) =
+      integral\<^sup>L J.bracket_energy (\<lambda>z. (ito_step 0 bs D (fst z) (snd z))^2)"
+    using grD pmD enD by (rule J.ito_elementary_terminal_isometry(4))
+  have expand: "expectation (\<lambda>w. (?Si T w + ?Sj T w)^2) =
+      expectation (\<lambda>w. (?Si T w)^2) + 2 * expectation (\<lambda>w. ?Si T w * ?Sj T w) +
+      expectation (\<lambda>w. (?Sj T w)^2)"
+  proof -
+    have eq: "(\<lambda>w. (?Si T w + ?Sj T w)^2) =
+        (\<lambda>w. (?Si T w)^2 + 2 * (?Si T w * ?Sj T w) + (?Sj T w)^2)"
+      by (rule ext) (simp only: power2_sum mult.assoc)
+    show ?thesis unfolding eq using isq icross jsq by simp
+  qed
+  show "expectation (\<lambda>w. ?Si T w * ?Sj T w) = 0" by (rule zeroT)
+  show "expectation (\<lambda>w. (?Si T w + ?Sj T w)^2) =
+      integral\<^sup>L (ito_horizon.bracket_energy M F (A i) T) (\<lambda>z. (case_prod (ito_step 0 bs C) z)^2) +
+      integral\<^sup>L (ito_horizon.bracket_energy M F (A j) T) (\<lambda>z. (case_prod (ito_step 0 bs D) z)^2)"
+    using expand bi bj zeroT by (simp add: case_prod_unfold)
+qed
+
+end
 end
 
 context filtered_probability_space
