@@ -1816,6 +1816,662 @@ proof -
   show ?thesis using lim feq by simp
 qed
 
+lemma ito_weighted_cross_qvar_self_one:
+  fixes X :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  shows "ito_weighted_cross_qvar X X T (\<lambda>_ _. 1) n t w = capped_dyadic_qvar X T n t w"
+  by (simp add: ito_weighted_cross_qvar_cells capped_dyadic_qvar_def qvar_def power2_eq_square)
+
+lemma (in ito_orthogonal_drivers) md_noise_sum_cross_qvar_AE_refine:
+  fixes S :: "'i set" and T :: real and r :: "nat \<Rightarrow> nat"
+    and H J :: "'i \<Rightarrow> 'v::euclidean_space \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+    and G :: "'v \<Rightarrow> 'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes S: "finite S" and T: "0 \<le> T" and r: "strict_mono r"
+    and pred: "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow>
+      predictable_process M F 0 (H i b)"
+    and energy: "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow>
+      case_prod (H i b) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    and cls: "\<And>i b t. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+      J i b t \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (H i b)) t"
+    and cont: "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow>
+      AE w in M. continuous_on {0..T} (\<lambda>s. J i b s w)"
+    and G: "\<And>b c. b \<in> Basis \<Longrightarrow> c \<in> Basis \<Longrightarrow>
+      AE w in M. continuous_on {0..T} (\<lambda>s. G b c s w)"
+  obtains q where "strict_mono q"
+    and "AE w in M.
+      (\<forall>b\<in>Basis. \<forall>c\<in>Basis.
+        (\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+          (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+          (\<lambda>s. G b c s w * H i b s w * H i c s w)) \<and>
+        uniform_limit {0..T}
+          (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w)
+            (\<lambda>s w. \<Sum>i\<in>S. J i c s w) T (G b c) (r (q j)) t w)
+          (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            G b c s w * H i b s w * H i c s w)) sequentially) \<and>
+      (\<forall>b\<in>Basis. uniform_limit {0..T}
+        (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w) T (r (q j)) t w)
+        (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+          H i b s w * H i b s w)) sequentially)"
+proof -
+
+  let ?PP = "\<lambda>p :: 'v \<times> 'v. \<lambda>u :: nat \<Rightarrow> nat. \<lambda>w.
+    (\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+      (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+      (\<lambda>s. G (fst p) (snd p) s w * H i (fst p) s w * H i (snd p) s w)) \<and>
+    uniform_limit {0..T}
+      (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i (fst p) s w)
+        (\<lambda>s w. \<Sum>i\<in>S. J i (snd p) s w) T (G (fst p) (snd p)) (r (u j)) t w)
+      (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+        G (fst p) (snd p) s w * H i (fst p) s w * H i (snd p) s w)) sequentially"
+
+  have pair_step: "\<exists>v::nat \<Rightarrow> nat. strict_mono v \<and> (AE w in M. ?PP p (u \<circ> v) w)"
+    if p: "p \<in> (Basis :: 'v set) \<times> Basis" and u: "strict_mono u" for p u
+  proof -
+    obtain b c where bc: "p = (b, c)" "b \<in> Basis" "c \<in> Basis" using p by (cases p) auto
+    have ru: "strict_mono (r \<circ> u)" using r u by (simp add: strict_mono_def)
+    note predb = pred[OF _ bc(2)] and predc = pred[OF _ bc(3)]
+    note engb = energy[OF _ bc(2)] and engc = energy[OF _ bc(3)]
+    note clsb = cls[OF _ bc(2)] and clsc = cls[OF _ bc(3)]
+    note contb = cont[OF _ bc(2)] and contc = cont[OF _ bc(3)]
+    have gbc: "AE w in M. continuous_on {0..T} (\<lambda>s. G b c s w)" by (rule G[OF bc(2) bc(3)])
+    obtain v where v: "strict_mono v"
+      and ae: "AE w in M. ((\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+            (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+            (\<lambda>s. G b c s w * H i b s w * H i c s w)) \<and>
+          uniform_limit {0..T}
+            (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w)
+              (\<lambda>s w. \<Sum>i\<in>S. J i c s w) T (G b c) ((r \<circ> u) (v j)) t w)
+            (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+              G b c s w * H i b s w * H i c s w)) sequentially)"
+      by (rule ito_integral_sum_weighted_cross_qvar_AE_refine
+        [OF S T ru predb predc engb engc clsb clsc contb contc gbc])
+    have conv: "AE w in M. ?PP p (u \<circ> v) w"
+      using ae by (rule eventually_mono) (simp add: bc o_apply)
+    from v conv show ?thesis by (intro exI[of _ v] conjI)
+  qed
+
+  have pair_sub: "AE w in M. ?PP p (u \<circ> v) w"
+    if p: "p \<in> (Basis :: 'v set) \<times> Basis" and P: "AE w in M. ?PP p u w" and v: "strict_mono v" for p u v
+    using P
+  proof (rule eventually_mono)
+    fix w assume h: "?PP p u w"
+    have h1: "(\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+        (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+        (\<lambda>s. G (fst p) (snd p) s w * H i (fst p) s w * H i (snd p) s w))"
+      using h by (rule conjunct1)
+    have h2: "uniform_limit {0..T}
+        (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i (fst p) s w)
+          (\<lambda>s w. \<Sum>i\<in>S. J i (snd p) s w) T (G (fst p) (snd p)) (r (u j)) t w)
+        (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+          G (fst p) (snd p) s w * H i (fst p) s w * H i (snd p) s w)) sequentially"
+      using h by (rule conjunct2)
+    have h3: "uniform_limit {0..T}
+        (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i (fst p) s w)
+          (\<lambda>s w. \<Sum>i\<in>S. J i (snd p) s w) T (G (fst p) (snd p)) (r (u (v j))) t w)
+        (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+          G (fst p) (snd p) s w * H i (fst p) s w * H i (snd p) s w)) sequentially"
+      by (rule uniform_limit_subseq[OF v h2])
+    show "?PP p (u \<circ> v) w" using h1 h3 by (intro conjI, simp_all add: o_apply)
+  qed
+
+  have ex_pair: "\<exists>q1. strict_mono q1 \<and> (\<forall>p\<in>(Basis :: 'v set) \<times> Basis. AE w in M. ?PP p q1 w)"
+  proof (rule finite_subseq_refine[of "(Basis :: 'v set) \<times> Basis" "\<lambda>p u. AE w in M. ?PP p u w"])
+    show "finite ((Basis :: 'v set) \<times> Basis)" by simp
+  next
+    fix p :: "'v \<times> 'v" and u :: "nat \<Rightarrow> nat"
+    assume "p \<in> (Basis :: 'v set) \<times> Basis" and "strict_mono u"
+    then show "\<exists>v::nat \<Rightarrow> nat. strict_mono v \<and> (AE w in M. ?PP p (u \<circ> v) w)"
+      by (rule pair_step)
+  next
+    fix p :: "'v \<times> 'v" and u v :: "nat \<Rightarrow> nat"
+    assume "p \<in> (Basis :: 'v set) \<times> Basis" and "AE w in M. ?PP p u w" and "strict_mono v"
+    then show "AE w in M. ?PP p (u \<circ> v) w" by (rule pair_sub)
+  next
+    fix rr :: "nat \<Rightarrow> nat"
+    assume rr: "strict_mono rr" and rp: "\<And>p. p \<in> (Basis :: 'v set) \<times> Basis \<Longrightarrow> AE w in M. ?PP p rr w"
+    show "\<exists>q1. strict_mono q1 \<and> (\<forall>p\<in>(Basis :: 'v set) \<times> Basis. AE w in M. ?PP p q1 w)"
+      by (intro exI[of _ rr] conjI rr ballI rp)
+  qed
+  obtain q1 where q1: "strict_mono q1"
+    and q1P: "\<And>p. p \<in> (Basis :: 'v set) \<times> Basis \<Longrightarrow> AE w in M. ?PP p q1 w"
+    using ex_pair by blast
+
+  let ?PO = "\<lambda>b :: 'v. \<lambda>u :: nat \<Rightarrow> nat. \<lambda>w.
+    uniform_limit {0..T}
+      (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w) T (r (q1 (u j))) t w)
+      (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+        H i b s w * H i b s w)) sequentially"
+
+  have one_step: "\<exists>v::nat \<Rightarrow> nat. strict_mono v \<and> (AE w in M. ?PO b (u \<circ> v) w)"
+    if b: "b \<in> Basis" and u: "strict_mono u" for b u
+  proof -
+    have ru: "strict_mono (\<lambda>j. r (q1 (u j)))" using r q1 u by (simp add: strict_mono_def)
+    note predb = pred[OF _ b] and engb = energy[OF _ b]
+    note clsb = cls[OF _ b] and contb = cont[OF _ b]
+    have cG1: "AE w in M. continuous_on {0..T} (\<lambda>s. (\<lambda>_ _. 1) s w)"
+      by (simp add: continuous_on_const)
+    obtain v where v: "strict_mono v"
+      and ae: "AE w in M. ((\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+            (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+            (\<lambda>s. (\<lambda>_ _. 1) s w * H i b s w * H i b s w)) \<and>
+          uniform_limit {0..T}
+            (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w)
+              (\<lambda>s w. \<Sum>i\<in>S. J i b s w) T (\<lambda>_ _. 1) ((\<lambda>j. r (q1 (u j))) (v j)) t w)
+            (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+              (\<lambda>_ _. 1) s w * H i b s w * H i b s w)) sequentially)"
+      by (rule ito_integral_sum_weighted_cross_qvar_AE_refine
+        [OF S T ru predb predb engb engb clsb clsb contb contb cG1])
+    have ae2: "AE w in M. uniform_limit {0..T}
+          (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w)
+            (\<lambda>s w. \<Sum>i\<in>S. J i b s w) T (\<lambda>_ _. 1) ((\<lambda>j. r (q1 (u j))) (v j)) t w)
+          (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            (\<lambda>_ _. 1) s w * H i b s w * H i b s w)) sequentially"
+      using ae by (rule eventually_mono) (rule conjunct2)
+    have conv: "AE w in M. ?PO b (u \<circ> v) w"
+      using ae2
+    proof eventually_elim
+      case (elim w)
+      have lim1: "(\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            (\<lambda>_ _. 1) s w * H i b s w * H i b s w)) =
+          (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            H i b s w * H i b s w))"
+        by (rule ext, rule sum.cong[OF refl]) simp
+      show "?PO b (u \<circ> v) w" using elim
+        by (rule uniform_limit_cong'[THEN iffD1, rotated 2])
+           (simp_all add: lim1 ito_weighted_cross_qvar_self_one o_apply)
+    qed
+    from v conv show ?thesis by (intro exI[of _ v] conjI)
+  qed
+
+  have one_sub: "AE w in M. ?PO b (u \<circ> v) w"
+    if b: "b \<in> Basis" and P: "AE w in M. ?PO b u w" and v: "strict_mono v" for b u v
+    using P
+  proof (rule eventually_mono)
+    fix w assume h: "?PO b u w"
+    have h2: "uniform_limit {0..T}
+        (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w) T (r (q1 (u (v j)))) t w)
+        (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+          H i b s w * H i b s w)) sequentially"
+      by (rule uniform_limit_subseq[OF v h])
+    show "?PO b (u \<circ> v) w" using h2 by simp
+  qed
+
+  have ex_one: "\<exists>q2. strict_mono q2 \<and> (\<forall>b\<in>Basis. AE w in M. ?PO b q2 w)"
+  proof (rule finite_subseq_refine[of "Basis :: 'v set" "\<lambda>b u. AE w in M. ?PO b u w"])
+    show "finite (Basis :: 'v set)" by simp
+  next
+    fix b :: 'v and u :: "nat \<Rightarrow> nat"
+    assume "b \<in> Basis" and "strict_mono u"
+    then show "\<exists>v::nat \<Rightarrow> nat. strict_mono v \<and> (AE w in M. ?PO b (u \<circ> v) w)"
+      by (rule one_step)
+  next
+    fix b :: 'v and u v :: "nat \<Rightarrow> nat"
+    assume "b \<in> Basis" and "AE w in M. ?PO b u w" and "strict_mono v"
+    then show "AE w in M. ?PO b (u \<circ> v) w" by (rule one_sub)
+  next
+    fix rr :: "nat \<Rightarrow> nat"
+    assume rr: "strict_mono rr" and rp: "\<And>b. b \<in> Basis \<Longrightarrow> AE w in M. ?PO b rr w"
+    show "\<exists>q2. strict_mono q2 \<and> (\<forall>b\<in>Basis. AE w in M. ?PO b q2 w)"
+      by (intro exI[of _ rr] conjI rr ballI rp)
+  qed
+  obtain q2 where q2: "strict_mono q2"
+    and q2P: "\<And>b. b \<in> Basis \<Longrightarrow> AE w in M. ?PO b q2 w"
+    using ex_one by blast
+
+  have fin_pair: "finite ((Basis :: 'v set) \<times> Basis)" by simp
+  have P1: "AE w in M. \<forall>p\<in>(Basis :: 'v set) \<times> Basis. ?PP p q1 w"
+    by (rule AE_finite_allI[OF fin_pair]) (rule q1P)
+  have P2: "AE w in M. \<forall>b\<in>Basis. ?PO b q2 w"
+    by (rule AE_finite_allI[OF finite_Basis]) (rule q2P)
+  have result: "AE w in M.
+      (\<forall>b\<in>Basis. \<forall>c\<in>Basis.
+        (\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+          (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+          (\<lambda>s. G b c s w * H i b s w * H i c s w)) \<and>
+        uniform_limit {0..T}
+          (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w)
+            (\<lambda>s w. \<Sum>i\<in>S. J i c s w) T (G b c) (r (q1 (q2 j))) t w)
+          (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            G b c s w * H i b s w * H i c s w)) sequentially) \<and>
+      (\<forall>b\<in>Basis. uniform_limit {0..T}
+        (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w) T (r (q1 (q2 j))) t w)
+        (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+          H i b s w * H i b s w)) sequentially)"
+    using P1 P2
+  proof eventually_elim
+    case (elim w)
+    show "(\<forall>b\<in>Basis. \<forall>c\<in>Basis.
+        (\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+          (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+          (\<lambda>s. G b c s w * H i b s w * H i c s w)) \<and>
+        uniform_limit {0..T}
+          (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w)
+            (\<lambda>s w. \<Sum>i\<in>S. J i c s w) T (G b c) (r (q1 (q2 j))) t w)
+          (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            G b c s w * H i b s w * H i c s w)) sequentially) \<and>
+      (\<forall>b\<in>Basis. uniform_limit {0..T}
+        (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w) T (r (q1 (q2 j))) t w)
+        (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+          H i b s w * H i b s w)) sequentially)"
+    proof (rule conjI)
+      show "\<forall>b\<in>Basis. \<forall>c\<in>Basis.
+          (\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+            (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+            (\<lambda>s. G b c s w * H i b s w * H i c s w)) \<and>
+          uniform_limit {0..T}
+            (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w)
+              (\<lambda>s w. \<Sum>i\<in>S. J i c s w) T (G b c) (r (q1 (q2 j))) t w)
+            (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+              G b c s w * H i b s w * H i c s w)) sequentially"
+      proof ((rule ballI)+)
+        fix b c :: 'v
+        assume b: "b \<in> Basis" and c: "c \<in> Basis"
+        have pbc0: "?PP (b, c) q1 w" using elim(1) b c by blast
+        note pbc = pbc0[simplified]
+        have integ1: "(\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+            (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+            (\<lambda>s. G b c s w * H i b s w * H i c s w))"
+          using pbc by (rule conjunct1)
+        have lim1q: "uniform_limit {0..T}
+            (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w)
+              (\<lambda>s w. \<Sum>i\<in>S. J i c s w) T (G b c) (r (q1 j)) t w)
+            (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+              G b c s w * H i b s w * H i c s w)) sequentially"
+          using pbc by (rule conjunct2)
+        have lim1r: "uniform_limit {0..T}
+            (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w)
+              (\<lambda>s w. \<Sum>i\<in>S. J i c s w) T (G b c) (r (q1 (q2 j))) t w)
+            (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+              G b c s w * H i b s w * H i c s w)) sequentially"
+          by (rule uniform_limit_subseq[OF q2 lim1q])
+        show "(\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+            (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+            (\<lambda>s. G b c s w * H i b s w * H i c s w)) \<and>
+          uniform_limit {0..T}
+            (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w)
+              (\<lambda>s w. \<Sum>i\<in>S. J i c s w) T (G b c) (r (q1 (q2 j))) t w)
+            (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+              G b c s w * H i b s w * H i c s w)) sequentially"
+          using integ1 lim1r by (rule conjI)
+      qed
+      show "\<forall>b\<in>Basis. uniform_limit {0..T}
+          (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w) T (r (q1 (q2 j))) t w)
+          (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            H i b s w * H i b s w)) sequentially"
+      proof (rule ballI)
+        fix b :: 'v assume b: "b \<in> Basis"
+        have ob: "?PO b q2 w" using elim(2) b by blast
+        show "uniform_limit {0..T}
+          (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w) T (r (q1 (q2 j))) t w)
+          (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            H i b s w * H i b s w)) sequentially"
+          using ob by simp
+      qed
+    qed
+  qed
+
+  have qq: "strict_mono (\<lambda>j. q1 (q2 j))" using q1 q2 by (simp add: strict_mono_def)
+  show thesis by (rule that[OF qq result])
+qed
+
+lemma (in ito_orthogonal_drivers) md_state_weighted_cross_qvar_AE_refine:
+  fixes S :: "'i set" and T :: real and r :: "nat \<Rightarrow> nat"
+    and H J :: "'i \<Rightarrow> 'v::euclidean_space \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+    and G :: "'v \<Rightarrow> 'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+    and Y V :: "real \<Rightarrow> 'a \<Rightarrow> 'v" and y :: "'a \<Rightarrow> 'v"
+  assumes S: "finite S" and T: "0 \<le> T" and r: "strict_mono r"
+    and pred: "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow>
+      predictable_process M F 0 (H i b)"
+    and energy: "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow>
+      case_prod (H i b) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    and cls: "\<And>i b t. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+      J i b t \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (H i b)) t"
+    and cont: "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow>
+      AE w in M. continuous_on {0..T} (\<lambda>s. J i b s w)"
+    and paths: "AE w in M. continuous_on {0..T} (\<lambda>s. V s w) \<and>
+      (\<forall>b\<in>Basis. ito_bounded_variation (\<lambda>s. V s w \<bullet> b) T)"
+    and coord: "AE w in M. \<forall>b\<in>Basis. \<forall>s\<in>{0..T}.
+      Y s w \<bullet> b = y w \<bullet> b + V s w \<bullet> b + (\<Sum>i\<in>S. J i b s w)"
+    and G: "\<And>b c. b \<in> Basis \<Longrightarrow> c \<in> Basis \<Longrightarrow>
+      AE w in M. continuous_on {0..T} (\<lambda>s. G b c s w)"
+  obtains q where "strict_mono q"
+    and "AE w in M.
+      (\<exists>B. \<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}.
+        md_capped_qvar T (\<lambda>s. Y s w) (r (q j)) t \<le> B) \<and>
+      (\<forall>b\<in>Basis. \<forall>c\<in>Basis.
+        (\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+          (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+          (\<lambda>s. G b c s w * H i b s w * H i c s w)) \<and>
+        uniform_limit {0..T}
+          (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. Y s w \<bullet> b) (\<lambda>s w. Y s w \<bullet> c)
+            T (G b c) (r (q j)) t w)
+          (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            G b c s w * H i b s w * H i c s w)) sequentially)"
+proof -
+  obtain q where q: "strict_mono q"
+    and noise: "AE w in M.
+      (\<forall>b\<in>Basis. \<forall>c\<in>Basis.
+        (\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+          (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+          (\<lambda>s. G b c s w * H i b s w * H i c s w)) \<and>
+        uniform_limit {0..T}
+          (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w)
+            (\<lambda>s w. \<Sum>i\<in>S. J i c s w) T (G b c) (r (q j)) t w)
+          (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            G b c s w * H i b s w * H i c s w)) sequentially) \<and>
+      (\<forall>b\<in>Basis. uniform_limit {0..T}
+        (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w) T (r (q j)) t w)
+        (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+          H i b s w * H i b s w)) sequentially)"
+    by (rule md_noise_sum_cross_qvar_AE_refine[OF S T r pred energy cls cont G]) blast
+  have cont_all: "AE w in M. \<forall>b\<in>Basis. \<forall>i\<in>S. continuous_on {0..T} (\<lambda>s. J i b s w)"
+  proof (rule AE_finite_allI[OF finite_Basis])
+    fix b :: 'v assume b: "b \<in> Basis"
+    show "AE w in M. \<forall>i\<in>S. continuous_on {0..T} (\<lambda>s. J i b s w)"
+      by (rule AE_finite_allI[OF S]) (rule cont[OF _ b])
+  qed
+  have Gall: "AE w in M. \<forall>b\<in>Basis. \<forall>c\<in>Basis. continuous_on {0..T} (\<lambda>s. G b c s w)"
+  proof (rule AE_finite_allI[OF finite_Basis])
+    fix b :: 'v assume b: "b \<in> Basis"
+    show "AE w in M. \<forall>c\<in>Basis. continuous_on {0..T} (\<lambda>s. G b c s w)"
+      by (rule AE_finite_allI[OF finite_Basis]) (rule G[OF b])
+  qed
+  let ?NZ = "\<lambda>w. (\<forall>b\<in>Basis. \<forall>c\<in>Basis.
+        (\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+          (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+          (\<lambda>s. G b c s w * H i b s w * H i c s w)) \<and>
+        uniform_limit {0..T}
+          (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w)
+            (\<lambda>s w. \<Sum>i\<in>S. J i c s w) T (G b c) (r (q j)) t w)
+          (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            G b c s w * H i b s w * H i c s w)) sequentially) \<and>
+      (\<forall>b\<in>Basis. uniform_limit {0..T}
+        (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w) T (r (q j)) t w)
+        (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+          H i b s w * H i b s w)) sequentially)"
+  let ?PA = "\<lambda>w. continuous_on {0..T} (\<lambda>s. V s w) \<and>
+      (\<forall>b\<in>Basis. ito_bounded_variation (\<lambda>s. V s w \<bullet> b) T)"
+  let ?CO = "\<lambda>w. \<forall>b\<in>Basis. \<forall>s\<in>{0..T}.
+      Y s w \<bullet> b = y w \<bullet> b + V s w \<bullet> b + (\<Sum>i\<in>S. J i b s w)"
+  let ?CA = "\<lambda>w. \<forall>b\<in>Basis. \<forall>i\<in>S. continuous_on {0..T} (\<lambda>s. J i b s w)"
+  let ?GA = "\<lambda>w. \<forall>b\<in>Basis. \<forall>c\<in>Basis. continuous_on {0..T} (\<lambda>s. G b c s w)"
+  have main_ev: "AE w in M. ?NZ w \<and> ?PA w \<and> ?CO w \<and> ?CA w \<and> ?GA w"
+    using noise paths coord cont_all Gall by (simp add: eventually_conj_iff)
+  have diag_b: "\<And>w b. ?NZ w \<Longrightarrow> ?PA w \<Longrightarrow> ?CO w \<Longrightarrow> ?CA w \<Longrightarrow> b \<in> Basis \<Longrightarrow>
+    uniform_limit {0..T} (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T (r (q j)) t w)
+    (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+      H i b s w * H i b s w)) sequentially"
+  proof -
+    fix w b
+    let ?U = "\<lambda>s w. \<Sum>i\<in>S. J i b s w"
+    let ?K = "\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+      H i b s w * H i b s w)"
+    assume nz: "?NZ w" and pa: "?PA w" and co: "?CO w" and ca: "?CA w" and b: "b \<in> Basis"
+    have cU: "continuous_on {0..T} (\<lambda>s. ?U s w)"
+      using ca b by (intro continuous_on_sum) auto
+    have cV: "continuous_on {0..T} (\<lambda>s. V s w \<bullet> b)"
+      using conjunct1[OF pa] by (intro continuous_intros)
+    have bv: "ito_bounded_variation (\<lambda>s. V s w \<bullet> b) T"
+      using conjunct2[OF pa] b by (rule bspec)
+    have c1: "continuous_on {0..T} (\<lambda>s. (\<lambda>_ _. 1) s w)"
+      by (simp add: continuous_on_const)
+    have err: "uniform_limit {0..T} (\<lambda>n t.
+        ito_weighted_cross_qvar (\<lambda>s w. y w \<bullet> b + V s w \<bullet> b + ?U s w)
+          (\<lambda>s w. y w \<bullet> b + V s w \<bullet> b + ?U s w) T (\<lambda>_ _. 1) n t w -
+        ito_weighted_cross_qvar ?U ?U T (\<lambda>_ _. 1) n t w) (\<lambda>_. 0) sequentially"
+      by (rule ito_weighted_cross_qvar_finite_variation_error
+        [where U="?U" and W="?U" and V="\<lambda>s w. V s w \<bullet> b"
+          and Z="\<lambda>s w. V s w \<bullet> b" and a="\<lambda>w. y w \<bullet> b"
+          and b="\<lambda>w. y w \<bullet> b" and G="\<lambda>_ _. 1" and w=w,
+          OF T cU cU cV bv cV bv c1])
+    have err2: "uniform_limit {0..T} (\<lambda>n t.
+        capped_dyadic_qvar (\<lambda>s w. y w \<bullet> b + V s w \<bullet> b + ?U s w) T n t w -
+        capped_dyadic_qvar ?U T n t w) (\<lambda>_. 0) sequentially"
+      using err by (simp add: ito_weighted_cross_qvar_self_one)
+    have rq: "strict_mono (\<lambda>j. r (q j))" using r q by (simp add: strict_mono_def)
+    have errq: "uniform_limit {0..T} (\<lambda>j t.
+        capped_dyadic_qvar (\<lambda>s w. y w \<bullet> b + V s w \<bullet> b + ?U s w) T (r (q j)) t w -
+        capped_dyadic_qvar ?U T (r (q j)) t w) (\<lambda>_. 0) sequentially"
+    proof (rule uniform_limitI)
+      fix e :: real assume e: "0 < e"
+      from uniform_limitD[OF err2 e]
+      show "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}.
+        dist (capped_dyadic_qvar (\<lambda>s w. y w \<bullet> b + V s w \<bullet> b + ?U s w) T (r (q j)) t w -
+          capped_dyadic_qvar ?U T (r (q j)) t w) 0 < e"
+        by (rule eventually_subseq[OF rq])
+    qed
+    have limU: "uniform_limit {0..T}
+        (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w) T (r (q j)) t w) ?K sequentially"
+      using conjunct2[OF nz] b by (rule bspec)
+    have add: "uniform_limit {0..T} (\<lambda>j t.
+        (capped_dyadic_qvar (\<lambda>s w. y w \<bullet> b + V s w \<bullet> b + ?U s w) T (r (q j)) t w -
+         capped_dyadic_qvar ?U T (r (q j)) t w) +
+        capped_dyadic_qvar ?U T (r (q j)) t w) (\<lambda>t. 0 + ?K t) sequentially"
+      by (rule uniform_limit_add[OF errq limU])
+    have cq: "\<And>n t. t \<in> {0..T} \<Longrightarrow>
+      capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T n t w =
+      capped_dyadic_qvar (\<lambda>s w. y w \<bullet> b + V s w \<bullet> b + ?U s w) T n t w"
+    proof -
+      fix n t assume t: "t \<in> {0..T}"
+      have "capped_dyadic_weighted_qvar (\<lambda>s w. Y s w \<bullet> b) T (\<lambda>_ _. 1) n t w =
+          capped_dyadic_weighted_qvar (\<lambda>s w. y w \<bullet> b + V s w \<bullet> b + ?U s w) T (\<lambda>_ _. 1) n t w"
+        by (rule capped_dyadic_weighted_qvar_cong_horizon[OF T t]) (use co b in auto)
+      then show "capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T n t w =
+        capped_dyadic_qvar (\<lambda>s w. y w \<bullet> b + V s w \<bullet> b + ?U s w) T n t w" by simp
+    qed
+    show "uniform_limit {0..T} (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T (r (q j)) t w)
+    (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+      H i b s w * H i b s w)) sequentially"
+      using add by (rule uniform_limit_cong'[THEN iffD1, rotated 2]) (simp_all add: cq)
+  qed
+  have bnd_b: "\<And>w b. ?NZ w \<Longrightarrow> ?PA w \<Longrightarrow> ?CO w \<Longrightarrow> ?CA w \<Longrightarrow> b \<in> Basis \<Longrightarrow>
+    \<exists>B. \<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}.
+      capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T (r (q j)) t w \<le> B"
+  proof -
+    fix w b
+    let ?K = "\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+      H i b s w * H i b s w)"
+    assume nz: "?NZ w" and pa: "?PA w" and co: "?CO w" and ca: "?CA w" and b: "b \<in> Basis"
+    have diag: "uniform_limit {0..T}
+        (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T (r (q j)) t w) ?K sequentially"
+      using nz pa co ca b by (rule diag_b)
+    have csum: "continuous_on {0..T} (\<lambda>s. \<Sum>i\<in>S. J i b s w)"
+      using ca b by (intro continuous_on_sum) auto
+    have cV: "continuous_on {0..T} (\<lambda>s. V s w \<bullet> b)"
+      using conjunct1[OF pa] by (intro continuous_intros)
+    have cdr: "continuous_on {0..T} (\<lambda>s. y w \<bullet> b + V s w \<bullet> b + (\<Sum>i\<in>S. J i b s w))"
+      by (intro continuous_on_add continuous_on_const cV csum)
+    have jeq: "\<And>x. x \<in> {0..T} \<Longrightarrow> Y x w \<bullet> b = y w \<bullet> b + V x w \<bullet> b + (\<Sum>i\<in>S. J i b x w)"
+      using co b by auto
+    have Yeq: "continuous_on {0..T} (\<lambda>s. Y s w \<bullet> b) =
+      continuous_on {0..T} (\<lambda>s. y w \<bullet> b + V s w \<bullet> b + (\<Sum>i\<in>S. J i b s w))"
+      by (rule continuous_on_cong[OF refl]) (use jeq in auto)
+    have Yc: "continuous_on {0..T} (\<lambda>s. Y s w \<bullet> b)"
+      using Yeq cdr by simp
+    have tc: "\<And>j. continuous_on {0..T}
+        (\<lambda>t. capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T (r (q j)) t w)"
+    proof -
+      fix j
+      show "continuous_on {0..T} (\<lambda>t. capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T (r (q j)) t w)"
+        by (rule capped_dyadic_qvar_continuous
+          [where Y="\<lambda>s w. Y s w \<bullet> b" and w=w and n="r (q j)", OF T Yc])
+    qed
+    have Kc: "continuous_on {0..T} ?K"
+      by (rule uniform_limit_theorem[OF _ diag]) (simp_all add: tc)
+    show "\<exists>B. \<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}.
+        capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T (r (q j)) t w \<le> B"
+      using capped_dyadic_qvar_eventually_bounded[OF Kc diag] by blast
+  qed
+  have cross_bc: "\<And>w b c. ?NZ w \<Longrightarrow> ?PA w \<Longrightarrow> ?CO w \<Longrightarrow> ?CA w \<Longrightarrow> ?GA w \<Longrightarrow>
+    b \<in> Basis \<Longrightarrow> c \<in> Basis \<Longrightarrow>
+    uniform_limit {0..T} (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. Y s w \<bullet> b)
+      (\<lambda>s w. Y s w \<bullet> c) T (G b c) (r (q j)) t w)
+    (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+      G b c s w * H i b s w * H i c s w)) sequentially"
+  proof -
+    fix w b c
+    let ?Ub = "\<lambda>s w. \<Sum>i\<in>S. J i b s w"
+    let ?Uc = "\<lambda>s w. \<Sum>i\<in>S. J i c s w"
+    let ?Db = "\<lambda>s w. y w \<bullet> b + V s w \<bullet> b + ?Ub s w"
+    let ?Dc = "\<lambda>s w. y w \<bullet> c + V s w \<bullet> c + ?Uc s w"
+    let ?K = "\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+      G b c s w * H i b s w * H i c s w)"
+    assume nz: "?NZ w" and pa: "?PA w" and co: "?CO w" and ca: "?CA w" and ga: "?GA w"
+      and b: "b \<in> Basis" and c: "c \<in> Basis"
+    have cUb: "continuous_on {0..T} (\<lambda>s. ?Ub s w)"
+      using ca b by (intro continuous_on_sum) auto
+    have cUc: "continuous_on {0..T} (\<lambda>s. ?Uc s w)"
+      using ca c by (intro continuous_on_sum) auto
+    have cVb: "continuous_on {0..T} (\<lambda>s. V s w \<bullet> b)"
+      using conjunct1[OF pa] by (intro continuous_intros)
+    have cVc: "continuous_on {0..T} (\<lambda>s. V s w \<bullet> c)"
+      using conjunct1[OF pa] by (intro continuous_intros)
+    have bvb: "ito_bounded_variation (\<lambda>s. V s w \<bullet> b) T"
+      using conjunct2[OF pa] b by (rule bspec)
+    have bvc: "ito_bounded_variation (\<lambda>s. V s w \<bullet> c) T"
+      using conjunct2[OF pa] c by (rule bspec)
+    have cG: "continuous_on {0..T} (\<lambda>s. G b c s w)"
+      by (rule bspec[OF bspec[OF ga b] c])
+    have err: "uniform_limit {0..T} (\<lambda>n t.
+        ito_weighted_cross_qvar ?Db ?Dc T (G b c) n t w -
+        ito_weighted_cross_qvar ?Ub ?Uc T (G b c) n t w) (\<lambda>_. 0) sequentially"
+      by (rule ito_weighted_cross_qvar_finite_variation_error
+        [where U="?Ub" and W="?Uc" and V="\<lambda>s w. V s w \<bullet> b" and Z="\<lambda>s w. V s w \<bullet> c"
+          and a="\<lambda>w. y w \<bullet> b" and b="\<lambda>w. y w \<bullet> c" and G="G b c" and w=w,
+          OF T cUb cUc cVb bvb cVc bvc cG])
+    have rq: "strict_mono (\<lambda>j. r (q j))" using r q by (simp add: strict_mono_def)
+    have errq: "uniform_limit {0..T} (\<lambda>j t.
+        ito_weighted_cross_qvar ?Db ?Dc T (G b c) (r (q j)) t w -
+        ito_weighted_cross_qvar ?Ub ?Uc T (G b c) (r (q j)) t w) (\<lambda>_. 0) sequentially"
+    proof (rule uniform_limitI)
+      fix e :: real assume e: "0 < e"
+      from uniform_limitD[OF err e]
+      show "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}.
+        dist (ito_weighted_cross_qvar ?Db ?Dc T (G b c) (r (q j)) t w -
+          ito_weighted_cross_qvar ?Ub ?Uc T (G b c) (r (q j)) t w) 0 < e"
+        by (rule eventually_subseq[OF rq])
+    qed
+    have limU: "uniform_limit {0..T}
+        (\<lambda>j t. ito_weighted_cross_qvar ?Ub ?Uc T (G b c) (r (q j)) t w) ?K sequentially"
+      by (rule conjunct2[OF bspec[OF bspec[OF conjunct1[OF nz] b] c]])
+    have add: "uniform_limit {0..T} (\<lambda>j t.
+        (ito_weighted_cross_qvar ?Db ?Dc T (G b c) (r (q j)) t w -
+         ito_weighted_cross_qvar ?Ub ?Uc T (G b c) (r (q j)) t w) +
+        ito_weighted_cross_qvar ?Ub ?Uc T (G b c) (r (q j)) t w)
+        (\<lambda>t. 0 + ?K t) sequentially"
+      by (rule uniform_limit_add[OF errq limU])
+    have cq: "\<And>n t. t \<in> {0..T} \<Longrightarrow>
+      ito_weighted_cross_qvar (\<lambda>s w. Y s w \<bullet> b) (\<lambda>s w. Y s w \<bullet> c) T (G b c) n t w =
+      ito_weighted_cross_qvar ?Db ?Dc T (G b c) n t w"
+    proof -
+      fix n t assume t: "t \<in> {0..T}"
+      show "ito_weighted_cross_qvar (\<lambda>s w. Y s w \<bullet> b) (\<lambda>s w. Y s w \<bullet> c) T (G b c) n t w =
+        ito_weighted_cross_qvar ?Db ?Dc T (G b c) n t w"
+        by (rule ito_weighted_cross_qvar_cong_horizon[OF T t]) (use co b c in auto)
+    qed
+    show "uniform_limit {0..T} (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. Y s w \<bullet> b)
+        (\<lambda>s w. Y s w \<bullet> c) T (G b c) (r (q j)) t w)
+      (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+        G b c s w * H i b s w * H i c s w)) sequentially"
+      using add by (rule uniform_limit_cong'[THEN iffD1, rotated 2]) (simp_all add: cq)
+  qed
+  have ae: "AE w in M.
+      (\<exists>B. \<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}.
+        md_capped_qvar T (\<lambda>s. Y s w) (r (q j)) t \<le> B) \<and>
+      (\<forall>b\<in>(Basis :: 'v set). \<forall>c\<in>(Basis :: 'v set).
+        (\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+          (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+          (\<lambda>s. G b c s w * H i b s w * H i c s w)) \<and>
+        uniform_limit {0..T}
+          (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. Y s w \<bullet> b) (\<lambda>s w. Y s w \<bullet> c)
+            T (G b c) (r (q j)) t w)
+          (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            G b c s w * H i b s w * H i c s w)) sequentially)"
+    using main_ev
+  proof eventually_elim
+    case (elim w)
+    note nz = conjunct1[OF elim]
+    note pa = conjunct1[OF conjunct2[OF elim]]
+    note co = conjunct1[OF conjunct2[OF conjunct2[OF elim]]]
+    note ca = conjunct1[OF conjunct2[OF conjunct2[OF conjunct2[OF elim]]]]
+    note ga = conjunct2[OF conjunct2[OF conjunct2[OF conjunct2[OF elim]]]]
+    have hb: "\<forall>b\<in>(Basis :: 'v set). \<exists>B. \<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}.
+        capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T (r (q j)) t w \<le> B"
+    proof (rule ballI)
+      fix b assume b: "b \<in> (Basis :: 'v set)"
+      show "\<exists>B. \<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}.
+          capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T (r (q j)) t w \<le> B"
+        using nz pa co ca b by (rule bnd_b)
+    qed
+    obtain Bb where Bb: "\<forall>b\<in>(Basis :: 'v set). \<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}.
+        capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T (r (q j)) t w \<le> Bb b"
+      using bchoice[OF hb] by blast
+    have evb: "\<forall>\<^sub>F j in sequentially. \<forall>b\<in>(Basis :: 'v set). \<forall>t\<in>{0..T}.
+        capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T (r (q j)) t w \<le> Bb b"
+      using Bb by (rule eventually_ball_finite[OF finite_Basis])
+    show ?case
+    proof (rule conjI)
+      show "\<exists>B. \<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}.
+          md_capped_qvar T (\<lambda>s. Y s w) (r (q j)) t \<le> B"
+      proof (rule exI[of _ "\<Sum>b\<in>(Basis :: 'v set). Bb b"])
+        show "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}.
+            md_capped_qvar T (\<lambda>s. Y s w) (r (q j)) t \<le> (\<Sum>b\<in>(Basis :: 'v set). Bb b)"
+          using evb
+        proof eventually_elim
+          case (elim j)
+          show ?case
+          proof (intro ballI)
+            fix t assume t: "t \<in> {0..T}"
+            have eq: "md_capped_qvar T (\<lambda>s. Y s w) (r (q j)) t =
+                (\<Sum>b\<in>(Basis :: 'v set). capped_dyadic_qvar (\<lambda>s w. Y s w \<bullet> b) T (r (q j)) t w)"
+              by (rule md_capped_qvar_Basis)
+            also have "\<dots> \<le> (\<Sum>b\<in>(Basis :: 'v set). Bb b)"
+              by (intro sum_mono) (use elim t in auto)
+            finally show "md_capped_qvar T (\<lambda>s. Y s w) (r (q j)) t \<le> (\<Sum>b\<in>(Basis :: 'v set). Bb b)" .
+          qed
+        qed
+      qed
+    next
+      show "\<forall>b\<in>(Basis :: 'v set). \<forall>c\<in>(Basis :: 'v set).
+        (\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+          (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+          (\<lambda>s. G b c s w * H i b s w * H i c s w)) \<and>
+        uniform_limit {0..T}
+          (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. Y s w \<bullet> b) (\<lambda>s w. Y s w \<bullet> c)
+            T (G b c) (r (q j)) t w)
+          (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            G b c s w * H i b s w * H i c s w)) sequentially"
+      proof ((rule ballI)+)
+        fix b c assume b: "b \<in> (Basis :: 'v set)" and c: "c \<in> (Basis :: 'v set)"
+        have hbc: "(\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+            (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+            (\<lambda>s. G b c s w * H i b s w * H i c s w)) \<and>
+          uniform_limit {0..T}
+            (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. \<Sum>i\<in>S. J i b s w)
+              (\<lambda>s w. \<Sum>i\<in>S. J i c s w) T (G b c) (r (q j)) t w)
+            (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+              G b c s w * H i b s w * H i c s w)) sequentially"
+          by (rule bspec[OF bspec[OF conjunct1[OF nz] b] c])
+        have lim: "uniform_limit {0..T}
+            (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. Y s w \<bullet> b) (\<lambda>s w. Y s w \<bullet> c)
+              T (G b c) (r (q j)) t w)
+            (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+              G b c s w * H i b s w * H i c s w)) sequentially"
+          using nz pa co ca ga b c by (rule cross_bc)
+        show "(\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+            (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+            (\<lambda>s. G b c s w * H i b s w * H i c s w)) \<and>
+          uniform_limit {0..T}
+            (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. Y s w \<bullet> b) (\<lambda>s w. Y s w \<bullet> c)
+              T (G b c) (r (q j)) t w)
+            (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+              G b c s w * H i b s w * H i c s w)) sequentially"
+          using conjunct1[OF hbc] lim by (rule conjI)
+      qed
+    qed
+  qed
+  from q ae show thesis by (rule that)
+qed
+
 subsection \<open>Finite-horizon multivariate Itô formula\<close>
 
 lemma continuous_path_cball:
