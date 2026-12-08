@@ -2664,6 +2664,121 @@ proof -
     by (rule d(2))
 qed
 
+(* MD.5 unit 1: iterate closure and prefix factorial bound (ASCII input, verified) *)
+definition brownian_multi_picard_md_iterate where
+  "brownian_multi_picard_md_iterate n =
+    (brownian_multi_picard_md_step ^^ n) (\<lambda>_. \<xi>)"
+
+lemma brownian_multi_picard_md_iterate_S2:
+  "brownian_multi_picard_md_iterate n \<in> ito_S2v_space T"
+proof (induction n)
+  case 0
+  show ?case unfolding brownian_multi_picard_md_iterate_def
+    using ito_S2v_const[OF initial_measurable initial_L2] by simp
+next
+  case (Suc n)
+  then show ?case unfolding brownian_multi_picard_md_iterate_def
+    by (simp add: brownian_multi_picard_md_step(2))
+qed
+
+lemma brownian_multi_picard_md_iterate_factorial:
+  assumes u: "u \<in> {0..T}"
+  shows "ito_S2v_moment M u
+      (\<lambda>t w. brownian_multi_picard_md_iterate (Suc n) t w -
+        brownian_multi_picard_md_iterate n t w)
+    \<le> ito_S2v_moment M T
+      (\<lambda>t w. brownian_multi_picard_md_iterate 1 t w -
+        brownian_multi_picard_md_iterate 0 t w) *
+      (2 * (T * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)) * u)^n / fact n"
+proof -
+  let ?Y = "brownian_multi_picard_md_iterate"
+  let ?C = "2 * (T * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2))"
+  let ?f = "\<lambda>n u. ito_S2v_moment M u (\<lambda>t w. ?Y (Suc n) t w - ?Y n t w)"
+  note S = brownian_multi_picard_md_iterate_S2
+  have T0: "0 \<le> T" by (rule horizon_nonnegative)
+  have T: "T \<in> {0..T}" using T0 by simp
+  have sum0: "0 \<le> (\<Sum>i\<in>UNIV. (Lc i)^2)" by (rule sum_nonneg) simp
+  have C: "0 \<le> ?C" using T0 sum0
+    by (intro mult_nonneg_nonneg) (auto simp: zero_le_power2)
+  have diffS: "(\<lambda>t w. ?Y (Suc n) t w - ?Y n t w) \<in> ito_S2v_space T" for n
+    by (rule ito_S2v_diff[OF T0 S S])
+  have intg: "set_integrable lborel {0..u} (?f n)" if "u \<in> {0..T}" for n u
+    by (rule ito_S2v_moment_integrable[OF diffS that])
+  have basef: "?f 0 u \<le> ?f 0 T" if "u \<in> {0..T}" for u
+    by (rule ito_S2v_moment_mono[OF diffS that T]) (use that in simp)
+  have recur: "?f (Suc n) u \<le> ?C * (LINT s:{0..u}|lborel. ?f n s)"
+    if u: "u \<in> {0..T}" for n u
+  proof -
+    have nn: "0 \<le> (LINT s:{0..u}|lborel. ?f n s)"
+      unfolding set_lebesgue_integral_def
+      by (rule Bochner_Integration.integral_nonneg) (simp add: indicator_def)
+    have rec: "?f (Suc n) u \<le>
+        2 * (u * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)) * (LINT s:{0..u}|lborel. ?f n s)"
+    proof -
+      have eq: "?f (Suc n) u = ito_S2v_moment M u
+          (\<lambda>t w. brownian_multi_picard_md_step (?Y (Suc n)) t w -
+            brownian_multi_picard_md_step (?Y n) t w)"
+        by (simp add: brownian_multi_picard_md_iterate_def)
+      have le: "ito_S2v_moment M u
+            (\<lambda>t w. brownian_multi_picard_md_step (?Y (Suc n)) t w -
+              brownian_multi_picard_md_step (?Y n) t w)
+          \<le> 2 * (u * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)) *
+            (LINT s:{0..u}|lborel. ito_S2v_moment M s
+              (\<lambda>t w. ?Y (Suc n) t w - ?Y n t w))"
+        by (rule brownian_multi_picard_md_step_diff_prefix_volterra(2)[OF S S u])
+      show ?thesis using eq le by simp
+    qed
+    have kC: "2 * (u * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)) \<le> ?C"
+    proof -
+      have b0: "0 \<le> Lb^2" by simp
+      have le: "u * Lb^2 \<le> T * Lb^2" using u b0 by (intro mult_right_mono) auto
+      have le2: "u * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)
+          \<le> T * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)" by (rule add_right_mono[OF le])
+      show ?thesis
+      proof (rule mult_left_mono[OF le2])
+        show "0 \<le> (2::real)" by simp
+      qed
+    qed
+    show ?thesis
+    proof (rule order_trans[OF rec])
+      show "2 * (u * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)) * (LINT s:{0..u}|lborel. ?f n s)
+          \<le> ?C * (LINT s:{0..u}|lborel. ?f n s)"
+        by (rule mult_right_mono[OF kC nn])
+    qed
+  qed
+  have one: "(1::nat) = Suc 0" by simp
+  show ?thesis
+    unfolding one
+    by (rule ito_volterra_iterate[where f="?f", OF C intg basef recur u])
+qed
+
+lemma brownian_multi_picard_md_iterate_initial:
+  "brownian_multi_picard_md_iterate (Suc n) 0 w = \<xi> w"
+proof (rule brownian_multi_picard_md_rep_initial)
+  show "brownian_multi_picard_md_rep (brownian_multi_picard_md_iterate n)
+      (brownian_multi_picard_md_iterate (Suc n))"
+    using brownian_multi_picard_md_step(1)[OF brownian_multi_picard_md_iterate_S2]
+    by (simp add: brownian_multi_picard_md_iterate_def)
+qed
+
+lemma brownian_multi_picard_md_iterate_zero_horizon:
+  assumes T0: "T = 0" and t: "0 \<le> t"
+  shows "brownian_multi_picard_md_iterate n t w = \<xi> w"
+proof (induction n)
+  case 0
+  show ?case unfolding brownian_multi_picard_md_iterate_def by simp
+next
+  case (Suc n)
+  show ?case
+  proof (rule brownian_multi_picard_md_rep_zero_horizon[OF T0])
+    show "brownian_multi_picard_md_rep (brownian_multi_picard_md_iterate n)
+        (brownian_multi_picard_md_iterate (Suc n))"
+      using brownian_multi_picard_md_step(1)[OF brownian_multi_picard_md_iterate_S2]
+      by (simp add: brownian_multi_picard_md_iterate_def)
+    show "0 \<le> t" by (rule t)
+  qed
+qed
+
 end
 
 end
