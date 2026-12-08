@@ -601,4 +601,26 @@ witnesses merely to implement the event-encoded stop.
   (`doob_maximal_inequality`, `doob_maximal_inequality'`, `maxabs_*`,
   `hits_*`) is visible there; `Ville_Inequality` is not. No files were edited
   for this check.
+- [x] Generic scalar Doob seam landed in `thys/Ito_Process.thy`: the
+  theory-level `lemma (in filtered_probability_space)
+  ito_continuous_martingale_maximal` immediately before `context ito_horizon`
+  (now line 88). Its premises are `0 \<le> u`, `martingale M F 0 Y`, terminal
+  integrability only on the compact (`\<And>t. t \<in> {0..u} \<Longrightarrow> Y t \<in>
+  ito_L2_space M`) and a.s. continuity on `{0..u}`; no driver, Brownian,
+  adaptedness/predictability, common-clock or stopped-process hypothesis, and
+  L² is *weaker* than the previous private proof's global slice premise
+  because the proof freezes `Y` after `u`. The conclusion is the original
+  private statement in the original order: `D \<in> ito_L2_space M`,
+  `\<forall>w. 0 \<le> D w`, a.s. domination on `{0..u}`, a.s. equality with the
+  exact compact supremum, and the factor-4 bound at `Y u`. Only the body of the
+  private `continuous_martingale_maximal` was replaced, by the replayed
+  one-line wrapper `by (rule ito_continuous_martingale_maximal[OF
+  horizon_nonnegative Y(1) _ Y(3)]) (use Y(2) in auto)`, so its statement and
+  five-fact `obtains` order are unchanged; the exported fact
+  `Ito_Process.ito_horizon.continuous_martingale_maximal` still shows exactly
+  that signature, and its consumer `ito_grid_sum_maximal_distance` is
+  untouched. Inserted text is byte identical to the replayed block (116 ASCII
+  lines) and both theories passed one Isabelle2025-2 IC2 check together on
+  server `ito_md7` (`ok 75112ms`, terminal) with zero diagnostics and zero
+  admissions.
 - [ ] Isabelle2026 release gate for the vector isometry: pending with the rest.

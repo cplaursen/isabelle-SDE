@@ -85,6 +85,123 @@ proof -
   then show ?thesis by (rule Cauchy_uniformly_convergent[unfolded uniformly_convergent_uniform_limit_iff])
 qed
 
+text \<open>Doob's maximal inequality holds for any continuous square-integrable
+  martingale on a compact time interval: its running maximum is dominated by a
+  nonnegative square-integrable function equal almost surely to the exact
+  supremum, and the second moment of that bound is at most four times the
+  second moment of the terminal value.  Only terminal-time integrability on the
+  compact is needed; freezing after the horizon supplies the global slices the
+  dyadic grid argument uses.\<close>
+
+lemma (in filtered_probability_space) ito_continuous_martingale_maximal:
+  fixes u :: real and Y :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes u0: "0 \<le> u"
+    and mY: "martingale M F 0 Y"
+    and L2Y: "\<And>t. t \<in> {0..u} \<Longrightarrow> Y t \<in> ito_L2_space M"
+    and cY: "AE w in M. continuous_on {0..u} (\<lambda>t. Y t w)"
+  obtains D where "D \<in> ito_L2_space M" "\<forall>w. 0 \<le> D w"
+    "AE w in M. \<forall>t\<in>{0..u}. \<bar>Y t w\<bar> \<le> D w"
+    "AE w in M. D w = (SUP t\<in>{0..u}. \<bar>Y t w\<bar>)"
+    "expectation (\<lambda>w. (D w)^2) \<le> 4 * expectation (\<lambda>w. (Y u w)^2)"
+proof (cases "u = 0")
+  case True
+  have Y0: "Y 0 \<in> ito_L2_space M" using L2Y[of 0] u0 by simp
+  let ?D = "\<lambda>w. \<bar>Y 0 w\<bar>"
+  show thesis
+    by (rule that[of ?D]) (use Y0 True in
+      \<open>auto simp: ito_L2_space_iff intro!: AE_I2 integral_nonneg\<close>)
+next
+  case False
+  have u: "0 < u" using False u0 by simp
+  have P: "prob_space M" by unfold_locales
+  let ?Z = "\<lambda>t w. Y (min t u) w"
+  have mZ: "martingale M F 0 ?Z"
+  proof -
+    interpret Ym: martingale M F 0 Y by (rule mY)
+    show ?thesis
+    proof (rule afp.martingale_of_set_integral_eq)
+      show "adapted_process M F 0 ?Z"
+        unfolding adapted_iff_afp_adapted_process[symmetric] adapted_def adapted_on_def
+      proof (intro ballI)
+        fix t :: real assume t: "t \<in> {0..}"
+        show "Y (min t u) \<in> borel_measurable (F t)"
+          by (rule measurable_F_mono[OF _ Ym.adapted]) (use t u0 in auto)
+      qed
+      show "integrable M (?Z t)" if "0 \<le> t" for t
+        by (rule Ym.integrable) (use u0 that in simp)
+      fix A s t assume s: "0 \<le> s" and st: "s \<le> t" and A: "A \<in> sets (F s)"
+      show "set_lebesgue_integral M A (?Z s) = set_lebesgue_integral M A (?Z t)"
+      proof (cases "s \<le> u")
+        case True
+        have "s \<le> min t u" using st True by simp
+        from Ym.set_integral_eq[OF A s this] True show ?thesis by (simp only: min.absorb1)
+      next
+        case False
+        with st show ?thesis by (simp add: min_def)
+      qed
+    qed
+  qed
+  have Zslice: "?Z t \<in> ito_L2_space M" if t: "0 \<le> t" for t
+  proof -
+    have m: "min t u \<in> {0..u}" using t u0 by (auto simp: min_def)
+    show ?thesis using L2Y[OF m] by simp
+  qed
+  have Zcont: "AE w in M. continuous_on {0..u} (\<lambda>t. ?Z t w)"
+    using cY
+  proof eventually_elim
+    fix w assume c: "continuous_on {0..u} (\<lambda>t. Y t w)"
+    show "continuous_on {0..u} (\<lambda>t. Y (min t u) w)"
+      by (rule continuous_on_cong[of "{0..u}" "{0..u}" "\<lambda>t. Y (min t u) w" "\<lambda>t. Y t w",
+            THEN iffD2]) (use c u0 in \<open>auto simp: min_def\<close>)
+  qed
+  interpret d: horizon_sq_int_martingale M F ?Z u
+    by (intro horizon_sq_int_martingale.intro mZ horizon_sq_int_martingale_axioms.intro u P)
+      (use Zslice in \<open>simp add: ito_L2_space_iff\<close>)
+  have dom: "AE w in M. \<forall>t\<in>{0..u}. \<bar>Y t w\<bar> \<le> d.Dsup w"
+    using d.Dsup_dominates[OF Zcont] by eventually_elim (auto simp: min_def)
+  have sup: "AE w in M. d.Dsup w = (SUP t\<in>{0..u}. \<bar>Y t w\<bar>)"
+    using dom d.Dsup_eq_AE
+  proof eventually_elim
+    fix w assume dom: "\<forall>t\<in>{0..u}. \<bar>Y t w\<bar> \<le> d.Dsup w"
+      and eq: "ennreal (d.Dsup w) = d.esup w"
+    let ?S = "(SUP t\<in>{0..u}. \<bar>Y t w\<bar>)"
+    have ub: "bdd_above ((\<lambda>t. \<bar>Y t w\<bar>) ` {0..u})" using dom by (auto intro: bdd_aboveI)
+    have S: "\<bar>Y t w\<bar> \<le> ?S" if "t \<in> {0..u}" for t by (rule cSUP_upper[OF that ub])
+    have S0: "0 \<le> ?S" using S[of 0] u0 by auto
+    have "d.esup w \<le> ennreal ?S"
+      unfolding d.esup_def
+    proof (intro SUP_least ennreal_leI)
+      fix n
+      obtain k where k: "k \<le> 2 ^ n" "d.gsup n w = \<bar>?Z (d.dy n k) w\<bar>"
+        unfolding d.gsup_def using maxabs_attained
+          [where Y="\<lambda>k. ?Z (d.dy n k)" and n="2 ^ n" and \<omega>=w] by blast
+      have zk: "?Z (d.dy n k) w = Y (d.dy n k) w"
+      proof -
+        have m: "min (d.dy n k) u = d.dy n k" by (rule min.absorb1) (rule d.dy_le_u[OF k(1)])
+        show ?thesis by (simp add: m)
+      qed
+      show "d.gsup n w \<le> ?S" unfolding k(2) zk
+        by (rule S) (use d.dy_nonneg d.dy_le_u[OF k(1)] in auto)
+    qed
+    then have lo: "d.Dsup w \<le> ?S" unfolding eq[symmetric] using S0 by simp
+    have hi: "?S \<le> d.Dsup w" using dom u0 by (intro cSUP_least) auto
+    show "d.Dsup w = ?S" by (rule antisym[OF lo hi])
+  qed
+  have sq: "expectation (\<lambda>w. (d.Dsup w)^2) \<le> 4 * expectation (\<lambda>w. (Y u w)^2)"
+  proof -
+    have Zu: "(\<lambda>w. (?Z u w)^2) = (\<lambda>w. (Y u w)^2)" by (rule ext) simp
+    have "ennreal (expectation (\<lambda>w. (d.Dsup w)^2)) = (\<integral>\<^sup>+w. (d.esup w)^2 \<partial>M)"
+      unfolding nn_integral_eq_integral[OF d.Dsup_sq_integrable AE_I2[OF zero_le_power2], symmetric]
+      by (rule nn_integral_cong_AE) (use d.Dsup_eq_AE in
+        \<open>eventually_elim, simp add: ennreal_power[symmetric] d.Dsup_nonneg\<close>)
+    also have "\<dots> \<le> ennreal (4 * expectation (\<lambda>w. (Y u w)^2))"
+      using d.esup_sq_nn_integral_le Zu by simp
+    finally show ?thesis by (simp add: integral_nonneg)
+  qed
+  show thesis by (rule that[OF _ allI[OF d.Dsup_nonneg] dom sup sq])
+    (simp add: ito_L2_space_iff d.Dsup_sq_integrable)
+qed
+
 context ito_horizon
 begin
 
@@ -359,54 +476,8 @@ private lemma continuous_martingale_maximal:
     "AE w in M. \<forall>t\<in>{0..T}. \<bar>Y t w\<bar> \<le> D w"
     "AE w in M. D w = (SUP t\<in>{0..T}. \<bar>Y t w\<bar>)"
     "expectation (\<lambda>w. (D w)^2) \<le> 4 * expectation (\<lambda>w. (Y T w)^2)"
-proof (cases "T = 0")
-  case True
-  let ?D = "\<lambda>w. \<bar>Y 0 w\<bar>"
-  show thesis
-    by (rule that[of ?D]) (use Y(2)[OF order_refl, unfolded ito_L2_space_iff] True in
-      \<open>auto simp: ito_L2_space_iff intro!: AE_I2 integral_nonneg\<close>)
-next
-  case False
-  have T: "0 < T" using False horizon_nonnegative by simp
-  have P: "prob_space M" by unfold_locales
-  interpret d: horizon_sq_int_martingale M F Y T
-    by (intro horizon_sq_int_martingale.intro Y(1) horizon_sq_int_martingale_axioms.intro T P)
-      (use Y(2) in \<open>simp add: ito_L2_space_iff\<close>)
-  have dom: "AE w in M. \<forall>t\<in>{0..T}. \<bar>Y t w\<bar> \<le> d.Dsup w"
-    using d.Dsup_dominates[OF Y(3)] by eventually_elim auto
-  have sup: "AE w in M. d.Dsup w = (SUP t\<in>{0..T}. \<bar>Y t w\<bar>)"
-    using dom d.Dsup_eq_AE
-  proof eventually_elim
-    fix w assume dom: "\<forall>t\<in>{0..T}. \<bar>Y t w\<bar> \<le> d.Dsup w" and eq: "ennreal (d.Dsup w) = d.esup w"
-    let ?S = "(SUP t\<in>{0..T}. \<bar>Y t w\<bar>)"
-    have ub: "bdd_above ((\<lambda>t. \<bar>Y t w\<bar>) ` {0..T})" using dom by (auto intro: bdd_aboveI)
-    have S: "\<bar>Y t w\<bar> \<le> ?S" if "t \<in> {0..T}" for t by (rule cSUP_upper[OF that ub])
-    have S0: "0 \<le> ?S" using S[of 0] horizon_nonnegative by auto
-    have "d.esup w \<le> ennreal ?S"
-      unfolding d.esup_def
-    proof (intro SUP_least ennreal_leI)
-      fix n
-      obtain k where k: "k \<le> 2 ^ n" "d.gsup n w = \<bar>Y (d.dy n k) w\<bar>"
-        unfolding d.gsup_def using maxabs_attained[where Y="\<lambda>k. Y (d.dy n k)" and n="2 ^ n" and \<omega>=w] by blast
-      show "d.gsup n w \<le> ?S" unfolding k(2) by (rule S) (use d.dy_nonneg d.dy_le_u[OF k(1)] in auto)
-    qed
-    then have lo: "d.Dsup w \<le> ?S" unfolding eq[symmetric]
-      using S0 by simp
-    have hi: "?S \<le> d.Dsup w" using dom horizon_nonnegative by (intro cSUP_least) auto
-    show "d.Dsup w = ?S" by (rule antisym[OF lo hi])
-  qed
-  have sq: "expectation (\<lambda>w. (d.Dsup w)^2) \<le> 4 * expectation (\<lambda>w. (Y T w)^2)"
-  proof -
-    have "ennreal (expectation (\<lambda>w. (d.Dsup w)^2)) = (\<integral>\<^sup>+w. (d.esup w)^2 \<partial>M)"
-      unfolding nn_integral_eq_integral[OF d.Dsup_sq_integrable AE_I2[OF zero_le_power2], symmetric]
-      by (rule nn_integral_cong_AE) (use d.Dsup_eq_AE in
-        \<open>eventually_elim, simp add: ennreal_power[symmetric] d.Dsup_nonneg\<close>)
-    also have "\<dots> \<le> ennreal (4 * expectation (\<lambda>w. (Y T w)^2))" by (rule d.esup_sq_nn_integral_le)
-    finally show ?thesis by (simp add: integral_nonneg)
-  qed
-  show thesis by (rule that[OF _ allI[OF d.Dsup_nonneg] dom sup sq])
-    (simp add: ito_L2_space_iff d.Dsup_sq_integrable)
-qed
+  by (rule ito_continuous_martingale_maximal[OF horizon_nonnegative Y(1) _ Y(3)])
+    (use Y(2) in auto)
 
 lemma ito_grid_sum_maximal_distance:
   assumes g: "ito_energy_grid bs C" "ito_energy_grid ps B"
