@@ -3085,4 +3085,469 @@ qed
 
 end
 
+subsection \<open>Several orthogonal drivers\<close>
+
+text \<open>Helpers for the multi-driver formula: Stieltjes sums split over a finite sum of paths, and the
+  Riemann-sum approximation of a weighted integral against the driver @{term "X i"}.\<close>
+
+lemma capped_dyadic_stieltjes_sum_add_sum_paths:
+  assumes "finite S"
+  shows "capped_dyadic_stieltjes_sum T g (\<lambda>s. a + v s + (\<Sum>i\<in>S. u i s)) n t =
+    capped_dyadic_stieltjes_sum T g v n t + (\<Sum>i\<in>S. capped_dyadic_stieltjes_sum T g (u i) n t)"
+  unfolding capped_dyadic_stieltjes_sum_def Let_def
+  by (simp add: sum_distrib_left sum.distrib sum_subtractf algebra_simps sum.swap[of _ S])
+
+lemma (in ito_orthogonal_drivers) multi_integral_riemann_exists:
+  fixes i :: 'i and T B :: real and Hb Lb G :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes T: "0 \<le> T"
+    and H: "predictable_process M F 0 Hb"
+    and L2: "case_prod Hb \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    and L: "\<And>t. t \<in> {0..T} \<Longrightarrow> Lb t \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod Hb) t"
+    and Lc: "AE w in M. continuous_on {0..T} (\<lambda>t. Lb t w)"
+    and G: "adapted_on {0..T} F G borel" and Gc: "AE w in M. continuous_on {0..T} (\<lambda>u. G u w)"
+    and B: "0 \<le> B" and bound: "AE w in M. \<forall>t\<in>{0..T}. \<bar>G t w\<bar> \<le> B"
+  obtains P I D where
+    "predictable_process M F 0 P" "AE w in M. \<forall>t\<in>{0..T}. P t w = G t w"
+    "(\<lambda>z. case_prod P z * case_prod Hb z) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    "progressive_process M F 0 I" "I 0 = 0" "\<And>t. T \<le> t \<Longrightarrow> I t = I T"
+    "AE w in M. continuous_on {0..} (\<lambda>t. I t w)"
+    "\<And>t. t \<in> {0..T} \<Longrightarrow>
+      I t \<in> ito_horizon.ito_integral_at M F (X i) (A i) (\<lambda>z. case_prod P z * case_prod Hb z) t"
+    "\<And>n. D n \<in> ito_L2_space M"
+    "AE w in M. \<forall>n. \<forall>t\<in>{0..T}.
+      \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. G s w) (\<lambda>s. Lb s w) n t - I t w\<bar> \<le> D n w"
+    "(\<lambda>n. expectation (\<lambda>w. (D n w)^2)) \<longlonglongrightarrow> 0"
+proof -
+  interpret Hi: ito_horizon M F "X i" "A i" T
+    by (intro ito_horizon.intro driver ito_horizon_axioms.intro T)
+  show thesis
+    apply (rule Hi.integral_riemann_exists[OF H L2 L Lc G Gc B bound])
+    apply assumption
+    apply (rule that)
+    apply assumption+
+    done
+qed
+
+text \<open>MD.3 for a finite set @{term S} of orthogonal drivers: the state is
+  @{text "Y = y + V + (\<Sum>i\<in>S. J i)"}, each coordinate of @{term "J i"} the integral of the matching
+  coordinate of @{term "H i"} against the driver @{term "X i"} with its own bracket @{term "A i"}.
+  The quadratic term is the sum over the drivers of the second derivative in the direction of
+  @{term "H i"} against the bracket of @{term "X i"}; the cross terms vanish
+  (@{text md_state_weighted_cross_qvar_AE_refine}).\<close>
+
+theorem (in ito_orthogonal_drivers) md_multi_ito_formula_finite:
+  fixes S :: "'i set" and T :: real
+    and f ft :: "real \<Rightarrow> 'v::euclidean_space \<Rightarrow> real" and Df :: "real \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow>\<^sub>L real"
+    and D2f :: "real \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow>\<^sub>L 'v \<Rightarrow>\<^sub>L real"
+    and y :: "'a \<Rightarrow> 'v" and V Y :: "real \<Rightarrow> 'a \<Rightarrow> 'v" and H J :: "'i \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v"
+  defines "Y \<equiv> \<lambda>s w. y w + V s w + (\<Sum>i\<in>S. J i s w)"
+  assumes S: "finite S" and T: "0 \<le> T"
+    and H: "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> predictable_process M F 0 (\<lambda>s w. H i s w \<bullet> b)"
+    and L2: "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow>
+      (\<lambda>(s, w). H i s w \<bullet> b) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    and J: "\<And>i b t. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+      (\<lambda>w. J i t w \<bullet> b) \<in> ito_horizon.ito_integral_at M F (X i) (A i) (\<lambda>(s, w). H i s w \<bullet> b) t"
+    and Ja: "\<And>i. i \<in> S \<Longrightarrow> adapted_on {0..T} F (J i) borel"
+    and Jc: "\<And>i. i \<in> S \<Longrightarrow> AE w in M. continuous_on {0..T} (\<lambda>t. J i t w)"
+    and y: "y \<in> borel_measurable (F 0)" and V: "adapted_on {0..T} F V borel"
+    and paths: "AE w in M. continuous_on {0..T} (\<lambda>s. V s w) \<and>
+      (\<forall>b\<in>Basis. ito_bounded_variation (\<lambda>s. V s w \<bullet> b) T)"
+    and dt: "\<And>s x. s \<in> {0..T} \<Longrightarrow> ((\<lambda>u. f u x) has_real_derivative ft s x) (at s)"
+    and dx: "\<And>s x. s \<in> {0..T} \<Longrightarrow> (f s has_derivative blinfun_apply (Df s x)) (at x)"
+    and dxx: "\<And>s x. s \<in> {0..T} \<Longrightarrow> (Df s has_derivative blinfun_apply (D2f s x)) (at x)"
+    and ct: "\<And>K. compact K \<Longrightarrow> continuous_on ({0..T} \<times> K) (case_prod ft)"
+    and cx: "\<And>K. compact K \<Longrightarrow> continuous_on ({0..T} \<times> K) (case_prod Df)"
+    and cxx: "\<And>K. compact K \<Longrightarrow> continuous_on ({0..T} \<times> K) (case_prod D2f)"
+    and bound: "\<exists>B\<ge>0. AE w in M. \<forall>s\<in>{0..T}. norm (Df s (Y s w)) \<le> B"
+  obtains Q I where
+    "\<And>i. i \<in> S \<Longrightarrow> predictable_process M F 0 (Q i)"
+    "\<And>i. i \<in> S \<Longrightarrow> AE w in M. \<forall>s\<in>{0..T}. Q i s w = Df s (Y s w) (H i s w)"
+    "\<And>i. i \<in> S \<Longrightarrow> case_prod (Q i) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    "\<And>i. i \<in> S \<Longrightarrow> progressive_process M F 0 (I i)"
+    "\<And>i. i \<in> S \<Longrightarrow> I i 0 = 0"
+    "\<And>i t. i \<in> S \<Longrightarrow> T \<le> t \<Longrightarrow> I i t = I i T"
+    "\<And>i. i \<in> S \<Longrightarrow> AE w in M. continuous_on {0..} (\<lambda>t. I i t w)"
+    "\<And>i t. i \<in> S \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+      I i t \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (Q i)) t"
+    "AE w in M. \<forall>t\<in>{0..T}. f t (Y t w) - f 0 (Y 0 w) =
+        (LINT s:{0<..t}|lborel. ft s (Y s w)) +
+        (\<Sum>b\<in>Basis. signed_stieltjes_integral T (\<lambda>s. Df s (Y s w) b) (\<lambda>s. V s w \<bullet> b) t) +
+        (\<Sum>i\<in>S. I i t w) +
+        (\<Sum>i\<in>S. LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+          D2f s (Y s w) (H i s w) (H i s w)) / 2"
+proof -
+  let ?w = "\<lambda>b s w. Df s (Y s w) b"
+  let ?g = "\<lambda>b c s w. D2f s (Y s w) b c"
+  \<comment> \<open>Measurability and continuity of the state and the weights.\<close>
+  have Ym: "Y s \<in> borel_measurable (F s)" if s: "s \<in> {0..T}" for s
+    unfolding Y_def using s
+    by (intro borel_measurable_add measurable_F_mono[OF _ y] adapted_onD[OF V s] borel_measurable_sum)
+      (auto intro: adapted_onD[OF Ja])
+  have Jall: "AE w in M. \<forall>i\<in>S. continuous_on {0..T} (\<lambda>t. J i t w)"
+    by (rule AE_finite_allI[OF S]) (rule Jc)
+  have Yc: "AE w in M. continuous_on {0..T} (\<lambda>s. Y s w)"
+    using paths Jall by eventually_elim (unfold Y_def, intro continuous_intros continuous_on_sum, auto)
+  have cxw: "continuous_on UNIV (\<lambda>x. Df s x b)" if s: "s \<in> {0..T}" for s b
+    by (intro continuous_at_imp_continuous_on ballI continuous_intros has_derivative_continuous[OF dxx[OF s]])
+  have wa: "adapted_on {0..T} F (?w b) borel" for b
+    unfolding adapted_on_def by (intro ballI borel_measurable_continuous_on[OF cxw Ym])
+  have Dc: "continuous_on {0..T} (\<lambda>s. Df s (Y s w)) \<and> continuous_on {0..T} (\<lambda>s. D2f s (Y s w))"
+    if c: "continuous_on {0..T} (\<lambda>s. Y s w)" for w
+  proof -
+    obtain R where R: "(\<lambda>s. Y s w) ` {0..T} \<subseteq> cball 0 R" by (rule continuous_path_cball[OF c])
+    show ?thesis
+      by (intro conjI continuous_on_path_weight[OF c R] cx cxx compact_cball)
+  qed
+  have wc: "AE w in M. continuous_on {0..T} (\<lambda>s. ?w b s w)" for b
+    using Yc by eventually_elim (intro blinfun.continuous_on continuous_on_const Dc[THEN conjunct1])
+  have gc: "AE w in M. continuous_on {0..T} (\<lambda>s. ?g b c s w)" for b c
+    using Yc by eventually_elim (intro blinfun.continuous_on continuous_on_const Dc[THEN conjunct2])
+  obtain B where B: "0 \<le> B" and Bd: "AE w in M. \<forall>s\<in>{0..T}. norm (Df s (Y s w)) \<le> B"
+    using bound by blast
+  have wb: "AE w in M. \<forall>s\<in>{0..T}. \<bar>?w b s w\<bar> \<le> B" if b: "b \<in> Basis" for b
+    using Bd
+  proof eventually_elim
+    fix w assume "\<forall>s\<in>{0..T}. norm (Df s (Y s w)) \<le> B"
+    then show "\<forall>s\<in>{0..T}. \<bar>?w b s w\<bar> \<le> B"
+      using norm_blinfun[of "Df _ (Y _ w)" b] norm_Basis[OF b] by (auto intro: order_trans)
+  qed
+  \<comment> \<open>Riemann sums of the first-order weights against each driver coordinate.\<close>
+  define PR where "PR = (\<lambda>i b PID.
+      predictable_process M F 0 (fst PID) \<and> (AE w in M. \<forall>t\<in>{0..T}. fst PID t w = ?w b t w) \<and>
+      (\<lambda>z. case_prod (fst PID) z * (case z of (s, w) \<Rightarrow> H i s w \<bullet> b))
+        \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T) \<and>
+      progressive_process M F 0 (fst (snd PID)) \<and> fst (snd PID) 0 = 0 \<and>
+      (\<forall>t\<ge>T. fst (snd PID) t = fst (snd PID) T) \<and>
+      (AE w in M. continuous_on {0..} (\<lambda>t. fst (snd PID) t w)) \<and>
+      (\<forall>t\<in>{0..T}. fst (snd PID) t \<in> ito_horizon.ito_integral_at M F (X i) (A i)
+        (\<lambda>z. case_prod (fst PID) z * (case z of (s, w) \<Rightarrow> H i s w \<bullet> b)) t) \<and>
+      (\<forall>n. snd (snd PID) n \<in> ito_L2_space M) \<and>
+      (AE w in M. \<forall>n. \<forall>t\<in>{0..T}.
+        \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. ?w b s w) (\<lambda>s. J i s w \<bullet> b) n t - fst (snd PID) t w\<bar>
+          \<le> snd (snd PID) n w) \<and>
+      (\<lambda>n. expectation (\<lambda>w. (snd (snd PID) n w)^2)) \<longlonglongrightarrow> 0)"
+  have PRex: "\<exists>PID. PR i b PID" if i: "i \<in> S" and b: "b \<in> Basis" for i b
+  proof -
+    have Jbc: "AE w in M. continuous_on {0..T} (\<lambda>t. J i t w \<bullet> b)"
+      using Jc[OF i] by eventually_elim (intro continuous_intros)
+    obtain P Ik D where p1: "predictable_process M F 0 P" and p2: "AE w in M. \<forall>t\<in>{0..T}. P t w = ?w b t w"
+      and p3: "(\<lambda>z. case_prod P z * (case z of (s, w) \<Rightarrow> H i s w \<bullet> b))
+        \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+      and p4: "progressive_process M F 0 Ik" "Ik 0 = 0" "\<And>t. T \<le> t \<Longrightarrow> Ik t = Ik T"
+      and p5: "AE w in M. continuous_on {0..} (\<lambda>t. Ik t w)"
+      and p6: "\<And>t. t \<in> {0..T} \<Longrightarrow> Ik t \<in> ito_horizon.ito_integral_at M F (X i) (A i)
+        (\<lambda>z. case_prod P z * (case z of (s, w) \<Rightarrow> H i s w \<bullet> b)) t"
+      and p7: "\<And>n. D n \<in> ito_L2_space M"
+      and p8: "AE w in M. \<forall>n. \<forall>t\<in>{0..T}.
+        \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. ?w b s w) (\<lambda>s. J i s w \<bullet> b) n t - Ik t w\<bar> \<le> D n w"
+      and p9: "(\<lambda>n. expectation (\<lambda>w. (D n w)^2)) \<longlonglongrightarrow> 0"
+      by (rule multi_integral_riemann_exists[OF T H[OF i b] L2[OF i b] J[OF i b] Jbc wa wc B wb[OF b]]) blast+
+    show ?thesis
+      unfolding PR_def by (rule exI[of _ "(P, Ik, D)"]) (simp only: fst_conv snd_conv; intro conjI allI impI ballI; blast intro: p1 p2 p3 p4 p5 p6 p7 p8 p9)
+  qed
+  have "\<forall>k\<in>S \<times> Basis. \<exists>PID. PR (fst k) (snd k) PID"
+    using PRex by auto
+  from bchoice[OF this] obtain PIDk where PIDk: "\<forall>k\<in>S \<times> Basis. PR (fst k) (snd k) (PIDk k)" ..
+  define PID where "PID = (\<lambda>i b. PIDk (i, b))"
+  have PIDpr: "PR i b (PID i b)" if "i \<in> S" "b \<in> Basis" for i b
+    using PIDk that unfolding PID_def by auto
+  let ?P = "\<lambda>i b. fst (PID i b)"
+  let ?Ik = "\<lambda>i b. fst (snd (PID i b))"
+  let ?Dn = "\<lambda>i b. snd (snd (PID i b))"
+  have PID: "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> predictable_process M F 0 (?P i b)"
+      "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..T}. ?P i b t w = ?w b t w"
+      "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> (\<lambda>z. case_prod (?P i b) z * (case z of (s, w) \<Rightarrow> H i s w \<bullet> b))
+        \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+      "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> progressive_process M F 0 (?Ik i b)"
+      "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> ?Ik i b 0 = 0"
+      "\<And>i b t. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> T \<le> t \<Longrightarrow> ?Ik i b t = ?Ik i b T"
+      "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> AE w in M. continuous_on {0..} (\<lambda>t. ?Ik i b t w)"
+      "\<And>i b t. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow> ?Ik i b t \<in> ito_horizon.ito_integral_at M F (X i) (A i)
+        (\<lambda>z. case_prod (?P i b) z * (case z of (s, w) \<Rightarrow> H i s w \<bullet> b)) t"
+      "\<And>i b n. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> ?Dn i b n \<in> ito_L2_space M"
+      "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> AE w in M. \<forall>n. \<forall>t\<in>{0..T}.
+        \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. ?w b s w) (\<lambda>s. J i s w \<bullet> b) n t - ?Ik i b t w\<bar> \<le> ?Dn i b n w"
+      "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> (\<lambda>n. expectation (\<lambda>w. (?Dn i b n w)^2)) \<longlonglongrightarrow> 0"
+    using PIDpr unfolding PR_def by blast+
+  \<comment> \<open>One subsequence for all Riemann error terms.\<close>
+  obtain r where r: "strict_mono r"
+    and rD: "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> AE w in M. (\<lambda>j. ?Dn i b (r j) w) \<longlonglongrightarrow> 0"
+  proof (rule finite_subseq_refine[of "S \<times> Basis" "\<lambda>k r. AE w in M. (\<lambda>j. ?Dn (fst k) (snd k) (r j) w) \<longlonglongrightarrow> 0"])
+    show "finite (S \<times> (Basis :: 'v set))" using S by simp
+  next
+    fix k :: "'i \<times> 'v" and r :: "nat \<Rightarrow> nat" assume k: "k \<in> S \<times> Basis" and r: "strict_mono r"
+    obtain i b where kk: "k = (i, b)" "i \<in> S" "b \<in> Basis" using k by (cases k) auto
+    obtain q where "strict_mono q" "AE w in M. (\<lambda>j. ?Dn i b (r (q j)) w) \<longlonglongrightarrow> 0"
+      by (rule L2_tendsto_AE_refine[OF PID(9)[OF kk(2,3)] PID(11)[OF kk(2,3)] r]) blast
+    then show "\<exists>q::nat \<Rightarrow> nat. strict_mono q \<and> (AE w in M. (\<lambda>j. ?Dn (fst k) (snd k) ((r \<circ> q) j) w) \<longlonglongrightarrow> 0)"
+      using kk by (intro exI[of _ q]) (simp add: comp_def)
+  next
+    fix k :: "'i \<times> 'v" and r q :: "nat \<Rightarrow> nat" assume k: "k \<in> S \<times> Basis"
+      and P: "AE w in M. (\<lambda>j. ?Dn (fst k) (snd k) (r j) w) \<longlonglongrightarrow> 0" and q: "strict_mono q"
+    from P show "AE w in M. (\<lambda>j. ?Dn (fst k) (snd k) ((r \<circ> q) j) w) \<longlonglongrightarrow> 0"
+      by (elim AE_mp, intro AE_I2 impI) (simp add: comp_def, rule LIMSEQ_subseq_LIMSEQ[OF _ q, unfolded comp_def])
+  next
+    fix r :: "nat \<Rightarrow> nat" assume "strict_mono r" "\<And>k. k \<in> S \<times> Basis \<Longrightarrow> AE w in M. (\<lambda>j. ?Dn (fst k) (snd k) (r j) w) \<longlonglongrightarrow> 0"
+    then show thesis by (intro that) auto
+  qed
+    \<comment> \<open>Cross brackets: the quadratic sums of the state along a further subsequence.\<close>
+  have coord: "AE w in M. \<forall>b\<in>Basis. \<forall>s\<in>{0..T}.
+      Y s w \<bullet> b = y w \<bullet> b + V s w \<bullet> b + (\<Sum>i\<in>S. J i s w \<bullet> b)"
+    by (simp add: Y_def inner_add_left inner_sum_left)
+  have Jb: "AE w in M. continuous_on {0..T} (\<lambda>s. J i s w \<bullet> b)" if i: "i \<in> S" for i b
+    using Jc[OF i] by eventually_elim (intro continuous_intros)
+  obtain q where q: "strict_mono q"
+    and cross: "AE w in M.
+      (\<exists>B. \<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}.
+        md_capped_qvar T (\<lambda>s. Y s w) (r (q j)) t \<le> B) \<and>
+      (\<forall>b\<in>Basis. \<forall>c\<in>Basis.
+        (\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+          (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+          (\<lambda>s. ?g b c s w * (H i s w \<bullet> b) * (H i s w \<bullet> c))) \<and>
+        uniform_limit {0..T}
+          (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. Y s w \<bullet> b) (\<lambda>s w. Y s w \<bullet> c)
+            T (?g b c) (r (q j)) t w)
+          (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            ?g b c s w * (H i s w \<bullet> b) * (H i s w \<bullet> c))) sequentially)"
+    by (rule md_state_weighted_cross_qvar_AE_refine[where H="\<lambda>i b s w. H i s w \<bullet> b"
+          and J="\<lambda>i b s w. J i s w \<bullet> b" and G="\<lambda>b c s w. D2f s (Y s w) b c" and Y=Y and V=V and y=y,
+          OF S T r H L2 J Jb paths coord gc]) blast
+  have rq: "strict_mono (\<lambda>j. r (q j))" using r q by (simp add: strict_mono_def)
+  have rDq: "AE w in M. \<forall>i\<in>S. \<forall>b\<in>Basis. (\<lambda>j. ?Dn i b (r (q j)) w) \<longlonglongrightarrow> 0"
+  proof (rule AE_finite_allI[OF S])
+    fix i assume i: "i \<in> S"
+    show "AE w in M. \<forall>b\<in>Basis. (\<lambda>j. ?Dn i b (r (q j)) w) \<longlonglongrightarrow> 0"
+    proof (rule AE_finite_allI[OF finite_Basis])
+      fix b :: 'v assume b: "b \<in> Basis"
+      show "AE w in M. (\<lambda>j. ?Dn i b (r (q j)) w) \<longlonglongrightarrow> 0"
+        using rD[OF i b] by eventually_elim (rule LIMSEQ_subseq_LIMSEQ[OF _ q, unfolded comp_def])
+    qed
+  qed
+  have RBall: "AE w in M. \<forall>i\<in>S. \<forall>b\<in>Basis. \<forall>n. \<forall>t\<in>{0..T}.
+      \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. ?w b s w) (\<lambda>s. J i s w \<bullet> b) n t - ?Ik i b t w\<bar> \<le> ?Dn i b n w"
+  proof (rule AE_finite_allI[OF S])
+    fix i assume i: "i \<in> S"
+    show "AE w in M. \<forall>b\<in>Basis. \<forall>n. \<forall>t\<in>{0..T}.
+      \<bar>capped_dyadic_stieltjes_sum T (\<lambda>s. ?w b s w) (\<lambda>s. J i s w \<bullet> b) n t - ?Ik i b t w\<bar> \<le> ?Dn i b n w"
+      by (rule AE_finite_allI[OF finite_Basis]) (rule PID(10)[OF i])
+  qed
+  have restrict: "uniform_limit {0..T} (\<lambda>j. h (r (q j))) l sequentially"
+    if "uniform_limit {0..T} h l sequentially" for h :: "nat \<Rightarrow> real \<Rightarrow> real" and l
+    by (rule uniform_limitI, rule eventually_subseq[OF rq], rule uniform_limitD[OF that])
+  have formula: "AE w in M. \<forall>t\<in>{0..T}. f t (Y t w) - f 0 (Y 0 w) =
+      (LINT s:{0<..t}|lborel. ft s (Y s w)) +
+      (\<Sum>b\<in>Basis. signed_stieltjes_integral T (\<lambda>s. Df s (Y s w) b) (\<lambda>s. V s w \<bullet> b) t) +
+      (\<Sum>i\<in>S. \<Sum>b\<in>Basis. ?Ik i b t w) +
+      (\<Sum>i\<in>S. LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+        D2f s (Y s w) (H i s w) (H i s w)) / 2"
+    using paths Yc cross RBall rDq
+  proof eventually_elim
+    case (elim w)
+    let ?wp = "\<lambda>b w s. Df s (Y s w) b"
+    let ?K = "\<lambda>i. ito_bracket_prefix.bracket_kernel M (A i) T w"
+    have Vc: "continuous_on {0..T} (\<lambda>s. V s w)" and BV: "\<And>b. b \<in> Basis \<Longrightarrow> ito_bounded_variation (\<lambda>s. V s w \<bullet> b) T"
+      using elim(1) by blast+
+    have Yc: "continuous_on {0..T} (\<lambda>s. Y s w)" by (rule elim(2))
+    obtain Bq where Bq: "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}. md_capped_qvar T (\<lambda>s. Y s w) (r (q j)) t \<le> Bq"
+      using conjunct1[OF elim(3)] by blast
+    have CRi: "\<And>b c i t. b \<in> Basis \<Longrightarrow> c \<in> Basis \<Longrightarrow> i \<in> S \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+        set_integrable (?K i) {0<..t} (\<lambda>s. ?g b c s w * (H i s w \<bullet> b) * (H i s w \<bullet> c))"
+      using conjunct2[OF elim(3)] by blast
+    have CRu: "\<And>b c. b \<in> Basis \<Longrightarrow> c \<in> Basis \<Longrightarrow> uniform_limit {0..T}
+          (\<lambda>j t. ito_weighted_cross_qvar (\<lambda>s w. Y s w \<bullet> b) (\<lambda>s w. Y s w \<bullet> c)
+            T (?g b c) (r (q j)) t w)
+          (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|?K i. ?g b c s w * (H i s w \<bullet> b) * (H i s w \<bullet> c))) sequentially"
+      using conjunct2[OF elim(3)] by blast
+    have RB: "\<And>i b n t. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+        \<bar>capped_dyadic_stieltjes_sum T (?wp b w) (\<lambda>s. J i s w \<bullet> b) n t - ?Ik i b t w\<bar> \<le> ?Dn i b n w"
+      using elim(4) by blast
+    have RD: "\<And>i b. i \<in> S \<Longrightarrow> b \<in> Basis \<Longrightarrow> (\<lambda>j. ?Dn i b (r (q j)) w) \<longlonglongrightarrow> 0"
+      using elim(5) by blast
+    obtain R where R: "(\<lambda>s. Y s w) ` {0..T} \<subseteq> cball 0 R" by (rule continuous_path_cball[OF Yc])
+    have DcY: "continuous_on {0..T} (\<lambda>s. Df s (Y s w))"
+      by (rule continuous_on_path_weight[OF Yc R cx[OF compact_cball]])
+    have wpc: "continuous_on {0..T} (?wp b w)" for b
+      by (intro blinfun.continuous_on continuous_on_const DcY)
+    have TL: "uniform_limit {0..T} (\<lambda>j. capped_dyadic_stieltjes_sum T (\<lambda>s. ft s (Y s w)) id (r (q j)))
+        (\<lambda>t. LINT s:{0<..t}|lborel. ft s (Y s w)) sequentially"
+      by (rule restrict, rule capped_dyadic_time_sum_limit[OF T],
+          rule continuous_on_path_weight[OF Yc R ct[OF compact_cball]])
+    have DL: "uniform_limit {0..T} (\<lambda>j. capped_dyadic_stieltjes_sum T (?wp b w) (\<lambda>s. V s w \<bullet> b) (r (q j)))
+        (signed_stieltjes_integral T (?wp b w) (\<lambda>s. V s w \<bullet> b)) sequentially" if b: "b \<in> Basis" for b
+      by (rule restrict, rule signed_stieltjes_integral_uniform[OF T wpc])
+        (intro continuous_intros Vc, rule BV[OF b])
+    have RL: "uniform_limit {0..T} (\<lambda>j. capped_dyadic_stieltjes_sum T (?wp b w) (\<lambda>s. J i s w \<bullet> b) (r (q j)))
+        (\<lambda>t. ?Ik i b t w) sequentially" if i: "i \<in> S" and b: "b \<in> Basis" for i b
+    proof (rule uniform_limitI)
+      fix e :: real assume e: "0 < e"
+      from order_tendstoD(2)[OF RD[OF i b] e]
+      show "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}.
+          dist (capped_dyadic_stieltjes_sum T (?wp b w) (\<lambda>s. J i s w \<bullet> b) (r (q j)) t) (?Ik i b t w) < e"
+        by eventually_elim (auto simp: dist_real_def intro: le_less_trans[OF RB[OF i b]])
+    qed
+    have RemL: "uniform_limit {0..T} (\<lambda>j t. md_taylor_remainder T (\<lambda>s. Y s w) f ft Df D2f (r (q j)) t) (\<lambda>_. 0) sequentially"
+      by (rule md_capped_taylor_remainder_uniform[OF T Yc R dt dx dxx ct[OF compact_cball]
+            cxx[OF compact_cball] rq Bq])
+    have Ycoord: "(\<lambda>s. Y s w \<bullet> b) = (\<lambda>s. y w \<bullet> b + V s w \<bullet> b + (\<Sum>i\<in>S. J i s w \<bullet> b))" for b
+      by (simp add: Y_def inner_add_left inner_sum_left fun_eq_iff)
+    show ?case
+    proof
+      fix t assume t: "t \<in> {0..T}"
+      let ?time = "\<lambda>j. capped_dyadic_stieltjes_sum T (\<lambda>s. ft s (Y s w)) id (r (q j)) t"
+      let ?drift = "\<lambda>j. \<Sum>b\<in>Basis. capped_dyadic_stieltjes_sum T (?wp b w) (\<lambda>s. V s w \<bullet> b) (r (q j)) t"
+      let ?mart = "\<lambda>j. \<Sum>i\<in>S. \<Sum>b\<in>Basis. capped_dyadic_stieltjes_sum T (?wp b w) (\<lambda>s. J i s w \<bullet> b) (r (q j)) t"
+      let ?quad = "\<lambda>j. \<Sum>b\<in>Basis. \<Sum>c\<in>Basis.
+        ito_weighted_cross_qvar (\<lambda>s w. Y s w \<bullet> b) (\<lambda>s w. Y s w \<bullet> c) T (?g b c) (r (q j)) t w"
+      let ?rem = "\<lambda>j. md_taylor_remainder T (\<lambda>s. Y s w) f ft Df D2f (r (q j)) t"
+      have eq: "?time j + (?drift j + ?mart j) + ?quad j / 2 + ?rem j = f t (Y t w) - f 0 (Y 0 w)" for j
+      proof -
+        have first: "(let c = (\<lambda>k::nat. min t (T * real k / 2^(r (q j)))) in
+            \<Sum>k<2^(r (q j)). Df (c k) (Y (c k) w) (Y (c (Suc k)) w - Y (c k) w)) = ?drift j + ?mart j"
+          unfolding md_capped_first_order_Basis[where t=t and T=T and n="r (q j)" and Y="\<lambda>s. Y s w" and Df=Df,
+            OF t[THEN atLeastAtMost_iff[THEN iffD1], THEN conjunct1]]
+          by (simp add: Ycoord capped_dyadic_stieltjes_sum_add_sum_paths[OF S] sum.distrib)
+            (rule sum.swap)
+        have second: "(let c = (\<lambda>k::nat. min t (T * real k / 2^(r (q j)))) in
+            \<Sum>k<2^(r (q j)). D2f (c k) (Y (c k) w) (Y (c (Suc k)) w - Y (c k) w) (Y (c (Suc k)) w - Y (c k) w)) = ?quad j"
+          by (rule trans[OF md_capped_second_order_Basis[where D2f=D2f and Y=Y and w=w and t=t and T=T and n="r (q j)"]])
+            (simp add: ito_weighted_cross_qvar_def sgn_bool_def)
+        show ?thesis
+          using md_capped_taylor_telescope[OF t, where f=f and Y="\<lambda>s. Y s w" and ft=ft and n="r (q j)" and Df=Df and D2f=D2f]
+          by (simp only: first second)
+      qed
+      have t_time: "?time \<longlonglongrightarrow> (LINT s:{0<..t}|lborel. ft s (Y s w))"
+        by (rule tendsto_uniform_limitI[OF TL t])
+      have t_drift: "?drift \<longlonglongrightarrow> (\<Sum>b\<in>Basis. signed_stieltjes_integral T (?wp b w) (\<lambda>s. V s w \<bullet> b) t)"
+        by (intro tendsto_sum tendsto_uniform_limitI[OF DL t]) simp
+      have t_mart: "?mart \<longlonglongrightarrow> (\<Sum>i\<in>S. \<Sum>b\<in>Basis. ?Ik i b t w)"
+        by (intro tendsto_sum tendsto_uniform_limitI[OF RL t]) simp_all
+      have t_quad: "?quad \<longlonglongrightarrow> (\<Sum>b\<in>Basis. \<Sum>c\<in>Basis. \<Sum>i\<in>S. LINT s:{0<..t}|?K i. ?g b c s w * (H i s w \<bullet> b) * (H i s w \<bullet> c))"
+        by (intro tendsto_sum tendsto_uniform_limitI[OF CRu t]) simp_all
+      have t_rem: "?rem \<longlonglongrightarrow> 0"
+        by (rule tendsto_uniform_limitI[OF RemL t])
+      have lim: "(\<lambda>j. ?time j + (?drift j + ?mart j) + ?quad j / 2 + ?rem j) \<longlonglongrightarrow>
+          (LINT s:{0<..t}|lborel. ft s (Y s w)) +
+          ((\<Sum>b\<in>Basis. signed_stieltjes_integral T (?wp b w) (\<lambda>s. V s w \<bullet> b) t) + (\<Sum>i\<in>S. \<Sum>b\<in>Basis. ?Ik i b t w)) +
+          (\<Sum>b\<in>Basis. \<Sum>c\<in>Basis. \<Sum>i\<in>S. LINT s:{0<..t}|?K i. ?g b c s w * (H i s w \<bullet> b) * (H i s w \<bullet> c)) / 2 + 0"
+        by (intro tendsto_add tendsto_divide tendsto_const t_time t_drift t_mart t_quad t_rem) simp
+      have quad: "(\<Sum>b\<in>Basis. \<Sum>c\<in>Basis. \<Sum>i\<in>S. LINT s:{0<..t}|?K i. ?g b c s w * (H i s w \<bullet> b) * (H i s w \<bullet> c)) =
+          (\<Sum>i\<in>S. LINT s:{0<..t}|?K i. D2f s (Y s w) (H i s w) (H i s w))"
+      proof -
+        let ?h = "\<lambda>i b c s. ?g b c s w * (H i s w \<bullet> b) * (H i s w \<bullet> c)"
+        have per: "(\<Sum>b\<in>Basis. \<Sum>c\<in>Basis. LINT s:{0<..t}|?K i. ?h i b c s) =
+            (LINT s:{0<..t}|?K i. D2f s (Y s w) (H i s w) (H i s w))" if i: "i \<in> S" for i
+        proof -
+          have inner: "set_integrable (?K i) {0<..t} (\<lambda>s. \<Sum>c\<in>Basis. ?h i b c s) \<and>
+              (\<Sum>c\<in>Basis. LINT s:{0<..t}|?K i. ?h i b c s) = (LINT s:{0<..t}|?K i. \<Sum>c\<in>Basis. ?h i b c s)"
+            if b: "b \<in> Basis" for b
+            using set_integral_finite_sum[OF finite_Basis, of "?K i" "{0<..t}" "?h i b"] CRi[OF b _ i t] by simp
+          have "(\<Sum>b\<in>Basis. \<Sum>c\<in>Basis. LINT s:{0<..t}|?K i. ?h i b c s) =
+              (LINT s:{0<..t}|?K i. \<Sum>b\<in>Basis. \<Sum>c\<in>Basis. ?h i b c s)"
+            using set_integral_finite_sum[OF finite_Basis, of "?K i" "{0<..t}" "\<lambda>b s. \<Sum>c\<in>Basis. ?h i b c s"]
+              inner by simp
+          also have "\<dots> = (LINT s:{0<..t}|?K i. D2f s (Y s w) (H i s w) (H i s w))"
+            by (subst (2) blinfun_bilinear_Basis) (simp add: ac_simps)
+          finally show ?thesis .
+        qed
+        have "(\<Sum>b\<in>Basis. \<Sum>c\<in>Basis. \<Sum>i\<in>S. LINT s:{0<..t}|?K i. ?h i b c s) =
+            (\<Sum>b\<in>Basis. \<Sum>i\<in>S. \<Sum>c\<in>Basis. LINT s:{0<..t}|?K i. ?h i b c s)"
+          by (intro sum.cong[OF refl]) (rule sum.swap)
+        also have "\<dots> = (\<Sum>i\<in>S. \<Sum>b\<in>Basis. \<Sum>c\<in>Basis. LINT s:{0<..t}|?K i. ?h i b c s)"
+          by (rule sum.swap)
+        also have "\<dots> = (\<Sum>i\<in>S. LINT s:{0<..t}|?K i. D2f s (Y s w) (H i s w) (H i s w))"
+          by (intro sum.cong[OF refl] per)
+        finally show ?thesis .
+      qed
+      show "f t (Y t w) - f 0 (Y 0 w) =
+        (LINT s:{0<..t}|lborel. ft s (Y s w)) +
+        (\<Sum>b\<in>Basis. signed_stieltjes_integral T (\<lambda>s. Df s (Y s w) b) (\<lambda>s. V s w \<bullet> b) t) +
+        (\<Sum>i\<in>S. \<Sum>b\<in>Basis. ?Ik i b t w) +
+        (\<Sum>i\<in>S. LINT s:{0<..t}|?K i. D2f s (Y s w) (H i s w) (H i s w)) / 2"
+        using LIMSEQ_unique[OF lim[unfolded eq] tendsto_const] by (simp add: quad)
+    qed
+  qed
+    \<comment> \<open>The stochastic terms: for each driver the sum of the coordinate integrals.\<close>
+  let ?Q = "\<lambda>i s w. \<Sum>b\<in>Basis. ?P i b s w * (H i s w \<bullet> b)"
+  let ?I = "\<lambda>i t w. \<Sum>b\<in>Basis. ?Ik i b t w"
+  let ?h = "\<lambda>i b z. case_prod (?P i b) z * (case z of (s, w) \<Rightarrow> H i s w \<bullet> b)"
+  have Qcase: "case_prod (?Q i) = (\<lambda>z. \<Sum>b\<in>Basis. ?h i b z)" for i
+    by (simp add: fun_eq_iff split_beta)
+  obtain b0 :: 'v where b0: "b0 \<in> Basis" using nonempty_Basis by blast
+  show thesis
+  proof (rule that[of ?Q ?I])
+    show "predictable_process M F 0 (?Q i)" if i: "i \<in> S" for i
+    proof -
+      have fm: "filtered_measure M F 0" by (rule progressive_process.axioms(1)[OF PID(4)[OF i b0]])
+      have "(\<lambda>z. \<Sum>b\<in>Basis. ?h i b z) \<in> borel_measurable afp.\<Sigma>\<^sub>P"
+      proof (intro borel_measurable_sum borel_measurable_times)
+        fix b :: 'v assume b: "b \<in> Basis"
+        show "case_prod (?P i b) \<in> borel_measurable afp.\<Sigma>\<^sub>P"
+          by (rule predictable_process.predictable[OF PID(1)[OF i b]])
+        show "(\<lambda>z. case z of (s, w) \<Rightarrow> H i s w \<bullet> b) \<in> borel_measurable afp.\<Sigma>\<^sub>P"
+          by (rule predictable_process.predictable[OF H[OF i b]])
+      qed
+      then show ?thesis unfolding Qcase[symmetric] by unfold_locales
+    qed
+    show "AE w in M. \<forall>s\<in>{0..T}. ?Q i s w = Df s (Y s w) (H i s w)" if i: "i \<in> S" for i
+    proof -
+      have "AE w in M. \<forall>b\<in>Basis. \<forall>t\<in>{0..T}. ?P i b t w = Df t (Y t w) b"
+        by (rule AE_finite_allI[OF finite_Basis]) (rule PID(2)[OF i])
+      then show ?thesis
+      proof eventually_elim
+        case (elim w)
+        show ?case
+        proof
+          fix s assume s: "s \<in> {0..T}"
+          have "?Q i s w = (\<Sum>b\<in>Basis. (H i s w \<bullet> b) * Df s (Y s w) b)"
+            by (intro sum.cong refl) (use elim s in auto)
+          also have "\<dots> = Df s (Y s w) (H i s w)" by (rule blinfun_linear_Basis[symmetric])
+          finally show "?Q i s w = Df s (Y s w) (H i s w)" .
+        qed
+      qed
+    qed
+    show "case_prod (?Q i) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)" if i: "i \<in> S" for i
+    proof -
+      interpret Hi: ito_horizon M F "X i" "A i" T
+        by (intro ito_horizon.intro driver ito_horizon_axioms.intro T)
+      show ?thesis
+        unfolding Qcase by (rule Hi.ito_integral_at_sum(1)[OF finite_Basis nonempty_Basis _ PID(3)[OF i] PID(8)[OF i]])
+          (use T in auto)
+    qed
+    show "progressive_process M F 0 (?I i)" if i: "i \<in> S" for i
+    proof (intro progressive_process.intro progressive_process_axioms.intro)
+      show "filtered_measure M F 0" by (rule progressive_process.axioms(1)[OF PID(4)[OF i b0]])
+      fix t :: real assume t: "0 \<le> t"
+      have "(\<lambda>p. \<Sum>b\<in>Basis. (\<lambda>(s, w). ?Ik i b s w) p) \<in>
+          borel_measurable (restrict_space borel {0..t} \<Otimes>\<^sub>M F t)"
+        by (intro borel_measurable_sum progressive_process.progressive[OF PID(4)[OF i]] t) assumption
+      then show "(\<lambda>(s, w). ?I i s w) \<in> borel_measurable (restrict_space borel {0..t} \<Otimes>\<^sub>M F t)"
+        by (simp add: case_prod_beta)
+    qed
+    show "?I i 0 = 0" if i: "i \<in> S" for i by (simp add: PID(5)[OF i] fun_eq_iff)
+    show "?I i t = ?I i T" if i: "i \<in> S" and tT: "T \<le> t" for i t
+      by (rule ext, rule sum.cong[OF refl]) (simp only: PID(6)[OF i _ tT])
+    show "AE w in M. continuous_on {0..} (\<lambda>t. ?I i t w)" if i: "i \<in> S" for i
+    proof -
+      have "AE w in M. \<forall>b\<in>Basis. continuous_on {0..} (\<lambda>t. ?Ik i b t w)"
+        by (rule AE_finite_allI[OF finite_Basis]) (rule PID(7)[OF i])
+      then show ?thesis by eventually_elim (intro continuous_on_sum, blast)
+    qed
+    show "?I i t \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (?Q i)) t"
+      if i: "i \<in> S" and t: "t \<in> {0..T}" for i t
+    proof -
+      interpret Hi: ito_horizon M F "X i" "A i" T
+        by (intro ito_horizon.intro driver ito_horizon_axioms.intro T)
+      show ?thesis
+        unfolding Qcase by (rule Hi.ito_integral_at_sum(2)[OF finite_Basis nonempty_Basis t PID(3)[OF i] PID(8)[OF i _ t]])
+    qed
+    show "AE w in M. \<forall>t\<in>{0..T}. f t (Y t w) - f 0 (Y 0 w) =
+        (LINT s:{0<..t}|lborel. ft s (Y s w)) +
+        (\<Sum>b\<in>Basis. signed_stieltjes_integral T (\<lambda>s. Df s (Y s w) b) (\<lambda>s. V s w \<bullet> b) t) +
+        (\<Sum>i\<in>S. ?I i t w) +
+        (\<Sum>i\<in>S. LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+          D2f s (Y s w) (H i s w) (H i s w)) / 2"
+      by (rule formula)
+  qed
+qed
+
 end
