@@ -1,5 +1,5 @@
 theory Ito_Multi_Formula
-  imports Ito_Vector_Integral
+  imports Ito_Vector_Integral Ito_Multi_Covariation
 begin
 
 section \<open>The multivariate Itô formula for one driver\<close>
