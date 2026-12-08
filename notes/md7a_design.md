@@ -415,7 +415,9 @@ Future implementation acceptance, all required:
   source passed Isabelle2025-2 IC2 with no errors or admissions. The private
   bound lives in an anonymous context nested inside `filtered_probability_space`.
   The theory is not registered in `ROOT` yet.
-- [ ] One-cell product equality and L¹ product convergence.
+- [x] One-cell product equality and L¹ product convergence, proved in the two
+  shared I/R lanes and verified in the integrated source by Isabelle2025-2 IC2
+  (zero errors or admissions).
 - [ ] Accumulator/refinement, grid product martingale and elementary isometry;
   product martingale closure under L² limits.
 - [ ] Actual §7 classes, regressions, `ROOT` registration and release build.
