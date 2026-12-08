@@ -547,6 +547,26 @@ witnesses merely to implement the event-encoded stop.
   `Doob_Inequality.horizon_sq_int_martingale.dy_floor_tendsto` all resolve (the
   definition is locale-qualified: plain `ito_cross_qvar_def` is not a fact
   name).
+- [x] Finite cross-qvar, landed verbatim from the independently replayed block
+  after `ito_driver_sum_diff_shared_bracket` and before the vector-isometry
+  context: `ito_cross_qvar_abs_sup_version` (theory level,
+  `filtered_probability_space`; the exact supremum of the cross-qvar processes
+  is a.s. realized by a measurable nonnegative sequence, and only adaptedness
+  plus a.s. continuity on `{0..T}` are premises -- no predictability and no
+  global product premise), `ito_cross_qvar_zero_of_product_martingale` (the
+  same realization derived from two drivers and the true product martingale)
+  and `ito_integral_cross_qvar_zero_uniform_in_probability` (the public
+  endpoint: premises exactly `i \<noteq> j`, `0 \<le> T`, each driver's own-clock
+  trace `ito_L2_space (ito_horizon.bracket_energy M F (A i) T)` and the reps'
+  adaptedness, freezing, actual prefix-class membership and a.s. continuity;
+  it derives the product martingale internally and returns the measurable
+  supremum plus convergence in probability). The inserted text is byte
+  identical to `/tmp/md7_qvar_three_lemmas.thy`
+  (sha256 `ebd61b64...6255063`, 366 ASCII lines, 0 raw non-ASCII) and the diff
+  over `2626586` is 367 additions, 0 deletions. No `md7_probe_unfold` scratch
+  lemma. Integrated source passed Isabelle2025-2 IC2 on server `ito_md7`
+  (`ok 141956ms`, terminal) with zero diagnostics and zero
+  `sorry`/`oops`; the printed signatures match the replayed statements.
 - [ ] Isabelle2026 release gate for this preparation: pending with the rest.
 
 ## MD.5 finite-prefix vector isometry checkpoint
