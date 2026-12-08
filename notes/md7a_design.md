@@ -528,3 +528,23 @@ witnesses merely to implement the event-encoded stop.
   replay.
 - [ ] Isabelle2026 release gate for §2: pending with the rest (safe host-memory
   window; no effective prover cap).
+
+## MD.7 §2 finite-qvar preparation
+
+- [x] Shared-bracket lemma `ito_driver_sum_diff_shared_bracket`
+  (`filtered_probability_space`): from the two drivers and the true product
+  martingale `(λt w. J t w * K t w)` both `J + K` and `J - K` are drivers, for
+  the literally same clock `λt w. B t w + D t w` and for both signs. It is
+  integrated verbatim from the independent replay and needs one new direct
+  import, `Ito_Covariation` (acyclic; `ROOT` has it at line 19, before
+  `Ito_Multi_Brownian` at line 44). No `ROOT` change. The integrated source
+  passed Isabelle2025-2 IC2 (`ok 64884ms`, terminal) with zero diagnostics and
+  zero admissions.
+- [x] Visibility of the finite-qvar context, checked in the cached state after
+  the check: `ito_horizon.ito_cross_qvar_def`,
+  `Ito_Covariation.ito_horizon.ito_cross_qvar_polarization`,
+  `Ito_Formula.capped_dyadic_qvar_continuous` and
+  `Doob_Inequality.horizon_sq_int_martingale.dy_floor_tendsto` all resolve (the
+  definition is locale-qualified: plain `ito_cross_qvar_def` is not a fact
+  name).
+- [ ] Isabelle2026 release gate for this preparation: pending with the rest.

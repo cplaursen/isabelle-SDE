@@ -1,5 +1,5 @@
 theory Ito_Multi_Covariation
-  imports Ito_Multi_Brownian
+  imports Ito_Multi_Brownian Ito_Covariation
 begin
 
 section \<open>Covariation of integrals against orthogonal drivers\<close>
@@ -2031,6 +2031,79 @@ proof -
         by (intro allI AE_I2 allI impI) simp
     qed
   qed
+qed
+
+text \<open>Both signs of a pair of drivers share one bracket: the sum and the
+  difference are drivers for the literal clock @{term "B + D"}, using the true
+  product martingale as the only cross premise.\<close>
+
+lemma (in filtered_probability_space) ito_driver_sum_diff_shared_bracket:
+  fixes J K B D :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes drvJ: "ito_driver M F J B" and drvK: "ito_driver M F K D"
+    and prod: "martingale M F 0 (\<lambda>t w. J t w * K t w)"
+  shows "ito_driver M F (\<lambda>t w. J t w + K t w) (\<lambda>t w. B t w + D t w)"
+    and "ito_driver M F (\<lambda>t w. J t w - K t w) (\<lambda>t w. B t w + D t w)"
+proof -
+  interpret JD: ito_driver M F J B by (rule drvJ)
+  interpret KD: ito_driver M F K D by (rule drvK)
+  interpret MJ: martingale M F 0 J by (rule JD.X_martingale)
+  interpret MK: martingale M F 0 K by (rule KD.X_martingale)
+  let ?S = "\<lambda>t w. J t w + K t w"
+  let ?R = "\<lambda>t w. J t w - K t w"
+  let ?C = "\<lambda>t w. B t w + D t w"
+  have L2J: "J t \<in> ito_L2_space M" if t: "0 \<le> t" for t
+    by (simp only: ito_L2_space_iff JD.X_square_integrable[OF t] MJ.random_variable[OF t] conjI)
+  have L2K: "K t \<in> ito_L2_space M" if t: "0 \<le> t" for t
+    by (simp only: ito_L2_space_iff KD.X_square_integrable[OF t] MK.random_variable[OF t] conjI)
+  have sqS: "integrable M (\<lambda>w. (?S t w)^2)" if t: "0 \<le> t" for t
+    using spaceN_add[OF L2J[OF t] L2K[OF t]] by (simp add: ito_L2_space_iff plus_fun_def)
+  have sqR: "integrable M (\<lambda>w. (?R t w)^2)" if t: "0 \<le> t" for t
+    using spaceN_diff[OF L2J[OF t] L2K[OF t]] by (simp add: ito_L2_space_iff minus_fun_def)
+  have contS: "AE w in M. continuous_on {0..} (\<lambda>t. ?S t w)"
+    using JD.X_continuous KD.X_continuous by eventually_elim (auto intro: continuous_on_add)
+  have contR: "AE w in M. continuous_on {0..} (\<lambda>t. ?R t w)"
+    using JD.X_continuous KD.X_continuous by eventually_elim (auto intro: continuous_on_diff)
+  have pred: "predictable_process M F 0 ?C"
+    by (rule predictable_process.add_predictable[OF JD.A_predictable KD.A_predictable])
+  have zeroC: "AE w in M. ?C 0 w = 0"
+    using JD.A_paths KD.A_paths by eventually_elim simp
+  have contC: "AE w in M. continuous_on {0..} (\<lambda>t. ?C t w)"
+    using JD.A_paths KD.A_paths by eventually_elim (auto intro: continuous_on_add)
+  have monoC: "AE w in M. \<forall>s t. 0 \<le> s \<longrightarrow> s \<le> t \<longrightarrow> ?C s w \<le> ?C t w"
+    using JD.A_paths KD.A_paths by eventually_elim (auto intro: add_mono)
+  have pathC: "AE w in M. ?C 0 w = 0 \<and> continuous_on {0..} (\<lambda>t. ?C t w) \<and>
+      (\<forall>s t. 0 \<le> s \<longrightarrow> s \<le> t \<longrightarrow> ?C s w \<le> ?C t w)"
+    using zeroC contC monoC by (simp only: AE_conj_iff)
+  have intC: "integrable M (?C t)" if t: "0 \<le> t" for t
+    by (rule Bochner_Integration.integrable_add[OF JD.A_integrable[OF t] KD.A_integrable[OF t]])
+  have mS: "martingale M F 0 ?S"
+    by (rule martingale.add[OF JD.X_martingale KD.X_martingale])
+  have mR: "martingale M F 0 ?R"
+    by (rule martingale.diff[OF JD.X_martingale KD.X_martingale])
+  have squares: "martingale M F 0 (\<lambda>t w. ((J t w)^2 - B t w) + ((K t w)^2 - D t w))"
+    by (rule martingale.add[OF JD.compensated_martingale KD.compensated_martingale])
+  have cross: "martingale M F 0 (\<lambda>t w. 2 * (J t w * K t w))"
+    by (rule martingale_scale[OF prod])
+  have compS: "martingale M F 0 (\<lambda>t w. (?S t w)^2 - ?C t w)"
+  proof -
+    have eq: "(?S t w)^2 - ?C t w =
+        ((J t w)^2 - B t w) + ((K t w)^2 - D t w) + 2 * (J t w * K t w)" for t w
+      by (simp add: power2_eq_square algebra_simps)
+    show ?thesis unfolding eq by (rule martingale.add[OF squares cross])
+  qed
+  have compR: "martingale M F 0 (\<lambda>t w. (?R t w)^2 - ?C t w)"
+  proof -
+    have eq: "(?R t w)^2 - ?C t w =
+        ((J t w)^2 - B t w) + ((K t w)^2 - D t w) - 2 * (J t w * K t w)" for t w
+      by (simp add: power2_eq_square algebra_simps)
+    show ?thesis unfolding eq by (rule martingale.diff[OF squares cross])
+  qed
+  show "ito_driver M F ?S ?C"
+    by (intro ito_driver.intro filtered_probability_space_axioms ito_driver_axioms.intro
+      mS sqS contS pred pathC intC compS)
+  show "ito_driver M F ?R ?C"
+    by (intro ito_driver.intro filtered_probability_space_axioms ito_driver_axioms.intro
+      mR sqR contR pred pathC intC compR)
 qed
 
 end
