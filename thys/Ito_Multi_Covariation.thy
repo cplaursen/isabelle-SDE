@@ -914,4 +914,257 @@ end
 
 end
 
+text \<open>The product of two integrals against distinct drivers is a martingale,
+  and at any prefix the two integrals are orthogonal with the expected square of
+  their sum equal to the sum of the two own-clock energies.\<close>
+
+context ito_orthogonal_drivers
+begin
+
+lemma ito_integral_process_distinct_drivers_product_martingale:
+  fixes H G :: "real × 'a ⇒ real"
+  assumes ij: "i ≠ j" and T: "0 ≤ T"
+    and H: "H ∈ ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    and G: "G ∈ ito_L2_space (ito_horizon.bracket_energy M F (A j) T)"
+    and J: "adapted F J borel" "⋀t. T ≤ t ⟹ J t = J T"
+      "⋀t. t ∈ {0..T} ⟹ J t ∈ ito_horizon.ito_integral_at M F (X i) (A i) H t"
+    and K: "adapted F K borel" "⋀t. T ≤ t ⟹ K t = K T"
+      "⋀t. t ∈ {0..T} ⟹ K t ∈ ito_horizon.ito_integral_at M F (X j) (A j) G t"
+  shows "martingale M F 0 (λt w. J t w * K t w)"
+proof -
+  interpret I: ito_horizon M F "X i" "A i" T
+    by (intro ito_horizon.intro[OF driver[of i]] ito_horizon_axioms.intro T)
+  interpret L: ito_horizon M F "X j" "A j" T
+    by (intro ito_horizon.intro[OF driver[of j]] ito_horizon_axioms.intro T)
+  obtain bs C where gC: "⋀n. I.ito_energy_grid (bs n) (C n)"
+    and aC: "(λn. ito_L2_dist I.bracket_energy (I.ito_grid_input (bs n) (C n)) H)
+      \<longlonglongrightarrow> 0"
+    by (rule I.ito_elementary_dense[OF H]) blast
+  obtain cs D where gD: "⋀n. L.ito_energy_grid (cs n) (D n)"
+    and aD: "(λn. ito_L2_dist L.bracket_energy (L.ito_grid_input (cs n) (D n)) G)
+      \<longlonglongrightarrow> 0"
+    by (rule L.ito_elementary_dense[OF G]) blast
+  have clsJ: "J u ∈ ito_L2_space M" if "u ∈ {0..T}" for u
+    using I.ito_integral_at_class[OF _ _ H, of u] that J(3)[OF that]
+    by (auto simp: ito_L2_class_def)
+  have clsK: "K u ∈ ito_L2_space M" if "u ∈ {0..T}" for u
+    using L.ito_integral_at_class[OF _ _ G, of u] that K(3)[OF that]
+    by (auto simp: ito_L2_class_def)
+  have L2J: "J u ∈ ito_L2_space M" if u: "0 ≤ u" for u
+  proof (cases "u ≤ T")
+    case True with u show ?thesis by (intro clsJ) simp
+  next
+    case False
+    then have Tu: "T ≤ u" by simp
+    show ?thesis unfolding J(2)[OF Tu] by (rule clsJ) (simp add: T)
+  qed
+  have L2K: "K u ∈ ito_L2_space M" if u: "0 ≤ u" for u
+  proof (cases "u ≤ T")
+    case True with u show ?thesis by (intro clsK) simp
+  next
+    case False
+    then have Tu: "T ≤ u" by simp
+    show ?thesis unfolding K(2)[OF Tu] by (rule clsK) (simp add: T)
+  qed
+  let ?U = "λn t w. ito_grid_sum (X i) 0 (bs n) (C n) t w"
+  let ?V = "λn t w. ito_grid_sum (X j) 0 (cs n) (D n) t w"
+  have approxU: "?U n t ∈ ito_L2_space M" if "0 ≤ t" for n t
+    using I.ito_grid_sum_process(4)[OF gC[of n] that] .
+  have approxV: "?V n t ∈ ito_L2_space M" if "0 ≤ t" for n t
+    using L.ito_grid_sum_process(4)[OF gD[of n] that] .
+  have conv_at: "(λn. ito_L2_dist M (?U n t) (J t)) \<longlonglongrightarrow> 0"
+    if t: "0 ≤ t" "t ≤ T" for t
+  proof -
+    have Ju: "J t ∈ I.ito_integral_at H t" using t J(3) by auto
+    have b: "ito_L2_dist M (?U n t) (J t) ≤
+        ito_L2_dist I.bracket_energy (I.ito_grid_input (bs n) (C n)) H" for n
+      using I.ito_grid_sum_fixed_time_L2[OF t(1) t(2) H gC[of n] Ju] .
+    show ?thesis
+    proof (rule tendsto_sandwich[where f="λ_::nat. 0"
+        and h="λn. ito_L2_dist I.bracket_energy (I.ito_grid_input (bs n) (C n)) H"])
+      show "\<forall>\<^sub>F n in sequentially. (0::real) ≤ ito_L2_dist M (?U n t) (J t)"
+        by (intro eventuallyI) simp
+      show "\<forall>\<^sub>F n in sequentially. ito_L2_dist M (?U n t) (J t) ≤
+          ito_L2_dist I.bracket_energy (I.ito_grid_input (bs n) (C n)) H"
+        by (intro eventuallyI b)
+      show "(λ_::nat. (0::real)) \<longlonglongrightarrow> 0" by (rule tendsto_const)
+      show "(λn. ito_L2_dist I.bracket_energy (I.ito_grid_input (bs n) (C n)) H)
+        \<longlonglongrightarrow> 0"
+        by (rule aC)
+    qed
+  qed
+  have convK_at: "(λn. ito_L2_dist M (?V n t) (K t)) \<longlonglongrightarrow> 0"
+    if t: "0 ≤ t" "t ≤ T" for t
+  proof -
+    have Ku: "K t ∈ L.ito_integral_at G t" using t K(3) by auto
+    have b: "ito_L2_dist M (?V n t) (K t) ≤
+        ito_L2_dist L.bracket_energy (L.ito_grid_input (cs n) (D n)) G" for n
+      using L.ito_grid_sum_fixed_time_L2[OF t(1) t(2) G gD[of n] Ku] .
+    show ?thesis
+    proof (rule tendsto_sandwich[where f="λ_::nat. 0"
+        and h="λn. ito_L2_dist L.bracket_energy (L.ito_grid_input (cs n) (D n)) G"])
+      show "\<forall>\<^sub>F n in sequentially. (0::real) ≤ ito_L2_dist M (?V n t) (K t)"
+        by (intro eventuallyI) simp
+      show "\<forall>\<^sub>F n in sequentially. ito_L2_dist M (?V n t) (K t) ≤
+          ito_L2_dist L.bracket_energy (L.ito_grid_input (cs n) (D n)) G"
+        by (intro eventuallyI b)
+      show "(λ_::nat. (0::real)) \<longlonglongrightarrow> 0" by (rule tendsto_const)
+      show "(λn. ito_L2_dist L.bracket_energy (L.ito_grid_input (cs n) (D n)) G)
+        \<longlonglongrightarrow> 0"
+        by (rule aD)
+    qed
+  qed
+  have convU: "(λn. ito_L2_dist M (?U n u) (J u)) \<longlonglongrightarrow> 0" if u: "0 ≤ u" for u
+  proof (cases "u ≤ T")
+    case True with u show ?thesis by (intro conv_at) simp
+  next
+    case False
+    then have Tu: "T ≤ u" by simp
+    have eq: "ito_L2_dist M (?U n u) (J u) = ito_L2_dist M (?U n T) (J T)" for n
+      unfolding J(2)[OF Tu] I.ito_grid_sum_process(2)[OF gC[of n] Tu] ..
+    show ?thesis unfolding eq by (intro conv_at) (simp_all add: T)
+  qed
+  have convK: "(λn. ito_L2_dist M (?V n u) (K u)) \<longlonglongrightarrow> 0" if u: "0 ≤ u" for u
+  proof (cases "u ≤ T")
+    case True with u show ?thesis by (intro convK_at) simp
+  next
+    case False
+    then have Tu: "T ≤ u" by simp
+    have eq: "ito_L2_dist M (?V n u) (K u) = ito_L2_dist M (?V n T) (K T)" for n
+      unfolding K(2)[OF Tu] L.ito_grid_sum_process(2)[OF gD[of n] Tu] ..
+    show ?thesis unfolding eq by (intro convK_at) (simp_all add: T)
+  qed
+  have prod: "martingale M F 0 (λt w. ?U n t w * ?V n t w)" for n
+    by (rule ito_grid_distinct_drivers_product_martingale[OF ij T gC[of n] gD[of n]])
+  show ?thesis
+    by (rule ito_product_martingale_L2_limit
+      [OF J(1) K(1) L2J L2K approxU approxV convU convK prod])
+qed
+
+lemma ito_integral_at_distinct_drivers_orthogonal:
+  fixes H G :: "real × 'a ⇒ real"
+  assumes ij: "i ≠ j" and T: "0 ≤ T" and t: "t ∈ {0..T}"
+    and H: "H ∈ ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    and G: "G ∈ ito_L2_space (ito_horizon.bracket_energy M F (A j) T)"
+    and U: "U ∈ ito_horizon.ito_integral_at M F (X i) (A i) H t"
+    and V: "V ∈ ito_horizon.ito_integral_at M F (X j) (A j) G t"
+  shows "integrable M (λw. U w * V w)"
+    and "expectation (λw. U w * V w) = 0"
+    and "expectation (λw. (U w + V w)^2) =
+      integral\<^sup>L (ito_horizon.bracket_energy M F (A i) t) (λz. (H z)^2) +
+      integral\<^sup>L (ito_horizon.bracket_energy M F (A j) t) (λz. (G z)^2)"
+proof -
+  have t0: "0 ≤ t" using t by simp
+  have tT2: "t ≤ T" using t by simp
+  interpret I: ito_horizon M F "X i" "A i" T
+    by (intro ito_horizon.intro[OF driver[of i]] ito_horizon_axioms.intro T)
+  interpret L: ito_horizon M F "X j" "A j" T
+    by (intro ito_horizon.intro[OF driver[of j]] ito_horizon_axioms.intro T)
+  interpret It: ito_horizon M F "X i" "A i" t
+    by (intro ito_horizon.intro[OF driver[of i]] ito_horizon_axioms.intro t0)
+  interpret Lt: ito_horizon M F "X j" "A j" t
+    by (intro ito_horizon.intro[OF driver[of j]] ito_horizon_axioms.intro t0)
+  have Ht: "H ∈ ito_L2_space It.bracket_energy" using I.horizon_input_L2[OF t0 tT2 H] .
+  have Gt: "G ∈ ito_L2_space Lt.bracket_energy" using L.horizon_input_L2[OF t0 tT2 G] .
+  have clsU: "U ∈ ito_L2_space M"
+    using U unfolding It.ito_terminal_integral_rep[OF Ht] It.ito_terminal_approx_def by blast
+  have clsV: "V ∈ ito_L2_space M"
+    using V unfolding Lt.ito_terminal_integral_rep[OF Gt] Lt.ito_terminal_approx_def by blast
+  have sqU: "integrable M (λw. (U w)^2)" using clsU unfolding ito_L2_space_iff by blast
+  have sqV: "integrable M (λw. (V w)^2)" using clsV unfolding ito_L2_space_iff by blast
+  have mU: "U ∈ borel_measurable M" using clsU unfolding ito_L2_space_iff by blast
+  have mV: "V ∈ borel_measurable M" using clsV unfolding ito_L2_space_iff by blast
+  have intUV: "integrable M (λw. U w * V w)"
+    by (rule integrable_real_product_of_squares) (simp_all add: sqU sqV mU mV)
+  show "integrable M (λw. U w * V w)" by (rule intUV)
+  obtain J where J: "J 0 = 0" "⋀s. T ≤ s ⟹ J s = J T" "adapted F J borel"
+      "AE w in M. continuous_on {0..} (λs. J s w)"
+      "⋀s. s ∈ {0..T} ⟹ J s ∈ I.ito_integral_at H s"
+    by (rule I.ito_integral_process_exists[OF H]) blast
+  obtain K where K: "K 0 = 0" "⋀s. T ≤ s ⟹ K s = K T" "adapted F K borel"
+      "AE w in M. continuous_on {0..} (λs. K s w)"
+      "⋀s. s ∈ {0..T} ⟹ K s ∈ L.ito_integral_at G s"
+    by (rule L.ito_integral_process_exists[OF G]) blast
+  have m: "martingale M F 0 (λs w. J s w * K s w)"
+    by (rule ito_integral_process_distinct_drivers_product_martingale
+      [OF ij T H G J(3) J(2) J(5) K(3) K(2) K(5)])
+  have L2J: "J s ∈ ito_L2_space M" if "s ∈ {0..T}" for s
+    using I.ito_integral_at_class[OF _ _ H, of s] that J(5)[OF that]
+    by (auto simp: ito_L2_class_def)
+  have L2K: "K s ∈ ito_L2_space M" if "s ∈ {0..T}" for s
+    using L.ito_integral_at_class[OF _ _ G, of s] that K(5)[OF that]
+    by (auto simp: ito_L2_class_def)
+  have sqJ: "integrable M (λw. (J t w)^2)" using L2J[OF t] unfolding ito_L2_space_iff by blast
+  have sqK: "integrable M (λw. (K t w)^2)" using L2K[OF t] unfolding ito_L2_space_iff by blast
+  have mJ: "J t ∈ borel_measurable M" using L2J[OF t] unfolding ito_L2_space_iff by blast
+  have mK: "K t ∈ borel_measurable M" using L2K[OF t] unfolding ito_L2_space_iff by blast
+  have intP: "integrable M (λw. J t w * K t w)"
+    by (rule integrable_real_product_of_squares) (simp_all add: sqJ sqK mJ mK)
+  have zeroP: "expectation (λw. J t w * K t w) = 0"
+  proof -
+    have top: "space M ∈ F 0" using sets.top[of "F 0"] by (simp add: space_F)
+    have eq: "set_lebesgue_integral M (space M) (λw. J t w * K t w) =
+        set_lebesgue_integral M (space M) (λw. J 0 w * K 0 w)"
+    proof (rule sym)
+      show "set_lebesgue_integral M (space M) (λw. J 0 w * K 0 w) =
+          set_lebesgue_integral M (space M) (λw. J t w * K t w)"
+        by (rule martingale.set_integral_eq[OF m top order_refl t0])
+    qed
+    have z: "set_lebesgue_integral M (space M) (λw. J 0 w * K 0 w) = 0"
+      by (simp add: J(1) K(1))
+    have sz: "set_lebesgue_integral M (space M) (λw. J t w * K t w) = 0" using eq z by simp
+    show ?thesis using set_integral_space[OF intP, symmetric] sz by simp
+  qed
+  have le: "t ≤ t" by simp
+  obtain Z where Z: "Z ∈ ito_L2_space M" and clsZ: "It.ito_integral_at H t = ito_L2_class M Z"
+    by (rule It.ito_integral_at_class[of t H, OF t0 le Ht]) blast
+  obtain Y where Y: "Y ∈ ito_L2_space M" and clsY: "Lt.ito_integral_at G t = ito_L2_class M Y"
+    by (rule Lt.ito_integral_at_class[of t G, OF t0 le Gt]) blast
+  have aU: "AE w in M. U w = Z w" using U[unfolded clsZ] by (auto simp: ito_L2_class_def)
+  have aJ: "AE w in M. J t w = Z w" using J(5)[OF t, unfolded clsZ]
+    by (auto simp: ito_L2_class_def)
+  have aV: "AE w in M. V w = Y w" using V[unfolded clsY] by (auto simp: ito_L2_class_def)
+  have aK: "AE w in M. K t w = Y w" using K(5)[OF t, unfolded clsY]
+    by (auto simp: ito_L2_class_def)
+  have aUV: "AE w in M. U w * V w = J t w * K t w"
+    using aU aJ aV aK by eventually_elim simp
+  have e1: "expectation (λw. U w * V w) = expectation (λw. J t w * K t w)"
+  proof (rule Bochner_Integration.integral_cong_AE)
+    show "(λw. U w * V w) ∈ borel_measurable M" using mU mV by measurable
+    show "(λw. J t w * K t w) ∈ borel_measurable M" using mJ mK by measurable
+    show "AE w in M. U w * V w = J t w * K t w" by (rule aUV)
+  qed
+  show "expectation (λw. U w * V w) = 0" using e1 zeroP by simp
+  have eUV: "expectation (λw. U w * V w) = 0" using e1 zeroP by simp
+  note mU2 = It.ito_terminal_integral_second_moment[OF Ht U]
+  note mV2 = Lt.ito_terminal_integral_second_moment[OF Gt V]
+  have iU: "integrable M (λw. (U w)^2)" using mU2(1) .
+  have iV: "integrable M (λw. (V w)^2)" using mV2(1) .
+  have eU: "expectation (λw. (U w)^2) = integral\<^sup>L It.bracket_energy (λz. (H z)^2)"
+    using mU2(2) .
+  have eV: "expectation (λw. (V w)^2) = integral\<^sup>L Lt.bracket_energy (λz. (G z)^2)"
+    using mV2(2) .
+  have ex: "expectation (λw. (U w + V w)^2) =
+      expectation (λw. (U w)^2 + ((U w * V w) + (U w * V w)) + (V w)^2)"
+    by (rule Bochner_Integration.integral_cong, rule refl, algebra)
+  have iAB: "integrable M (λw. (U w * V w) + (U w * V w))"
+    by (rule Bochner_Integration.integrable_add[OF intUV intUV])
+  have iSum: "integrable M (λw. (U w)^2 + ((U w * V w) + (U w * V w)))"
+    by (rule Bochner_Integration.integrable_add[OF iU iAB])
+  have t1: "expectation (λw. (U w)^2 + ((U w * V w) + (U w * V w))) =
+      expectation (λw. (U w)^2) + expectation (λw. (U w * V w) + (U w * V w))"
+    by (rule Bochner_Integration.integral_add[OF iU iAB])
+  have t2: "expectation (λw. (U w)^2 + ((U w * V w) + (U w * V w)) + (V w)^2) =
+      expectation (λw. (U w)^2 + ((U w * V w) + (U w * V w))) + expectation (λw. (V w)^2)"
+    by (rule Bochner_Integration.integral_add[OF iSum iV])
+  have t3: "expectation (λw. (U w * V w) + (U w * V w)) =
+      expectation (λw. U w * V w) + expectation (λw. U w * V w)"
+    by (rule Bochner_Integration.integral_add[OF intUV intUV])
+  show "expectation (λw. (U w + V w)^2) = integral\<^sup>L It.bracket_energy (λz. (H z)^2) +
+      integral\<^sup>L Lt.bracket_energy (λz. (G z)^2)"
+    using ex t2 t1 t3 eU eV eUV by simp
+qed
+
+end
+
 end

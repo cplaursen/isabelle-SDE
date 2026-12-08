@@ -448,4 +448,15 @@ witnesses merely to implement the event-encoded stop.
   zero initial functions. Integrated source passed Isabelle2025-2 IC2 (zero
   errors or admissions) with no Sledgehammer use; the two public product and
   isometry statements take only the two own-clock energy grids.
-- [ ] Actual §7 classes, regressions, `ROOT` registration and release build.
+- [x] `ito_integral_process_distinct_drivers_product_martingale` and
+  `ito_integral_at_distinct_drivers_orthogonal`, replayed first under the trial
+  `grid_prod` wrapper and then integrated with that single call replaced by
+  `ito_grid_distinct_drivers_product_martingale[OF ij T gC[of n] gD[of n]]`
+  (no trial context or premise in the source). Density is taken separately in
+  each of the two `T`-horizon energies, the `T`-floor is handled by freezing
+  the grid sums and the representative, and the second statement works with
+  arbitrary members of the actual `t`-prefix classes
+  (`ito_terminal_integral` over `ito_L2_class` of the `t`-horizon energy),
+  transporting by representative AE equality. Integrated source passed
+  Isabelle2025-2 IC2 (zero errors or admissions), no Sledgehammer.
+- [ ] Regressions, `ROOT` registration and release build.
