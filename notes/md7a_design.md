@@ -748,6 +748,68 @@ witnesses merely to implement the event-encoded stop.
 - [x] Isabelle2026 release gate for the vector Doob bound: closed as part of
   the `fdc6ce0` session build (see "Isabelle2026 release gate: closed").
 
+## MD.7 Volterra prefix estimate checkpoint
+
+- [x] `brownian_horizon.brownian_sq_energy_estimate` (file 01 of the accepted
+  Volterra replay) landed in `thys/Ito_S2_Vector.thy` as a
+  `context brownian_horizon ... end` block at theory level, immediately after
+  the `filtered_probability_space` context and before the prefix-isometry
+  `context ito_orthogonal_drivers` (lines 530-630, 103 additions including one
+  separator line). All three companion facts it consumes,
+  `ito_S2v_sup_L2`, `ito_S2v_value_le` and `ito_S2v_expectation_le`, are earlier
+  in the same file, so the required placement is after them and not at the
+  earlier `ito_S2v_space` anchor. The lemma keeps the explicit `0 \<le> L`
+  premise (unlike the Picard wrapper, which reads it from the locale) and
+  exports exactly the replayed three conclusions: per-column
+  `case_prod (H c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) u)`,
+  the a.s. compact bound `|H c t w| \<le> L * ito_S2v_sup u G w`, and
+  `(\<Sum>c\<in>Basis. \<integral> ...) \<le> L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s G)`.
+- [x] `brownian_md_energy_estimate` in `thys/Ito_Picard_Vector.thy` keeps its
+  statement byte for byte (same fixes, same locale-supplied `L`, same three
+  conclusions in the same order) and only its body was replaced, by the
+  replayed one-line-wrapper style proof: derive
+  `brownian_horizon W F T` from the locale axioms, apply
+  `brownian_horizon.brownian_sq_energy_estimate` with
+  `constants_nonnegative(1)`, then discharge the three conclusions with
+  `r(1)`, `r(2)`, `r(3)`. The 75-line proof body between `proof -` and
+  `qed` is reduced to the 10-line wrapper (diff hunk `-869,75 +869,10`), and
+  the scratch wrapper lemma
+  `brownian_md_energy_estimate_from_horizon` is **not** added: `thm
+  brownian_picard_md.brownian_md_energy_estimate_from_horizon` reports
+  `Undefined fact`, while the exported unit signature is unchanged and still
+  reads `\<And>c. c \<in> Basis \<Longrightarrow> ...` for all three parts.
+- [x] The three multi-driver facts landed as one new subsection at the end of
+  `thys/Ito_Picard_Vector.thy` (line 1501 onward), each in its own
+  `context relative_multi_brownian` block at the same qualified scope used by
+  the accepted replay, in dependency order:
+  `relative_multi_brownian.brownian_sq_energy_estimate_multi` (line 1506),
+  `relative_multi_brownian.brownian_predictable_drift_moment_multi`
+  (line 1564), and the target
+  `relative_multi_brownian.brownian_multi_picard_md_diff_prefix_volterra`
+  (line 1597). The target keeps the supplied witnesses `I` with their
+  adaptedness, a.s. continuity and prefix-class premises, the drift/column
+  dominance bounds in `Lb` and `Lc`, and the coordinate equation; it concludes
+  `R \<in> ito_S2v_space u` and
+  `ito_S2v_moment M u R \<le> 2 * (u * Lb^2 + 4 * (\<Sum>i\<in>S. (Lc i)^2)) *
+  (LINT s:{0..u}|lborel. ito_S2v_moment M s G)`. The coefficient is exactly
+  `2 * (u * Lb\<^sup>2 + 4 * (\<Sum>i\<in>S. (Lc i)\<^sup>2))`, with no extra
+  driver-count factor, no premise that the output `R` already carries vector
+  S\<^sup>2 membership, no existence premise and no `finite S` premise
+  (`'i` is finite by type, so
+  `S = {}` is admitted). Printed with `thm` from a REPL at the end of the
+  checked document; the scratch signature file 06 matches.
+- [x] One Isabelle2025-2 IC2 check over `Ito_S2_Vector` and
+  `Ito_Picard_Vector` together on the guarded server `ito_md7`
+  (`--command-timeout 10`): terminal `ok 19468ms` for both theories, `error
+  (file): 0 found` and `0 sorry/oops` in each. The only source changes are the
+  01 block, the 02 body replacement and the 03-05 subsection; no new import,
+  no `ROOT` change, no `axiomatization`, no private reshaping of the existing
+  Picard material. Windows host memory stayed between 6.7 and 7.3 GiB
+  available (`/tmp/ito-md7-guard.log`), never near the 3.5 GiB pause level, and
+  the server was left `state=ready` with no owned REPLs.
+- [ ] Isabelle2026 release gate for the Volterra prefix estimate: pending; the
+  closed gate covers source through `fdc6ce0` only.
+
 ## Isabelle2026 release gate: closed
 
 One real Isabelle2026 session build (never `-n`, which in Isabelle means "take

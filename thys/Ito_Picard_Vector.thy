@@ -866,81 +866,16 @@ lemma brownian_md_energy_estimate:
     and "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u)
       \<le> L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s G)"
 proof -
-  have u0: "0 \<le> u" and sub: "{0..u} \<subseteq> {0..T}" using u by auto
-  interpret u: brownian_horizon W F u
-    by (rule brownian_horizon.intro[OF brownian_horizon.axioms(1)[OF brownian_horizon_axioms]])
-      (rule brownian_horizon_axioms.intro[OF u0])
-  let ?C = "\<lambda>w. L * ito_S2v_sup u G w"
-  note gu = ito_S2v_space_prefix[OF u G]
-  have c2: "integrable M (\<lambda>w. (?C w)^2)"
-    using ito_S2v_sup_L2[OF gu] by (simp add: ito_L2_space_iff power_mult_distrib)
-  have le: "AE w in M. \<forall>t\<in>{0..u}. norm (G t w) \<le> ito_S2v_sup u G w"
-    by (rule ito_S2v_value_le[OF gu]) (use u0 in simp)
-  have each: "\<bar>H c t w\<bar> \<le> L * norm (G t w)"
-    if c: "c \<in> Basis" and s: "(\<Sum>c\<in>Basis. (H c t w)^2) \<le> (L * norm (G t w))^2" for c t w
-  proof (rule power2_le_imp_le)
-    have "(H c t w)^2 \<le> (\<Sum>c\<in>Basis. (H c t w)^2)"
-      by (rule member_le_sum[OF c]) simp_all
-    then show "\<bar>H c t w\<bar>^2 \<le> (L * norm (G t w))^2" using s by simp
-    show "0 \<le> L * norm (G t w)" using constants_nonnegative(1) by simp
-  qed
-  show bnd: "AE w in M. \<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> ?C w" if c: "c \<in> Basis" for c
-    using bd le
-  proof eventually_elim
-    fix w assume e: "\<forall>t\<in>{0..T}. (\<Sum>c\<in>Basis. (H c t w)^2) \<le> (L * norm (G t w))^2"
-      and l: "\<forall>t\<in>{0..u}. norm (G t w) \<le> ito_S2v_sup u G w"
-    show "\<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> ?C w"
-    proof
-      fix t assume t: "t \<in> {0..u}"
-      have "\<bar>H c t w\<bar> \<le> L * norm (G t w)" using each[OF c] e t sub by blast
-      also have "\<dots> \<le> ?C w" by (intro mult_left_mono constants_nonnegative(1) bspec[OF l t])
-      finally show "\<bar>H c t w\<bar> \<le> ?C w" .
-    qed
-  qed
-  show L2: "case_prod (H c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) u)" if c: "c \<in> Basis" for c
-    by (rule u.brownian_predictable_L2_bound(1)[OF H[OF c] c2 bnd[OF c]])
-  have hsq: "AE w in M. \<forall>t\<in>{0..u}. (\<Sum>c\<in>Basis. (H c t w)^2) \<le> L^2 * (norm (G t w))^2"
-    using bd by eventually_elim (use sub in \<open>auto simp: power_mult_distrib\<close>)
-  have sq1: "set_integrable lborel {0<..u} (\<lambda>s. \<integral>w. (H c s w)^2 \<partial>M)"
-    and sq3: "(\<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u) =
-      (LINT s:{0<..u}|lborel. \<integral>w. (H c s w)^2 \<partial>M)" if c: "c \<in> Basis" for c
-    using u.brownian_predictable_square_integrals[OF H[OF c] L2[OF c]] by blast+
-  have mi: "set_integrable lborel {0<..u} (\<lambda>s. L^2 * ito_S2v_moment M s G)"
-    by (rule set_integrable_subset[OF set_integrable_mult_right[OF ito_S2v_moment_integrable[OF G u]]]) auto
-  have "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u) =
-      (LINT s:{0<..u}|lborel. \<Sum>c\<in>Basis. \<integral>w. (H c s w)^2 \<partial>M)"
-    by (simp add: sq3 set_integral_sum_finite[OF sq1])
-  also have "\<dots> \<le> (LINT s:{0<..u}|lborel. L^2 * ito_S2v_moment M s G)"
-  proof (rule set_integral_mono[OF set_integrable_sum_finite[OF sq1] mi])
-    fix s assume s: "s \<in> {0<..u}"
-    then have s0: "0 \<le> s" and su: "s \<in> {0..u}" and sT: "s \<in> {0..T}" using sub by auto
-    have hm [measurable]: "H c s \<in> borel_measurable M" if c: "c \<in> Basis" for c
-    proof -
-      interpret Hc: predictable_process M F 0 "H c" by (rule H[OF c])
-      have "adapted F (H c) borel" using Hc.adapted_process_axioms by (simp add: adapted_iff_afp_adapted_process)
-      then show ?thesis by (rule measurable_F_imp_M[OF adaptedD[OF _ s0]])
-    qed
-    have ih: "integrable M (\<lambda>w. (H c s w)^2)" if c: "c \<in> Basis" for c
-    proof (rule Bochner_Integration.integrable_bound[OF c2])
-      show "(\<lambda>w. (H c s w)^2) \<in> borel_measurable M" using hm[OF c] by measurable
-      show "AE w in M. norm ((H c s w)^2) \<le> norm ((?C w)^2)"
-        using bnd[OF c] by eventually_elim
-          (use su in \<open>auto simp: abs_le_square_iff[symmetric] real_norm_def abs_of_nonneg mult_nonneg_nonneg constants_nonnegative(1)\<close>)
-    qed
-    note ex = ito_S2v_expectation_le[OF G sT]
-    have "(\<Sum>c\<in>Basis. \<integral>w. (H c s w)^2 \<partial>M) = (\<integral>w. (\<Sum>c\<in>Basis. (H c s w)^2) \<partial>M)"
-      by (rule Bochner_Integration.integral_sum[symmetric]) (rule ih)
-    also have "\<dots> \<le> (\<integral>w. L^2 * (norm (G s w))^2 \<partial>M)"
-      by (rule integral_mono_AE[OF Bochner_Integration.integrable_sum[OF ih]])
-        (use ex(1) hsq su in \<open>auto elim: eventually_mono\<close>)
-    also have "\<dots> \<le> L^2 * ito_S2v_moment M s G"
-      using mult_left_mono[OF ex(2) zero_le_power2[of L]] by simp
-    finally show "(\<Sum>c\<in>Basis. \<integral>w. (H c s w)^2 \<partial>M) \<le> L^2 * ito_S2v_moment M s G" .
-  qed
-  also have "\<dots> = L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s G)"
-    by (simp add: set_integral_mult_right ito_S2v_moment_closed_prefix[OF G u])
-  finally show "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u)
-      \<le> L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s G)" .
+  have bh: "brownian_horizon W F T"
+    by (intro brownian_horizon.intro relative_brownian_motion_axioms brownian_horizon_axioms.intro horizon_nonnegative)
+  note r = brownian_horizon.brownian_sq_energy_estimate[OF bh G u constants_nonnegative(1) H bd]
+  show "\<And>c. c \<in> Basis \<Longrightarrow> case_prod (H c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) u)"
+    by (rule r(1))
+  show "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> L * ito_S2v_sup u G w"
+    by (rule r(2))
+  show "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u)
+      \<le> L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s G)"
+    by (rule r(3))
 qed
 
 lemma brownian_md_lipschitz_estimates:
@@ -1559,6 +1494,418 @@ proof -
     "AE w in M. \<forall>t\<ge>0. Y t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) + J t w"
     by (rule ito_strong_solution_md_vec_integral[OF Y]) (use joint in simp)
   then show thesis by (intro that[of H J]) (auto elim!: eventually_mono)
+qed
+
+end
+
+subsection \<open>Volterra prefix estimate for the multi-driver Picard map\<close>
+
+context relative_multi_brownian
+begin
+
+lemma brownian_sq_energy_estimate_multi:
+  fixes G :: "real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+    and H :: "'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and L :: real
+  assumes G: "G \<in> ito_S2v_space T" and u: "u \<in> {0..T}"
+    and L0: "0 \<le> L"
+    and H: "\<And>c. c \<in> Basis \<Longrightarrow> predictable_process M F 0 (H c)"
+    and bd: "AE w in M. \<forall>t\<in>{0..T}. (\<Sum>c\<in>Basis. (H c t w)^2) \<le> (L * norm (G t w))^2"
+  shows "\<And>c. c \<in> Basis \<Longrightarrow> case_prod (H c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) u)"
+    and "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> L * ito_S2v_sup u G w"
+    and "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u)
+      \<le> L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s G)"
+proof -
+  have u0: "0 \<le> u" using u by auto
+  interpret Ba: brownian_horizon "W (SOME i. True)" F u
+    by (intro brownian_horizon.intro component[of "SOME i. True"] brownian_horizon_axioms.intro u0)
+  have guBa: "G \<in> Ba.ito_S2v_space u"
+    using ito_S2v_space_prefix[OF u G] by (simp add: source)
+  have BM: "Ba.M = M" by (simp add: source)
+  have uu: "u \<in> {0..u}" using u0 by simp
+  have BpBa: "\<And>c. c \<in> Basis \<Longrightarrow> predictable_process Ba.M F 0 (H c)"
+    using H by (simp add: source)
+  have bdU: "AE w in M. \<forall>t\<in>{0..u}. (\<Sum>c\<in>Basis. (H c t w)^2) \<le> (L * norm (G t w))^2"
+    using bd by eventually_elim (use u in auto)
+  have bdBa: "AE w in Ba.M. \<forall>t\<in>{0..u}. (\<Sum>c\<in>Basis. (H c t w)^2) \<le> (L * norm (G t w))^2"
+    using bdU by (subst source) auto
+  have IH: "ito_horizon M F (X (SOME i. True)) (\<lambda>t _. t) u"
+    by (intro ito_horizon.intro[OF component_driver[of "SOME i. True"]] ito_horizon_axioms.intro u0)
+  have beq: "Ba.energy.bracket_energy = ito_horizon.bracket_energy M F (\<lambda>t _. t) u"
+    by (simp add: Ba.energy.bracket_energy_def ito_horizon.bracket_energy_def[OF IH] source)
+  show "\<And>c. c \<in> Basis \<Longrightarrow> case_prod (H c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) u)"
+  proof -
+    fix c :: 'v assume c: "c \<in> Basis"
+    have L2Ba: "case_prod (H c) \<in> ito_L2_space Ba.energy.bracket_energy"
+      by (rule Ba.brownian_sq_energy_estimate(1)[where G=G and H=H and L=L and u=u and c=c]; (assumption | rule guBa uu L0 BpBa bdBa c))
+    show "case_prod (H c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) u)"
+      using L2Ba beq by (simp only: beq)
+  qed
+  show "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> L * ito_S2v_sup u G w"
+  proof -
+    fix c :: 'v assume c: "c \<in> Basis"
+    have supBa: "AE w in Ba.M. \<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> L * ito_S2v_sup u G w"
+      by (rule Ba.brownian_sq_energy_estimate(2)[where G=G and H=H and L=L and u=u and c=c]; (assumption | rule guBa uu L0 BpBa bdBa c))
+    show "AE w in M. \<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> L * ito_S2v_sup u G w"
+      using supBa by (subst BM[symmetric]) (rule supBa)
+  qed
+  have enBa: "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (H c) z)^2 \<partial>Ba.energy.bracket_energy)
+      \<le> L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment Ba.M s G)"
+    by (rule Ba.brownian_sq_energy_estimate(3)[where G=G and H=H and L=L and u=u]; (assumption | rule guBa uu L0 BpBa bdBa))
+  show "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u)
+      \<le> L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s G)"
+    using enBa beq BM by (simp only: beq BM)
+qed
+
+end
+
+context relative_multi_brownian
+begin
+
+lemma brownian_predictable_drift_moment_multi:
+  fixes H :: "real \<Rightarrow> 'a \<Rightarrow> real" and C :: "'a \<Rightarrow> real"
+  assumes H: "predictable_process M F 0 H" and u: "u \<in> {0..T}"
+    and L2: "case_prod H \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) u)"
+    and bound: "AE w in M. \<forall>s\<in>{0..u}. \<bar>H s w\<bar> \<le> C w"
+  shows "ito_drift_prefix u H \<in> ito_S2_space u"
+    and "ito_S2_moment M u (ito_drift_prefix u H) \<le> u * (\<integral>z. (case_prod H z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u)"
+proof -
+  have u0: "0 \<le> u" using u by auto
+  interpret Ba: brownian_horizon "W (SOME i. True)" F u
+    by (intro brownian_horizon.intro component[of "SOME i. True"] brownian_horizon_axioms.intro u0)
+  have BM: "Ba.M = M" by (simp add: source)
+  have IH: "ito_horizon M F (X (SOME i. True)) (\<lambda>t _. t) u"
+    by (intro ito_horizon.intro[OF component_driver[of "SOME i. True"]] ito_horizon_axioms.intro u0)
+  have beq: "Ba.energy.bracket_energy = ito_horizon.bracket_energy M F (\<lambda>t _. t) u"
+    by (simp add: Ba.energy.bracket_energy_def ito_horizon.bracket_energy_def[OF IH] source)
+  have HBa: "predictable_process Ba.M F 0 H" using H by (simp add: BM)
+  have L2Ba: "case_prod H \<in> ito_L2_space Ba.energy.bracket_energy"
+    using L2 beq by (simp only: beq)
+  have boundBa: "AE w in Ba.M. \<forall>s\<in>{0..u}. \<bar>H s w\<bar> \<le> C w"
+    using bound by (subst BM) (rule bound)
+  note d = Ba.brownian_predictable_drift_moment[OF HBa L2Ba boundBa]
+  show "ito_drift_prefix u H \<in> ito_S2_space u"
+    using d(1) by (simp only: BM)
+  show "ito_S2_moment M u (ito_drift_prefix u H) \<le> u * (\<integral>z. (case_prod H z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u)"
+    using d(2) by (simp only: BM beq)
+qed
+
+end
+
+context relative_multi_brownian
+begin
+
+lemma brownian_multi_picard_md_diff_prefix_volterra:
+  fixes S :: "'i set" and G R :: "real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+    and B :: "'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+    and P I :: "'i \<Rightarrow> 'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+    and Lb :: real and Lc :: "'i \<Rightarrow> real"
+  assumes u: "u \<in> {0..T}" and G: "G \<in> ito_S2v_space T"
+    and Lb0: "0 \<le> Lb" and Lc0: "\<And>i. i \<in> S \<Longrightarrow> 0 \<le> Lc i"
+    and Bp: "\<And>c. c \<in> Basis \<Longrightarrow> predictable_process M F 0 (B c)"
+    and Pp: "\<And>i c. i \<in> S \<Longrightarrow> c \<in> Basis \<Longrightarrow> predictable_process M F 0 (P i c)"
+    and bd: "AE w in M. \<forall>s\<in>{0..T}.
+      (\<Sum>c\<in>Basis. (B c s w)^2) \<le> (Lb * norm (G s w))^2"
+    and pd: "\<And>i. i \<in> S \<Longrightarrow> AE w in M. \<forall>s\<in>{0..T}.
+      (\<Sum>c\<in>Basis. (P i c s w)^2) \<le> (Lc i * norm (G s w))^2"
+    and Ia: "\<And>i c. i \<in> S \<Longrightarrow> c \<in> Basis \<Longrightarrow> adapted_on {0..T} F (I i c) borel"
+    and Ic: "\<And>i c. i \<in> S \<Longrightarrow> c \<in> Basis \<Longrightarrow>
+      AE w in M. continuous_on {0..T} (\<lambda>t. I i c t w)"
+    and Iz: "\<And>i c t. i \<in> S \<Longrightarrow> c \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+      I i c t \<in> ito_horizon.ito_integral_at M F (X i) (\<lambda>t _. t) (case_prod (P i c)) t"
+    and Ra: "adapted_on {0..T} F R borel"
+    and eq: "AE w in M. \<forall>t\<in>{0..T}. \<forall>c\<in>Basis.
+      R t w \<bullet> c = ito_drift_prefix T (B c) t w + (\<Sum>i\<in>S. I i c t w)"
+  shows R2: "R \<in> ito_S2v_space u"
+    and le: "ito_S2v_moment M u R \<le>
+      2 * (u * Lb^2 + 4 * (\<Sum>i\<in>S. (Lc i)^2)) *
+        (LINT s:{0..u}|lborel. ito_S2v_moment M s G)"
+proof -
+  have u0: "0 \<le> u" and sub: "{0..u} \<subseteq> {0..T}" using u by auto
+  (* 'i is a finite type, hence inhabited and S is finite: no extra hypothesis. *)
+  have fin: "finite S" by simp
+  let ?I = "LINT s:{0..u}|lborel. ito_S2v_moment M s G"
+  let ?E = "ito_horizon.bracket_energy M F (\<lambda>t _. t) u"
+  let ?D = "\<lambda>t w. \<Sum>c\<in>Basis. ito_drift_prefix u (B c) t w *\<^sub>R c"
+  let ?J = "\<lambda>t w. \<Sum>c\<in>Basis. (\<Sum>i\<in>S. I i c t w) *\<^sub>R c"
+
+  have bdU: "AE w in M. \<forall>t\<in>{0..u}. (\<Sum>c\<in>Basis. (B c t w)^2) \<le> (Lb * norm (G t w))^2"
+    using bd by eventually_elim (use u in auto)
+  have gu: "G \<in> ito_S2v_space u" by (rule ito_S2v_space_prefix[OF u G])
+  have uu: "u \<in> {0..u}" using u0 by simp
+  have hb1: "\<And>c. c \<in> Basis \<Longrightarrow> case_prod (B c) \<in> ito_L2_space ?E"
+    by (rule brownian_sq_energy_estimate_multi(1); (assumption | rule gu uu Lb0 Bp bdU))
+  have hb2: "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..u}. \<bar>B c t w\<bar> \<le> Lb * ito_S2v_sup u G w"
+    by (rule brownian_sq_energy_estimate_multi(2); (assumption | rule gu uu Lb0 Bp bdU))
+  have hb3: "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (B c) z)^2 \<partial>?E) \<le> Lb^2 * ?I"
+    by (rule brownian_sq_energy_estimate_multi(3)[where G=G and H=B and L=Lb and u=u and T=u]; (assumption | rule gu uu Lb0 Bp bdU))
+
+  have Dco: "ito_drift_prefix u (B c) \<in> ito_S2_space u" if c: "c \<in> Basis" for c
+    by (rule brownian_predictable_drift_moment_multi(1)[OF Bp[OF c] u hb1[OF c] hb2[OF c]])
+  have Dmo: "ito_S2_moment M u (ito_drift_prefix u (B c))
+      \<le> u * (\<integral>z. (case_prod (B c) z)^2 \<partial>?E)" if c: "c \<in> Basis" for c
+    by (rule brownian_predictable_drift_moment_multi(2)[OF Bp[OF c] u hb1[OF c] hb2[OF c]])
+
+  have D2: "?D \<in> ito_S2v_space u"
+  proof (rule ito_S2v_spaceI)
+    fix c :: 'v assume c: "c \<in> Basis"
+    have eD: "(\<lambda>t w. ?D t w \<bullet> c) = ito_drift_prefix u (B c)"
+      by (rule ext)+ (simp add: inner_Basis_sum_scaleR[OF c])
+    show "(\<lambda>t w. ?D t w \<bullet> c) \<in> ito_S2_space u" using Dco[OF c] eD by simp
+  qed
+
+  have eqD: "ito_S2_moment M u (\<lambda>t w. ?D t w \<bullet> c)
+      = ito_S2_moment M u (ito_drift_prefix u (B c))" if c: "c \<in> Basis" for c
+    by (simp add: inner_Basis_sum_scaleR[OF c])
+
+  have drm: "ito_S2v_moment M u ?D \<le> u * Lb^2 * ?I"
+  proof -
+    have "(\<Sum>c\<in>Basis. ito_S2_moment M u (\<lambda>t w. ?D t w \<bullet> c))
+        \<le> (\<Sum>c\<in>Basis. u * (\<integral>z. (case_prod (B c) z)^2 \<partial>?E))"
+    proof (rule sum_mono)
+      fix c :: 'v assume c: "c \<in> Basis"
+      have "ito_S2_moment M u (\<lambda>t w. ?D t w \<bullet> c)
+          = ito_S2_moment M u (ito_drift_prefix u (B c))" by (rule eqD[OF c])
+      also have "\<dots> \<le> u * (\<integral>z. (case_prod (B c) z)^2 \<partial>?E)" by (rule Dmo[OF c])
+      finally show "ito_S2_moment M u (\<lambda>t w. ?D t w \<bullet> c)
+          \<le> u * (\<integral>z. (case_prod (B c) z)^2 \<partial>?E)" .
+    qed
+    also have "\<dots> = u * (\<Sum>c\<in>Basis. \<integral>z. (case_prod (B c) z)^2 \<partial>?E)"
+      by (simp add: sum_distrib_left)
+    also have "\<dots> \<le> u * (Lb^2 * ?I)" by (rule mult_left_mono[OF hb3 u0])
+    also have "\<dots> = u * Lb^2 * ?I" by (simp add: mult.assoc)
+    finally show ?thesis unfolding ito_S2v_moment_def .
+  qed
+
+  have pdU: "AE w in M. \<forall>t\<in>{0..u}. (\<Sum>c\<in>Basis. (P i c t w)^2) \<le> (Lc i * norm (G t w))^2"
+    if i: "i \<in> S" for i
+    using pd[OF i] by eventually_elim (use sub in auto)
+  have pc: "case_prod (P i c) \<in> ito_L2_space ?E"
+    if i: "i \<in> S" and c: "c \<in> Basis" for i c
+  proof -
+    show ?thesis
+      by (rule brownian_sq_energy_estimate_multi(1)[where G=G and H="P i" and L="Lc i" and u=u and T=u and c=c]; (assumption | rule gu uu Lc0[OF i] Pp[OF i] pdU[OF i] c))
+  qed
+  have pE: "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (P i c) z)^2 \<partial>?E) \<le> (Lc i)^2 * ?I"
+    if i: "i \<in> S" for i
+    by (rule brownian_sq_energy_estimate_multi(3)[where G=G and H="P i" and L="Lc i" and u=u and T=u]; (assumption | rule gu uu Lc0[OF i] Pp[OF i] pdU[OF i]))
+
+  have adU: "adapted_on {0..u} F (I i c) borel"
+    if i: "i \<in> S" and c: "c \<in> Basis" for i c
+    by (rule adapted_on_mono[OF Ia[OF i c]]) (use sub in auto)
+  have cnU: "AE w in M. continuous_on {0..u} (\<lambda>t. I i c t w)"
+    if i: "i \<in> S" and c: "c \<in> Basis" for i c
+    using Ic[OF i c] by eventually_elim (rule continuous_on_subset[OF _ sub])
+  have clsU: "I i c t \<in> ito_horizon.ito_integral_at M F (X i) (\<lambda>t _. t) (case_prod (P i c)) t"
+    if i: "i \<in> S" and c: "c \<in> Basis" and t: "t \<in> {0..u}" for i c t
+    using Iz[OF i c] subsetD[OF sub t] by blast
+  have coordJ: "?J t w \<bullet> c = (\<Sum>i\<in>S. I i c t w)"
+    if c: "c \<in> Basis" and t: "t \<in> {0..u}" for c t w
+    by (simp add: inner_Basis_sum_scaleR[OF c])
+
+  have dob: "?J \<in> ito_S2v_space u"
+    "ito_S2v_moment M u ?J
+      \<le> 4 * (\<Sum>i\<in>S. \<Sum>c\<in>Basis. \<integral>z. (case_prod (P i c) z)^2 \<partial>?E)"
+  proof -
+    note s = orthogonal.ito_vec_integral_process_prefix_S2
+      [where P=P and I=I and J="?J", OF fin u0 pc adU cnU clsU coordJ]
+    show "?J \<in> ito_S2v_space u" by (rule s(1))
+    show "ito_S2v_moment M u ?J
+        \<le> 4 * (\<Sum>i\<in>S. \<Sum>c\<in>Basis. \<integral>z. (case_prod (P i c) z)^2 \<partial>?E)"
+      by (rule s(2))
+  qed
+
+  have sjm: "ito_S2v_moment M u ?J \<le> 4 * ((\<Sum>i\<in>S. (Lc i)^2) * ?I)"
+  proof -
+    have "ito_S2v_moment M u ?J
+        \<le> 4 * (\<Sum>i\<in>S. \<Sum>c\<in>Basis. \<integral>z. (case_prod (P i c) z)^2 \<partial>?E)"
+      by (rule dob(2))
+    also have "\<dots> \<le> 4 * (\<Sum>i\<in>S. (Lc i)^2 * ?I)"
+    proof (rule mult_left_mono)
+      show "(\<Sum>i\<in>S. \<Sum>c\<in>Basis. \<integral>z. (case_prod (P i c) z)^2 \<partial>?E)
+          \<le> (\<Sum>i\<in>S. (Lc i)^2 * ?I)" by (rule sum_mono) (rule pE)
+      show "(0::real) \<le> 4" by simp
+    qed
+    also have "\<dots> = 4 * ((\<Sum>i\<in>S. (Lc i)^2) * ?I)" by (simp add: sum_distrib_right)
+    finally show ?thesis .
+  qed
+
+  have Rsplit: "AE w in M. \<forall>t\<in>{0..u}. R t w = ?D t w + ?J t w"
+  proof -
+    from eq show ?thesis
+    proof eventually_elim
+      fix w assume e: "\<forall>t\<in>{0..T}. \<forall>c\<in>Basis.
+        R t w \<bullet> c = ito_drift_prefix T (B c) t w + (\<Sum>i\<in>S. I i c t w)"
+      show "\<forall>t\<in>{0..u}. R t w = ?D t w + ?J t w"
+      proof
+        fix t assume t: "t \<in> {0..u}"
+        have tu: "t \<le> u" and tT: "t \<le> T" using t sub by auto
+        have ec: "R t w \<bullet> c = ito_drift_prefix u (B c) t w + (\<Sum>i\<in>S. I i c t w)"
+          if c: "c \<in> Basis" for c
+        proof -
+          have m: "ito_drift_prefix T (B c) t w = ito_drift_prefix u (B c) t w"
+            by (simp add: ito_drift_prefix_def min.absorb1[OF tu] min.absorb1[OF tT])
+          show ?thesis using m bspec[OF bspec[OF e subsetD[OF sub t]] c] by simp
+        qed
+        have "R t w = (\<Sum>c\<in>Basis. (R t w \<bullet> c) *\<^sub>R c)"
+          by (rule euclidean_representation[symmetric])
+        also have "\<dots> = ?D t w + ?J t w" using ec
+          by (simp add: scaleR_add_left sum.distrib)
+        finally show "R t w = ?D t w + ?J t w" .
+      qed
+    qed
+  qed
+
+  have contD: "AE w in M. continuous_on {0..u} (\<lambda>t. ?D t w \<bullet> c)" if c: "c \<in> Basis" for c
+  proof -
+    show ?thesis
+      using ito_S2_spaceD(2)[OF Dco[OF c]]
+    proof eventually_elim
+      fix w assume w: "continuous_on {0..u} (\<lambda>t. ito_drift_prefix u (B c) t w)"
+      have ceq: "continuous_on {0..u} (\<lambda>t. ?D t w \<bullet> c) = continuous_on {0..u} (\<lambda>t. ito_drift_prefix u (B c) t w)"
+        by (rule continuous_on_cong; (rule refl | rule inner_Basis_sum_scaleR[OF c]))
+      show "continuous_on {0..u} (\<lambda>t. ?D t w \<bullet> c)" using ceq w by simp
+    qed
+  qed
+
+  have contJ: "AE w in M. continuous_on {0..u} (\<lambda>t. ?J t w \<bullet> c)" if c: "c \<in> Basis" for c
+  proof -
+    have "AE w in M. \<forall>i\<in>S. continuous_on {0..u} (\<lambda>t. I i c t w)"
+      by (rule AE_finite_allI[OF fin]) (auto intro: cnU[OF _ c])
+    then show ?thesis
+    proof eventually_elim
+      fix w assume w: "\<forall>i\<in>S. continuous_on {0..u} (\<lambda>t. I i c t w)"
+      have csum: "continuous_on {0..u} (\<lambda>t. \<Sum>i\<in>S. I i c t w)"
+        by (rule continuous_on_sum) (use w in auto)
+      have ceqJ: "continuous_on {0..u} (\<lambda>t. ?J t w \<bullet> c) = continuous_on {0..u} (\<lambda>t. \<Sum>i\<in>S. I i c t w)"
+        by (rule continuous_on_cong; (rule refl | rule inner_Basis_sum_scaleR[OF c]))
+      show "continuous_on {0..u} (\<lambda>t. ?J t w \<bullet> c)" using ceqJ csum by simp
+    qed
+  qed
+
+  have contR: "AE w in M. continuous_on {0..u} (\<lambda>t. R t w)"
+  proof -
+    have "AE w in M. \<forall>c\<in>Basis. continuous_on {0..u} (\<lambda>t. R t w \<bullet> c)"
+    proof (rule AE_finite_allI[OF finite_Basis])
+      fix c :: 'v assume c: "c \<in> Basis"
+      show "AE w in M. continuous_on {0..u} (\<lambda>t. R t w \<bullet> c)"
+        using contD[OF c] contJ[OF c] Rsplit
+      proof eventually_elim
+        fix w assume dc: "continuous_on {0..u} (\<lambda>t. ?D t w \<bullet> c)"
+          and jc: "continuous_on {0..u} (\<lambda>t. ?J t w \<bullet> c)"
+          and sp: "\<forall>t\<in>{0..u}. R t w = ?D t w + ?J t w"
+        have csum: "continuous_on {0..u} (\<lambda>t. ?D t w \<bullet> c + ?J t w \<bullet> c)"
+          by (intro continuous_intros dc jc)
+        have ceqR: "continuous_on {0..u} (\<lambda>t. R t w \<bullet> c) = continuous_on {0..u} (\<lambda>t. ?D t w \<bullet> c + ?J t w \<bullet> c)"
+          by (rule continuous_on_cong; (rule refl | (auto simp: sp inner_add_left)))
+        show "continuous_on {0..u} (\<lambda>t. R t w \<bullet> c)" using ceqR csum by simp
+      qed
+    qed
+    then show ?thesis by eventually_elim (subst continuous_on_componentwise, blast)
+  qed
+
+  have adR: "adapted_on {0..u} F R borel"
+    by (rule adapted_on_mono[OF Ra]) (use sub in auto)
+  have gL2: "(\<lambda>w. ito_S2v_sup u ?D w + ito_S2v_sup u ?J w) \<in> ito_L2_space M"
+  proof -
+    have "(ito_S2v_sup u ?D + ito_S2v_sup u ?J) \<in> ito_L2_space M"
+      by (intro spaceN_add ito_S2v_sup_L2[OF D2] ito_S2v_sup_L2[OF dob(1)])
+    then show ?thesis by (simp add: plus_fun_def)
+  qed
+  have dv: "AE w in M. \<forall>t\<in>{0..u}. norm (?D t w) \<le> ito_S2v_sup u ?D w"
+    by (rule ito_S2v_value_le[OF D2]) (use u0 in simp)
+  have jv: "AE w in M. \<forall>t\<in>{0..u}. norm (?J t w) \<le> ito_S2v_sup u ?J w"
+    by (rule ito_S2v_value_le[OF dob(1)]) (use u0 in simp)
+  have bdR: "AE w in M. \<forall>t\<in>{0..u}.
+      norm (R t w) \<le> ito_S2v_sup u ?D w + ito_S2v_sup u ?J w"
+    using Rsplit dv jv
+  proof eventually_elim
+    fix w assume sp: "\<forall>t\<in>{0..u}. R t w = ?D t w + ?J t w"
+      and dle: "\<forall>t\<in>{0..u}. norm (?D t w) \<le> ito_S2v_sup u ?D w"
+      and jle: "\<forall>t\<in>{0..u}. norm (?J t w) \<le> ito_S2v_sup u ?J w"
+    show "\<forall>t\<in>{0..u}. norm (R t w) \<le> ito_S2v_sup u ?D w + ito_S2v_sup u ?J w"
+    proof
+      fix t assume t: "t \<in> {0..u}"
+      have "norm (R t w) = norm (?D t w + ?J t w)" using sp t by simp
+      also have "\<dots> \<le> norm (?D t w) + norm (?J t w)" by (rule norm_triangle_ineq)
+      also have "\<dots> \<le> ito_S2v_sup u ?D w + ito_S2v_sup u ?J w"
+        by (intro add_mono bspec[OF dle t] bspec[OF jle t])
+      finally show "norm (R t w) \<le> ito_S2v_sup u ?D w + ito_S2v_sup u ?J w" .
+    qed
+  qed
+
+  have R2: "R \<in> ito_S2v_space u"
+    by (rule ito_S2v_spaceI_bound[OF u0 adR contR gL2 bdR])
+
+  have perco: "ito_S2_moment M u (\<lambda>t w. R t w \<bullet> c) \<le>
+      2 * (ito_S2_moment M u (\<lambda>t w. ?D t w \<bullet> c)
+        + ito_S2_moment M u (\<lambda>t w. ?J t w \<bullet> c))" if c: "c \<in> Basis" for c
+  proof -
+    let ?Rr = "\<lambda>t w. R t w \<bullet> c" and ?Dr = "\<lambda>t w. ?D t w \<bullet> c"
+      and ?Jr = "\<lambda>t w. ?J t w \<bullet> c"
+    have bd: "AE w in M. (ito_S2_sup u ?Rr w)^2
+        \<le> 2 * ((ito_S2_sup u ?Dr w)^2 + (ito_S2_sup u ?Jr w)^2)"
+      using Rsplit contD[OF c] contJ[OF c]
+    proof eventually_elim
+      fix w assume sp: "\<forall>t\<in>{0..u}. R t w = ?D t w + ?J t w"
+        and dc: "continuous_on {0..u} (\<lambda>t. ?Dr t w)"
+        and jc: "continuous_on {0..u} (\<lambda>t. ?Jr t w)"
+      let ?a = "ito_S2_sup u ?Dr w" and ?b = "ito_S2_sup u ?Jr w"
+      have "ito_S2_sup u ?Rr w \<le> ?a + ?b"
+      proof (rule ito_S2_sup_le[OF u0
+          add_nonneg_nonneg[OF ito_S2_sup_nonneg ito_S2_sup_nonneg]])
+        fix t assume t: "t \<in> {0..u}"
+        have eq: "?Rr t w = ?Dr t w + ?Jr t w" using sp t by (simp add: inner_add_left)
+        have dleD: "\<bar>?Dr t w\<bar> \<le> ?a" by (rule Ito_S2.ito_S2_value_le[where Y="\<lambda>t w. ?D t w \<bullet> c" and w=w and t=t, OF u0 dc t])
+        have dleJ: "\<bar>?Jr t w\<bar> \<le> ?b" by (rule Ito_S2.ito_S2_value_le[where Y="\<lambda>t w. ?J t w \<bullet> c" and w=w and t=t, OF u0 jc t])
+        show "\<bar>?Rr t w\<bar> \<le> ?a + ?b" unfolding eq
+          by (rule order_trans[OF abs_triangle_ineq add_mono[OF dleD dleJ]])
+      qed
+      then have "(ito_S2_sup u ?Rr w)^2 \<le> (?a + ?b)^2"
+        by (rule power_mono[OF _ ito_S2_sup_nonneg])
+      also have "\<dots> \<le> 2 * (?a^2 + ?b^2)"
+        using zero_le_power2[of "?a - ?b"] by (simp add: power2_eq_square algebra_simps; linarith)
+      finally show "(ito_S2_sup u ?Rr w)^2
+          \<le> 2 * ((ito_S2_sup u ?Dr w)^2 + (ito_S2_sup u ?Jr w)^2)" .
+    qed
+    have iR: "integrable M (\<lambda>w. (ito_S2_sup u ?Rr w)^2)"
+      using ito_S2_spaceD(3)[OF ito_S2v_spaceD[OF R2 c]] by (simp add: ito_L2_space_iff)
+    have iD: "integrable M (\<lambda>w. (ito_S2_sup u ?Dr w)^2)"
+      using ito_S2_spaceD(3)[OF ito_S2v_spaceD[OF D2 c]] by (simp add: ito_L2_space_iff)
+    have iJ: "integrable M (\<lambda>w. (ito_S2_sup u ?Jr w)^2)"
+      using ito_S2_spaceD(3)[OF ito_S2v_spaceD[OF dob(1) c]] by (simp add: ito_L2_space_iff)
+    have "ito_S2_moment M u ?Rr
+        \<le> (\<integral>w. 2 * ((ito_S2_sup u ?Dr w)^2 + (ito_S2_sup u ?Jr w)^2) \<partial>M)"
+      unfolding ito_S2_moment_def by (rule integral_mono_AE[OF iR _ bd]) (use iD iJ in simp)
+    also have "\<dots> = 2 * (ito_S2_moment M u ?Dr + ito_S2_moment M u ?Jr)"
+      unfolding ito_S2_moment_def
+      by (simp only: Bochner_Integration.integral_mult_right_zero
+          Bochner_Integration.integral_add[OF iD iJ])
+    finally show ?thesis .
+  qed
+
+  have vmom: "ito_S2v_moment M u R
+      \<le> 2 * (ito_S2v_moment M u ?D + ito_S2v_moment M u ?J)"
+    unfolding ito_S2v_moment_def
+    by (rule order_trans[OF sum_mono[OF perco]]) (simp_all add: sum.distrib flip: sum_distrib_left)
+
+  show "R \<in> ito_S2v_space u" by (rule R2)
+  show "ito_S2v_moment M u R \<le>
+      2 * (u * Lb^2 + 4 * (\<Sum>i\<in>S. (Lc i)^2)) *
+        (LINT s:{0..u}|lborel. ito_S2v_moment M s G)"
+  proof -
+    have "ito_S2v_moment M u R
+        \<le> 2 * (ito_S2v_moment M u ?D + ito_S2v_moment M u ?J)" by (rule vmom)
+    also have "\<dots> \<le> 2 * (u * Lb^2 * ?I + 4 * ((\<Sum>i\<in>S. (Lc i)^2) * ?I))"
+    proof (rule mult_left_mono)
+      show "ito_S2v_moment M u ?D + ito_S2v_moment M u ?J
+          \<le> u * Lb^2 * ?I + 4 * ((\<Sum>i\<in>S. (Lc i)^2) * ?I)"
+        by (intro add_mono drm sjm)
+      show "(0::real) \<le> 2" by simp
+    qed
+    also have "\<dots> = 2 * (u * Lb^2 + 4 * (\<Sum>i\<in>S. (Lc i)^2)) * ?I"
+      by (simp add: algebra_simps)
+    finally show ?thesis .
+  qed
 qed
 
 end

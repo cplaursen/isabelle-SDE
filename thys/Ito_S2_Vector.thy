@@ -527,6 +527,109 @@ qed
 
 end
 
+context brownian_horizon
+begin
+
+text \<open>Energy estimate for a finite family of integrands whose squared Euclidean
+  norm is dominated by @{term "L * norm (G t w)"} for a process @{term G} in the
+  vector S2 space.  Driver-agnostic: the bracket energy is written with the
+  explicit identity clock, so the lemma applies to every component of a
+  @{locale relative_multi_brownian}.\<close>
+
+lemma brownian_sq_energy_estimate:
+  fixes G :: "real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+    and H :: "'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and L :: real
+  assumes G: "G \<in> ito_S2v_space T" and u: "u \<in> {0..T}"
+    and L0: "0 \<le> L"
+    and H: "\<And>c. c \<in> Basis \<Longrightarrow> predictable_process M F 0 (H c)"
+    and bd: "AE w in M. \<forall>t\<in>{0..T}. (\<Sum>c\<in>Basis. (H c t w)^2) \<le> (L * norm (G t w))^2"
+  shows "\<And>c. c \<in> Basis \<Longrightarrow> case_prod (H c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) u)"
+    and "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> L * ito_S2v_sup u G w"
+    and "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u)
+      \<le> L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s G)"
+proof -
+  have u0: "0 \<le> u" and sub: "{0..u} \<subseteq> {0..T}" using u by auto
+  interpret u: brownian_horizon W F u
+    by (rule brownian_horizon.intro[OF brownian_horizon.axioms(1)[OF brownian_horizon_axioms]])
+      (rule brownian_horizon_axioms.intro[OF u0])
+  let ?C = "\<lambda>w. L * ito_S2v_sup u G w"
+  note gu = ito_S2v_space_prefix[OF u G]
+  have c2: "integrable M (\<lambda>w. (?C w)^2)"
+    using ito_S2v_sup_L2[OF gu] by (simp add: ito_L2_space_iff power_mult_distrib)
+  have le: "AE w in M. \<forall>t\<in>{0..u}. norm (G t w) \<le> ito_S2v_sup u G w"
+    by (rule ito_S2v_value_le[OF gu]) (use u0 in simp)
+  have each: "\<bar>H c t w\<bar> \<le> L * norm (G t w)"
+    if c: "c \<in> Basis" and s: "(\<Sum>c\<in>Basis. (H c t w)^2) \<le> (L * norm (G t w))^2" for c t w
+  proof (rule power2_le_imp_le)
+    have "(H c t w)^2 \<le> (\<Sum>c\<in>Basis. (H c t w)^2)"
+      by (rule member_le_sum[OF c]) simp_all
+    then show "\<bar>H c t w\<bar>^2 \<le> (L * norm (G t w))^2" using s by simp
+    show "0 \<le> L * norm (G t w)" using L0 by simp
+  qed
+  show bnd: "AE w in M. \<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> ?C w" if c: "c \<in> Basis" for c
+    using bd le
+  proof eventually_elim
+    fix w assume e: "\<forall>t\<in>{0..T}. (\<Sum>c\<in>Basis. (H c t w)^2) \<le> (L * norm (G t w))^2"
+      and l: "\<forall>t\<in>{0..u}. norm (G t w) \<le> ito_S2v_sup u G w"
+    show "\<forall>t\<in>{0..u}. \<bar>H c t w\<bar> \<le> ?C w"
+    proof
+      fix t assume t: "t \<in> {0..u}"
+      have "\<bar>H c t w\<bar> \<le> L * norm (G t w)" using each[OF c] e t sub by blast
+      also have "\<dots> \<le> ?C w" by (intro mult_left_mono L0 bspec[OF l t])
+      finally show "\<bar>H c t w\<bar> \<le> ?C w" .
+    qed
+  qed
+  show L2: "case_prod (H c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) u)"
+    if c: "c \<in> Basis" for c
+    by (rule u.brownian_predictable_L2_bound(1)[OF H[OF c] c2 bnd[OF c]])
+  have hsq: "AE w in M. \<forall>t\<in>{0..u}. (\<Sum>c\<in>Basis. (H c t w)^2) \<le> L^2 * (norm (G t w))^2"
+    using bd by eventually_elim (use sub in \<open>auto simp: power_mult_distrib\<close>)
+  have sq1: "set_integrable lborel {0<..u} (\<lambda>s. \<integral>w. (H c s w)^2 \<partial>M)"
+    and sq3: "(\<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u) =
+      (LINT s:{0<..u}|lborel. \<integral>w. (H c s w)^2 \<partial>M)" if c: "c \<in> Basis" for c
+    using u.brownian_predictable_square_integrals[OF H[OF c] L2[OF c]] by blast+
+  have mi: "set_integrable lborel {0<..u} (\<lambda>s. L^2 * ito_S2v_moment M s G)"
+    by (rule set_integrable_subset[OF set_integrable_mult_right[OF ito_S2v_moment_integrable[OF G u]]]) auto
+  have "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u) =
+      (LINT s:{0<..u}|lborel. \<Sum>c\<in>Basis. \<integral>w. (H c s w)^2 \<partial>M)"
+    by (simp add: sq3 set_integral_sum_finite[OF sq1])
+  also have "\<dots> \<le> (LINT s:{0<..u}|lborel. L^2 * ito_S2v_moment M s G)"
+  proof (rule set_integral_mono[OF set_integrable_sum_finite[OF sq1] mi])
+    fix s assume s: "s \<in> {0<..u}"
+    then have s0: "0 \<le> s" and su: "s \<in> {0..u}" and sT: "s \<in> {0..T}" using sub by auto
+    have hm [measurable]: "H c s \<in> borel_measurable M" if c: "c \<in> Basis" for c
+    proof -
+      interpret Hc: predictable_process M F 0 "H c" by (rule H[OF c])
+      have "adapted F (H c) borel" using Hc.adapted_process_axioms
+        by (simp add: adapted_iff_afp_adapted_process)
+      then show ?thesis by (rule measurable_F_imp_M[OF adaptedD[OF _ s0]])
+    qed
+    have ih: "integrable M (\<lambda>w. (H c s w)^2)" if c: "c \<in> Basis" for c
+    proof (rule Bochner_Integration.integrable_bound[OF c2])
+      show "(\<lambda>w. (H c s w)^2) \<in> borel_measurable M" using hm[OF c] by measurable
+      show "AE w in M. norm ((H c s w)^2) \<le> norm ((?C w)^2)"
+        using bnd[OF c] by eventually_elim
+          (use su in \<open>auto simp: abs_le_square_iff[symmetric] real_norm_def abs_of_nonneg
+            mult_nonneg_nonneg L0\<close>)
+    qed
+    note ex = ito_S2v_expectation_le[OF G sT]
+    have "(\<Sum>c\<in>Basis. \<integral>w. (H c s w)^2 \<partial>M) = (\<integral>w. (\<Sum>c\<in>Basis. (H c s w)^2) \<partial>M)"
+      by (rule Bochner_Integration.integral_sum[symmetric]) (rule ih)
+    also have "\<dots> \<le> (\<integral>w. L^2 * (norm (G s w))^2 \<partial>M)"
+      by (rule integral_mono_AE[OF Bochner_Integration.integrable_sum[OF ih]])
+        (use ex(1) hsq su in \<open>auto elim: eventually_mono\<close>)
+    also have "\<dots> \<le> L^2 * ito_S2v_moment M s G"
+      using mult_left_mono[OF ex(2) zero_le_power2[of L]] by simp
+    finally show "(\<Sum>c\<in>Basis. \<integral>w. (H c s w)^2 \<partial>M) \<le> L^2 * ito_S2v_moment M s G" .
+  qed
+  also have "\<dots> = L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s G)"
+    by (simp add: set_integral_mult_right ito_S2v_moment_closed_prefix[OF G u])
+  finally show "(\<Sum>c\<in>Basis. \<integral>z. (case_prod (H c) z)^2 \<partial>ito_horizon.bracket_energy M F (\<lambda>t _. t) u)
+      \<le> L^2 * (LINT s:{0..u}|lborel. ito_S2v_moment M s G)" .
+qed
+
+end
+
 context ito_orthogonal_drivers
 begin
 
