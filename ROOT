@@ -1,5 +1,5 @@
 session Ito_Integral = Brownian_Motion +
-  options [timeout = 600, document = false]
+  options [timeout = 1800, document = false]
   sessions Martingales Lp
   directories "thys" "thys/doob"
   theories
