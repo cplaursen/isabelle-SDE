@@ -692,6 +692,64 @@ proof (rule uniform_limitI)
   qed
 qed
 
+lemma uniform_limit_diff_div4:
+  fixes a b :: "nat \<Rightarrow> real \<Rightarrow> real" and l m :: "real \<Rightarrow> real"
+    and I :: "real set"
+  assumes A: "uniform_limit I a l sequentially"
+    and B: "uniform_limit I b m sequentially"
+  shows "uniform_limit I (\<lambda>j t. (a j t - b j t) / 4) (\<lambda>t. (l t - m t) / 4) sequentially"
+proof (rule uniform_limitI)
+  fix e :: real assume e: "0 < e"
+  have A': "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>I. dist (a j t) (l t) < 2 * e"
+    by (rule uniform_limitD[OF A]) (use e in simp)
+  have B': "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>I. dist (b j t) (m t) < 2 * e"
+    by (rule uniform_limitD[OF B]) (use e in simp)
+  from A' B' show "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>I.
+      dist ((a j t - b j t) / 4) ((l t - m t) / 4) < e"
+  proof eventually_elim
+    fix j assume aj: "\<forall>t\<in>I. dist (a j t) (l t) < 2 * e"
+      and bj: "\<forall>t\<in>I. dist (b j t) (m t) < 2 * e"
+    show "\<forall>t\<in>I. dist ((a j t - b j t) / 4) ((l t - m t) / 4) < e"
+    proof
+      fix t assume t: "t \<in> I"
+      have key: "\<bar>(a j t - b j t) / 4 - (l t - m t) / 4\<bar> =
+          \<bar>(a j t - b j t) - (l t - m t)\<bar> / 4"
+      proof -
+        have h1: "(a j t - b j t) / 4 - (l t - m t) / 4 =
+            ((a j t - b j t) - (l t - m t)) / 4"
+          by (simp add: field_simps)
+        show ?thesis by (subst h1, simp add: abs_divide)
+      qed
+      have dd: "dist ((a j t - b j t) / 4) ((l t - m t) / 4) =
+          \<bar>(a j t - b j t) - (l t - m t)\<bar> / 4"
+        using key by (simp add: dist_real_def)
+      have le: "\<bar>(a j t - b j t) - (l t - m t)\<bar> \<le> \<bar>a j t - l t\<bar> + \<bar>b j t - m t\<bar>"
+      proof -
+        have "\<bar>(a j t - b j t) - (l t - m t)\<bar> = \<bar>(a j t - l t) + - (b j t - m t)\<bar>"
+          by simp
+        also have "\<dots> \<le> \<bar>a j t - l t\<bar> + \<bar>-(b j t - m t)\<bar>"
+          by (rule abs_triangle_ineq)
+        also have "\<dots> = \<bar>a j t - l t\<bar> + \<bar>b j t - m t\<bar>" by simp
+        finally show ?thesis .
+      qed
+      have bd: "\<bar>a j t - l t\<bar> + \<bar>b j t - m t\<bar> < 4 * e"
+      proof -
+        have lt1: "\<bar>a j t - l t\<bar> < 2 * e" using aj[rule_format, OF t] by (simp add: dist_real_def)
+        have lt2: "\<bar>b j t - m t\<bar> < 2 * e" using bj[rule_format, OF t] by (simp add: dist_real_def)
+        show ?thesis using lt1 lt2 by linarith
+      qed
+      have "dist ((a j t - b j t) / 4) ((l t - m t) / 4) =
+          \<bar>(a j t - b j t) - (l t - m t)\<bar> / 4"
+        by (rule dd)
+      also have "\<dots> \<le> (\<bar>a j t - l t\<bar> + \<bar>b j t - m t\<bar>) / 4"
+        by (intro divide_right_mono le) simp
+      also have "\<dots> < (4 * e) / 4" by (intro divide_strict_right_mono bd) simp
+      also have "\<dots> = e" by simp
+      finally show "dist ((a j t - b j t) / 4) ((l t - m t) / 4) < e" .
+    qed
+  qed
+qed
+
 lemma (in filtered_probability_space) ito_weighted_cross_qvar_zero_AE_refine:
   fixes r :: "nat \<Rightarrow> nat"
     and J K B D :: "real \<Rightarrow> 'a \<Rightarrow> real" and T :: real
@@ -996,6 +1054,321 @@ proof -
     unfolding eq set_integral_divide_zero set_integral_diff(2)[OF p m] ..
 qed
 
+context ito_horizon
+begin
+
+lemma weighted_qvar_signed_AE_refine:
+  fixes H J G :: "real \<Rightarrow> 'a \<Rightarrow> real" and r :: "nat \<Rightarrow> nat"
+  assumes req: "strict_mono r"
+    and Hpred: "predictable_process M F 0 H"
+    and Heng: "case_prod H \<in> ito_L2_space bracket_energy"
+    and Jprep: "\<And>t. t \<in> {0..T} \<Longrightarrow> J t \<in> ito_integral_at (case_prod H) t"
+    and Jcts: "AE w in M. continuous_on {0..T} (\<lambda>s. J s w)"
+    and wts: "AE w in M. continuous_on {0..T} (\<lambda>s. G s w)"
+  obtains q where "strict_mono q"
+    "AE w in M.
+      (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H s w)^2)) \<and>
+      uniform_limit {0..T}
+        (\<lambda>j t. capped_dyadic_weighted_qvar J T G (r (q j)) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (H s w)^2) sequentially"
+proof -
+  let ?y0 = "\<lambda>_::'a. (0::real)"
+  let ?v0 = "\<lambda>_::real. \<lambda>_::'a. (0::real)"
+  have bv0: "ito_bounded_variation (\<lambda>s. (0::real)) T"
+    unfolding ito_bounded_variation_def bdd_above_def
+    by (intro exI[of _ 0] ballI) (auto simp: ito_variation_sums_def)
+  have paths0: "AE w in M. continuous_on {0..T} (\<lambda>s. ?v0 s w) \<and>
+      ito_bounded_variation (\<lambda>s. ?v0 s w) T \<and> continuous_on {0..T} (\<lambda>s. G s w)"
+    using wts by eventually_elim (auto intro: continuous_on_const simp: bv0)
+  obtain Jt K where
+    Jt0: "Jt 0 = 0" and K0: "K 0 = 0"
+    and JtT: "\<And>t. T \<le> t \<Longrightarrow> Jt t = Jt T" and KT: "\<And>t. T \<le> t \<Longrightarrow> K t = K T"
+    and Jt_prog: "progressive_process M F 0 Jt"
+    and Jt_cls: "\<And>t. t \<in> {0..T} \<Longrightarrow> Jt t \<in> ito_integral_at (case_prod H) t"
+    and Jt_drv: "ito_driver M F Jt K"
+    and Jt_clk: "AE w in M. \<forall>t\<ge>0. bracket.ito_path_energy H (min t T) w < top \<and>
+      K t w = enn2real (bracket.ito_path_energy H (min t T) w)"
+    by (rule ito_integral_process_bracket_exists[OF Hpred Heng]) blast
+  interpret D: ito_driver M F Jt K by (rule Jt_drv)
+  obtain q where q: "strict_mono q"
+    and Q: "AE w in M. uniform_limit {0..T}
+      (\<lambda>j t. capped_dyadic_qvar Jt T (r (q j)) t w) (\<lambda>t. K t w) sequentially"
+    by (rule D.capped_dyadic_qvar_uniform_AE_refine[OF horizon_nonnegative req]) blast
+  have rq: "strict_mono (\<lambda>j. r (q j))" using req q by (simp add: strict_mono_def)
+  have raw: "AE w in M.
+      continuous_on {0..T} (\<lambda>t. K t w) \<and>
+      uniform_limit {0..T}
+        (\<lambda>j t. capped_dyadic_qvar (\<lambda>s w. ?y0 w + ?v0 s w + J s w) T (r (q j)) t w)
+        (\<lambda>t. K t w) sequentially \<and>
+      (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H s w)^2)) \<and>
+      uniform_limit {0..T}
+        (\<lambda>j t. capped_dyadic_weighted_qvar (\<lambda>s w. ?y0 w + ?v0 s w + J s w) T G (r (q j)) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (H s w)^2) sequentially"
+    by (rule integral_weighted_qvar_from_qvar[OF Hpred Heng Jprep Jcts Jt_drv Jt_cls Jt_clk
+          rq Q paths0, of ?y0])
+  have eqfun: "(\<lambda>s w. ?y0 w + ?v0 s w + J s w) = J"
+    by (rule ext)+ simp
+  have I1: "AE w in M. \<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H s w)^2)"
+    using raw by eventually_elim blast
+  have W1: "AE w in M. uniform_limit {0..T}
+      (\<lambda>j t. capped_dyadic_weighted_qvar (\<lambda>s w. ?y0 w + ?v0 s w + J s w) T G (r (q j)) t w)
+      (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (H s w)^2) sequentially"
+    using raw by eventually_elim blast
+  have W2: "AE w in M. uniform_limit {0..T}
+      (\<lambda>j t. capped_dyadic_weighted_qvar J T G (r (q j)) t w)
+      (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (H s w)^2) sequentially"
+    using W1 by eventually_elim (simp only: eqfun)
+  show thesis
+  proof (rule that[of q])
+    show "strict_mono q" by (rule q)
+    show "AE w in M.
+        (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H s w)^2)) \<and>
+        uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar J T G (r (q j)) t w)
+          (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (H s w)^2) sequentially"
+      using I1 W2 by (simp only: AE_conj_iff)
+  qed
+qed
+
+lemma ito_integral_weighted_cross_qvar_AE_refine:
+  fixes H1 H2 J1 J2 G :: "real \<Rightarrow> 'a \<Rightarrow> real" and r :: "nat \<Rightarrow> nat"
+  assumes r: "strict_mono r"
+    and pred1: "predictable_process M F 0 H1"
+    and pred2: "predictable_process M F 0 H2"
+    and eng1: "case_prod H1 \<in> ito_L2_space bracket_energy"
+    and eng2: "case_prod H2 \<in> ito_L2_space bracket_energy"
+    and prep1: "\<And>t. t \<in> {0..T} \<Longrightarrow> J1 t \<in> ito_integral_at (case_prod H1) t"
+    and prep2: "\<And>t. t \<in> {0..T} \<Longrightarrow> J2 t \<in> ito_integral_at (case_prod H2) t"
+    and rep1: "AE w in M. continuous_on {0..T} (\<lambda>s. J1 s w)"
+    and rep2: "AE w in M. continuous_on {0..T} (\<lambda>s. J2 s w)"
+    and wts: "AE w in M. continuous_on {0..T} (\<lambda>s. G s w)"
+  obtains q where "strict_mono q"
+    "AE w in M.
+      (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * H1 s w * H2 s w)) \<and>
+      uniform_limit {0..T}
+        (\<lambda>j t. ito_weighted_cross_qvar J1 J2 T G (r (q j)) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * H1 s w * H2 s w) sequentially"
+proof -
+  let ?Hp = "\<lambda>s w. H1 s w + H2 s w"
+  let ?Hm = "\<lambda>s w. H1 s w - H2 s w"
+  let ?Jp = "\<lambda>s w. J1 s w + J2 s w"
+  let ?Jm = "\<lambda>s w. J1 s w - J2 s w"
+  have predP: "predictable_process M F 0 ?Hp"
+  proof -
+    have "case_prod ?Hp \<in> borel_measurable afp.\<Sigma>\<^sub>P"
+      using predictable_process.predictable[OF pred1] predictable_process.predictable[OF pred2]
+      unfolding case_prod_unfold by measurable
+    then show ?thesis by unfold_locales
+  qed
+  have predM: "predictable_process M F 0 ?Hm"
+  proof -
+    have "case_prod ?Hm \<in> borel_measurable afp.\<Sigma>\<^sub>P"
+      using predictable_process.predictable[OF pred1] predictable_process.predictable[OF pred2]
+      unfolding case_prod_unfold by measurable
+    then show ?thesis by unfold_locales
+  qed
+  have engP: "case_prod ?Hp \<in> ito_L2_space bracket_energy"
+    using spaceN_add[OF eng1 eng2] by (simp add: plus_fun_def case_prod_unfold)
+  have engM: "case_prod ?Hm \<in> ito_L2_space bracket_energy"
+    using spaceN_add[OF eng1 spaceN_cmult[OF eng2, of "-1"]]
+    by (simp add: plus_fun_def scaleR_fun_def case_prod_unfold)
+  have prepP: "\<And>t. t \<in> {0..T} \<Longrightarrow> ?Jp t \<in> ito_integral_at (case_prod ?Hp) t"
+  proof -
+    fix t assume t: "t \<in> {0..T}"
+    show "?Jp t \<in> ito_integral_at (case_prod ?Hp) t"
+      using ito_integral_at_input_linear[OF t eng1 eng2 prep1[OF t] prep2[OF t], of 1 1]
+      by (simp add: case_prod_unfold)
+  qed
+  have prepM: "\<And>t. t \<in> {0..T} \<Longrightarrow> ?Jm t \<in> ito_integral_at (case_prod ?Hm) t"
+  proof -
+    fix t assume t: "t \<in> {0..T}"
+    show "?Jm t \<in> ito_integral_at (case_prod ?Hm) t"
+      using ito_integral_at_input_linear[OF t eng1 eng2 prep1[OF t] prep2[OF t], of 1 "-1"]
+      by (simp add: case_prod_unfold)
+  qed
+  have ctsP: "AE w in M. continuous_on {0..T} (\<lambda>t. ?Jp t w)"
+    using rep1 rep2 by eventually_elim (intro continuous_intros)
+  have ctsM: "AE w in M. continuous_on {0..T} (\<lambda>t. ?Jm t w)"
+    using rep1 rep2 by eventually_elim (intro continuous_intros)
+  obtain q1 where q1: "strict_mono q1"
+    and Up: "AE w in M.
+      (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hp s w)^2)) \<and>
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar ?Jp T G (r (q1 j)) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (?Hp s w)^2) sequentially"
+    by (rule weighted_qvar_signed_AE_refine[OF r predP engP prepP ctsP wts])
+  have rq1: "strict_mono (\<lambda>j. r (q1 j))" using r q1 by (simp add: strict_mono_def)
+  obtain q2 where q2: "strict_mono q2"
+    and Um: "AE w in M.
+      (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hm s w)^2)) \<and>
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar ?Jm T G (r (q1 (q2 j))) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (?Hm s w)^2) sequentially"
+    by (rule weighted_qvar_signed_AE_refine[OF rq1 predM engM prepM ctsM wts])
+  have restrict: "uniform_limit {0..T} (\<lambda>j. h (q2 j)) l sequentially"
+    if that: "uniform_limit {0..T} h l sequentially"
+    for h :: "nat \<Rightarrow> real \<Rightarrow> real" and l :: "real \<Rightarrow> real"
+    by (rule uniform_limitI, rule eventually_subseq[OF q2], rule uniform_limitD[OF that])
+  have Up': "AE w in M.
+      (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hp s w)^2)) \<and>
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar ?Jp T G (r (q1 (q2 j))) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (?Hp s w)^2) sequentially"
+    using Up
+  proof eventually_elim
+    fix w
+    assume h: "(\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hp s w)^2)) \<and>
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar ?Jp T G (r (q1 j)) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (?Hp s w)^2) sequentially"
+    show "(\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hp s w)^2)) \<and>
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar ?Jp T G (r (q1 (q2 j))) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (?Hp s w)^2) sequentially"
+    proof (rule conjI)
+      show "\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hp s w)^2)"
+        using h by (rule conjunct1)
+      show "uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar ?Jp T G (r (q1 (q2 j))) t w)
+          (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (?Hp s w)^2) sequentially"
+      proof -
+        have lim: "uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar ?Jp T G (r (q1 j)) t w)
+            (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (?Hp s w)^2) sequentially"
+          using h by (rule conjunct2)
+        show ?thesis using lim by (rule restrict)
+      qed
+    qed
+  qed
+  have Up1: "AE w in M. \<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hp s w)^2)"
+    using Up' by eventually_elim blast
+  have Up2: "AE w in M. uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar ?Jp T G (r (q1 (q2 j))) t w)
+      (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (?Hp s w)^2) sequentially"
+    using Up' by eventually_elim blast
+  have Um1: "AE w in M. \<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hm s w)^2)"
+    using Um by eventually_elim blast
+  have Um2: "AE w in M. uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar ?Jm T G (r (q1 (q2 j))) t w)
+      (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (?Hm s w)^2) sequentially"
+    using Um by eventually_elim blast
+  have both: "AE w in M.
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar ?Jp T G (r (q1 (q2 j))) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (?Hp s w)^2) sequentially \<and>
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar ?Jm T G (r (q1 (q2 j))) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (?Hm s w)^2) sequentially \<and>
+      (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hp s w)^2)) \<and>
+      (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hm s w)^2))"
+    using Up2 Um2 Up1 Um1 by (simp only: AE_conj_iff)
+  have final: "AE w in M.
+      (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * H1 s w * H2 s w)) \<and>
+      uniform_limit {0..T} (\<lambda>j t. ito_weighted_cross_qvar J1 J2 T G (r (q1 (q2 j))) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * H1 s w * H2 s w) sequentially"
+    using both
+  proof eventually_elim
+    fix w
+    assume hyp: "uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar ?Jp T G (r (q1 (q2 j))) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (?Hp s w)^2) sequentially \<and>
+      uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar ?Jm T G (r (q1 (q2 j))) t w)
+        (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * (?Hm s w)^2) sequentially \<and>
+      (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hp s w)^2)) \<and>
+      (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hm s w)^2))"
+    let ?LpT = "\<lambda>t. (LINT s:{0<..t}|bracket_kernel w. G s w * (?Hp s w)^2)"
+    let ?LmT = "\<lambda>t. (LINT s:{0<..t}|bracket_kernel w. G s w * (?Hm s w)^2)"
+    let ?X = "\<lambda>j t. (capped_dyadic_weighted_qvar ?Jp T G (r (q1 (q2 j))) t w -
+      capped_dyadic_weighted_qvar ?Jm T G (r (q1 (q2 j))) t w) / 4"
+    let ?Yc = "\<lambda>t. (LINT s:{0<..t}|bracket_kernel w. G s w * H1 s w * H2 s w)"
+    have up: "uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar ?Jp T G (r (q1 (q2 j))) t w)
+        ?LpT sequentially"
+      using hyp by blast
+    have um: "uniform_limit {0..T} (\<lambda>j t. capped_dyadic_weighted_qvar ?Jm T G (r (q1 (q2 j))) t w)
+        ?LmT sequentially"
+      using hyp by blast
+    have integp: "\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hp s w)^2)"
+      using hyp by blast
+    have integm: "\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hm s w)^2)"
+      using hyp by blast
+    have prem: "\<And>t. t \<in> {0..T} \<Longrightarrow>
+        set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H1 s w + sgn_bool True * H2 s w)^2) \<and>
+        set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H1 s w + sgn_bool False * H2 s w)^2)"
+    proof -
+      fix t assume t: "t \<in> {0..T}"
+      have hp: "set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hp s w)^2)"
+        using integp t by blast
+      have hm: "set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (?Hm s w)^2)"
+        using integm t by blast
+      have p: "set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H1 s w + sgn_bool True * H2 s w)^2)"
+        using hp by (simp add: sgn_bool_def)
+      have m: "set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H1 s w + sgn_bool False * H2 s w)^2)"
+        using hm by (simp add: sgn_bool_def)
+      show "set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H1 s w + sgn_bool True * H2 s w)^2) \<and>
+          set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H1 s w + sgn_bool False * H2 s w)^2)"
+        by (intro conjI p m)
+    qed
+    have pol1: "\<And>t. t \<in> {0..T} \<Longrightarrow>
+        set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * H1 s w * H2 s w)"
+    proof -
+      fix t assume t: "t \<in> {0..T}"
+      have p: "set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H1 s w + sgn_bool True * H2 s w)^2)"
+        using prem[OF t] by (rule conjunct1)
+      have m: "set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H1 s w + sgn_bool False * H2 s w)^2)"
+        using prem[OF t] by (rule conjunct2)
+      show "set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * H1 s w * H2 s w)"
+        using set_integral_polarization[of "bracket_kernel w" "{0<..t}" "\<lambda>s. G s w"
+            "\<lambda>s. H1 s w" "\<lambda>s. H2 s w"] p m by blast
+    qed
+    have pol2: "\<And>t. t \<in> {0..T} \<Longrightarrow> (?LpT t - ?LmT t) / 4 = ?Yc t"
+    proof -
+      fix t assume t: "t \<in> {0..T}"
+      have p: "set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H1 s w + sgn_bool True * H2 s w)^2)"
+        using prem[OF t] by (rule conjunct1)
+      have m: "set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * (H1 s w + sgn_bool False * H2 s w)^2)"
+        using prem[OF t] by (rule conjunct2)
+      have pol: "((LINT s:{0<..t}|bracket_kernel w. G s w * (H1 s w + sgn_bool True * H2 s w)^2) -
+          (LINT s:{0<..t}|bracket_kernel w. G s w * (H1 s w + sgn_bool False * H2 s w)^2)) / 4 =
+          (LINT s:{0<..t}|bracket_kernel w. G s w * H1 s w * H2 s w)"
+        using set_integral_polarization[of "bracket_kernel w" "{0<..t}" "\<lambda>s. G s w"
+            "\<lambda>s. H1 s w" "\<lambda>s. H2 s w"] p m by blast
+      have pLp: "(LINT s:{0<..t}|bracket_kernel w. G s w * (?Hp s w)^2) =
+          (LINT s:{0<..t}|bracket_kernel w. G s w * (H1 s w + sgn_bool True * H2 s w)^2)"
+        by (simp add: sgn_bool_def)
+      have pLm: "(LINT s:{0<..t}|bracket_kernel w. G s w * (?Hm s w)^2) =
+          (LINT s:{0<..t}|bracket_kernel w. G s w * (H1 s w + sgn_bool False * H2 s w)^2)"
+        by (simp add: sgn_bool_def)
+      show "(?LpT t - ?LmT t) / 4 = ?Yc t"
+        using pol by (simp add: pLp pLm)
+    qed
+    have raw_lim: "uniform_limit {0..T} ?X (\<lambda>t. (?LpT t - ?LmT t) / 4) sequentially"
+      by (rule uniform_limit_diff_div4[OF up um])
+    show "(\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * H1 s w * H2 s w)) \<and>
+        uniform_limit {0..T} (\<lambda>j t. ito_weighted_cross_qvar J1 J2 T G (r (q1 (q2 j))) t w) ?Yc sequentially"
+    proof (intro conjI)
+      show "\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * H1 s w * H2 s w)"
+        by (rule ballI, rule pol1)
+      show "uniform_limit {0..T} (\<lambda>j t. ito_weighted_cross_qvar J1 J2 T G (r (q1 (q2 j))) t w) ?Yc sequentially"
+        unfolding ito_weighted_cross_qvar_def
+      proof (rule uniform_limitI)
+        fix e :: real assume e: "0 < e"
+        from uniform_limitD[OF raw_lim e]
+        show "\<forall>\<^sub>F j in sequentially. \<forall>t\<in>{0..T}. dist (?X j t) (?Yc t) < e"
+        proof eventually_elim
+          fix j assume j: "\<forall>t\<in>{0..T}. dist (?X j t) ((?LpT t - ?LmT t) / 4) < e"
+          show "\<forall>t\<in>{0..T}. dist (?X j t) (?Yc t) < e"
+          proof
+            fix t assume t: "t \<in> {0..T}"
+            have val: "(?LpT t - ?LmT t) / 4 = ?Yc t" by (rule pol2[OF t])
+            have "dist (?X j t) (?Yc t) = dist (?X j t) ((?LpT t - ?LmT t) / 4)"
+              using val by simp
+            also have "\<dots> < e" using j[rule_format, OF t] .
+            finally show "dist (?X j t) (?Yc t) < e" .
+          qed
+        qed
+      qed
+    qed
+  qed
+  show thesis
+  proof (rule that[of "\<lambda>j. q1 (q2 j)"])
+    show "strict_mono (\<lambda>j. q1 (q2 j))" using q1 q2 by (simp add: strict_mono_def)
+    show "AE w in M.
+        (\<forall>t\<in>{0..T}. set_integrable (bracket_kernel w) {0<..t} (\<lambda>s. G s w * H1 s w * H2 s w)) \<and>
+        uniform_limit {0..T} (\<lambda>j t. ito_weighted_cross_qvar J1 J2 T G (r ((\<lambda>j. q1 (q2 j)) j)) t w)
+          (\<lambda>t. LINT s:{0<..t}|bracket_kernel w. G s w * H1 s w * H2 s w) sequentially"
+      using final by simp
+  qed
+qed
+
+end
+
 lemma continuous_on_path_weight:
   fixes g :: "real \<Rightarrow> 'v::topological_space \<Rightarrow> 'c::topological_space"
   assumes Y: "continuous_on {0..T} Y" "Y ` {0..T} \<subseteq> K"
@@ -1004,6 +1377,95 @@ lemma continuous_on_path_weight:
   using continuous_on_compose2[OF G continuous_on_Pair[OF continuous_on_id Y(1)]] Y(2)
   by auto
 
+
+lemma (in ito_orthogonal_drivers)
+  ito_integral_weighted_cross_qvar_distinct_AE_refine:
+  fixes H1 H2 :: "real \<Rightarrow> 'a \<Rightarrow> real"
+    and J K G :: "real \<Rightarrow> 'a \<Rightarrow> real" and r :: "nat \<Rightarrow> nat" and T :: real
+  assumes T: "0 \<le> T" and r: "strict_mono r" and ij: "i \<noteq> j"
+    and pred1: "predictable_process M F 0 H1"
+    and pred2: "predictable_process M F 0 H2"
+    and L2a: "case_prod H1 \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    and L2b: "case_prod H2 \<in> ito_L2_space (ito_horizon.bracket_energy M F (A j) T)"
+    and clsJ: "\<And>t. t \<in> {0..T} \<Longrightarrow>
+      J t \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod H1) t"
+    and clsK: "\<And>t. t \<in> {0..T} \<Longrightarrow>
+      K t \<in> ito_horizon.ito_integral_at M F (X j) (A j) (case_prod H2) t"
+    and contJ: "AE w in M. continuous_on {0..T} (\<lambda>s. J s w)"
+    and contK: "AE w in M. continuous_on {0..T} (\<lambda>s. K s w)"
+    and contG: "AE w in M. continuous_on {0..T} (\<lambda>s. G s w)"
+  obtains q where "strict_mono q"
+    and "AE w in M. uniform_limit {0..T}
+      (\<lambda>d t. ito_weighted_cross_qvar J K T G (r (q d)) t w)
+      (\<lambda>_. (0::real)) sequentially"
+proof -
+  interpret I: ito_horizon M F "X i" "A i" T
+    by (intro ito_horizon.intro[OF driver[of i]] ito_horizon_axioms.intro T)
+  interpret L: ito_horizon M F "X j" "A j" T
+    by (intro ito_horizon.intro[OF driver[of j]] ito_horizon_axioms.intro T)
+  obtain J1 where J1: "J1 0 = 0" "\<And>t. T \<le> t \<Longrightarrow> J1 t = J1 T"
+      "progressive_process M F 0 J1" "adapted F J1 borel"
+      "AE w in M. continuous_on {0..} (\<lambda>t. J1 t w)"
+      "\<And>t. t \<in> {0..T} \<Longrightarrow> J1 t \<in> I.ito_integral_at (case_prod H1) t"
+    by (rule I.ito_integral_process_progressive_exists[OF L2a]) blast
+  obtain B1 where B1: "ito_driver M F J1 B1"
+    by (rule I.ito_integral_process_bracket[OF pred1 L2a J1(3) J1(2) J1(6) J1(5)]) blast
+  obtain J2 where J2: "J2 0 = 0" "\<And>t. T \<le> t \<Longrightarrow> J2 t = J2 T"
+      "progressive_process M F 0 J2" "adapted F J2 borel"
+      "AE w in M. continuous_on {0..} (\<lambda>t. J2 t w)"
+      "\<And>t. t \<in> {0..T} \<Longrightarrow> J2 t \<in> L.ito_integral_at (case_prod H2) t"
+    by (rule L.ito_integral_process_progressive_exists[OF L2b]) blast
+  obtain B2 where B2: "ito_driver M F J2 B2"
+    by (rule L.ito_integral_process_bracket[OF pred2 L2b J2(3) J2(2) J2(6) J2(5)]) blast
+  have prod: "martingale M F 0 (\<lambda>t w. J1 t w * J2 t w)"
+    by (rule ito_integral_process_distinct_drivers_product_martingale
+      [OF ij T L2a L2b J1(4) J1(2) J1(6) J2(4) J2(2) J2(6)])
+  obtain q where q: "strict_mono q"
+    and lim: "AE w in M. uniform_limit {0..T}
+      (\<lambda>d t. ito_weighted_cross_qvar J1 J2 T G (r (q d)) t w)
+      (\<lambda>_. (0::real)) sequentially"
+    by (rule ito_weighted_cross_qvar_zero_AE_refine[OF T r B1 B2 prod contG]) blast
+  have cJ1: "AE w in M. continuous_on {0..T} (\<lambda>t. J1 t w)"
+    using J1(5) by eventually_elim (auto intro: continuous_on_subset)
+  have cJ2: "AE w in M. continuous_on {0..T} (\<lambda>t. J2 t w)"
+    using J2(5) by eventually_elim (auto intro: continuous_on_subset)
+  have uJ: "AE w in M. \<forall>t\<in>{0..T}. J t w = J1 t w"
+    by (rule I.ito_integral_process_unique[OF L2a clsJ J1(6) contJ cJ1])
+  have uK: "AE w in M. \<forall>t\<in>{0..T}. K t w = J2 t w"
+    by (rule L.ito_integral_process_unique[OF L2b clsK J2(6) contK cJ2])
+  have main: "AE w in M. uniform_limit {0..T}
+      (\<lambda>d t. ito_weighted_cross_qvar J K T G (r (q d)) t w)
+      (\<lambda>_. (0::real)) sequentially"
+    using lim uJ uK
+  proof eventually_elim
+    fix w
+    assume l: "uniform_limit {0..T}
+        (\<lambda>d t. ito_weighted_cross_qvar J1 J2 T G (r (q d)) t w) (\<lambda>_. 0) sequentially"
+      and eJ: "\<forall>t\<in>{0..T}. J t w = J1 t w"
+      and eK: "\<forall>t\<in>{0..T}. K t w = J2 t w"
+    show "uniform_limit {0..T}
+        (\<lambda>d t. ito_weighted_cross_qvar J K T G (r (q d)) t w) (\<lambda>_. (0::real)) sequentially"
+    proof (rule uniform_limitI)
+      fix e :: real assume e: "0 < e"
+      from uniform_limitD[OF l e] show "\<forall>\<^sub>F d in sequentially.
+          \<forall>t\<in>{0..T}. dist (ito_weighted_cross_qvar J K T G (r (q d)) t w) 0 < e"
+      proof (rule eventually_mono)
+        fix d
+        assume d: "\<forall>t\<in>{0..T}. dist (ito_weighted_cross_qvar J1 J2 T G (r (q d)) t w) 0 < e"
+        show "\<forall>t\<in>{0..T}. dist (ito_weighted_cross_qvar J K T G (r (q d)) t w) 0 < e"
+        proof
+          fix t assume t: "t \<in> {0..T}"
+          have eq: "ito_weighted_cross_qvar J K T G (r (q d)) t w =
+              ito_weighted_cross_qvar J1 J2 T G (r (q d)) t w"
+            by (rule ito_weighted_cross_qvar_cong_horizon[OF T t]) (use eJ eK in auto)
+          show "dist (ito_weighted_cross_qvar J K T G (r (q d)) t w) 0 < e"
+            unfolding eq by (rule d[rule_format, OF t])
+        qed
+      qed
+    qed
+  qed
+  show thesis by (rule that[OF q main])
+qed
 
 subsection \<open>Finite-horizon multivariate Itô formula\<close>
 

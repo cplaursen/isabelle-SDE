@@ -927,6 +927,69 @@ witnesses merely to implement the event-encoded stop.
 - [ ] Isabelle2026 release gate for the self-map closure: pending; the closed
   gate covers source through `fdc6ce0` only.
 
+## MD.7 weighted same-driver and distinct-driver checkpoint
+
+- [x] Three accepted ASCII blocks are integrated verbatim into
+  `thys/Ito_Multi_Formula.thy` from the two released proof lanes, with the
+  whole diff over `f3b8eb7` being 462 additions and 0 deletions in three
+  additive hunks (at old lines 694, 998 and 1007): the global helper
+  `uniform_limit_diff_div4` (57 lines, from `/tmp/md7_w01_ALL_ACCEPTED.thy`,
+  lane `9388b4fc`) directly after `uniform_limit_diff_div4_zero` (now line
+  695); the `context ito_horizon ... end` block (314 lines, same file) after
+  `set_integral_polarization`, carrying `weighted_qvar_signed_AE_refine`
+  (line 1060) and `ito_integral_weighted_cross_qvar_AE_refine` (line 1132);
+  and the 88-line theory-level lemma
+  `(in ito_orthogonal_drivers) ito_integral_weighted_cross_qvar_distinct_AE_refine`
+  (line 1381, `/tmp/md7_weighted_dist_01_snippet.thy`, lane `a79fc491`) after
+  `continuous_on_path_weight` and before the finite-horizon multivariate Itô
+  subsection (now line 1470). The lane header comments were not copied, all
+  three inserted blocks are byte identical to their accepted files, contain no
+  non-ASCII bytes and no `sorry`/`oops`/`axiomatization`/`sledgehammer`, and no
+  other source file, import or `ROOT` entry was touched.
+- [x] `uniform_limit_diff_div4` is the general unequal-limit form
+  `uniform_limit I a l` and `uniform_limit I b m` imply uniform convergence of
+  `(a j t - b j t)/4` to `(l t - m t)/4`, with no further hypothesis. The
+  signed helper `ito_horizon.weighted_qvar_signed_AE_refine` takes one supplied
+  strict-monotone `r`, predictability of `H`, its bracket energy, the prefix
+  classes of the supplied `J`, and only a.s. path continuity of `J` and of the
+  weight `G`; it refines `r` once and returns integrability of
+  `G * H^2` as well as uniform convergence of `capped_dyadic_weighted_qvar J T G`
+  to the integral of `G * H^2`, both against the **original** driver's clock
+  `bracket_kernel M A T w`. The main same-driver theorem
+  `ito_horizon.ito_integral_weighted_cross_qvar_AE_refine` takes separate
+  energies for `H1` and `H2` in that one clock, the corresponding prefix
+  classes and a.s. continuities, refines `r` once (internally `q1` then `q2`
+  with `eventually_subseq`), and concludes integrability of `G * H1 * H2` and
+  uniform convergence of `ito_weighted_cross_qvar J1 J2 T G (r (q j))` to the
+  integral of `G * H1 * H2` under the original clock.
+- [x] The distinct-driver lemma keeps the two drivers' energies separate,
+  `H1 \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)` and
+  `H2 \<in> ito_L2_space (ito_horizon.bracket_energy M F (A j) T)`, with prefix
+  classes against `X i`/`A i` and `X j`/`A j`, the side condition `i \<noteq> j`,
+  `0 \<le> T`, and only a.s. continuity of `J`, `K` and `G`; it refines the
+  supplied `r` once and concludes that `ito_weighted_cross_qvar J K T G (r (q d))`
+  tends to **zero** uniformly on `{0..T}`. Neither the signed helper, the
+  same-driver theorem nor the distinct lemma assumes adaptedness or freezing of
+  the supplied representatives. For provenance: the distinct proof applies
+  `ito_integral_process_progressive_exists` together with
+  `ito_integral_process_bracket` directly, because the bundled
+  `ito_integral_process_bracket_exists` does not export the chosen version's
+  a.s. path continuity that `ito_integral_process_unique` needs; the
+  normalization is unchanged.
+- [x] One Isabelle2025-2 IC2 check of `Ito_Multi_Formula` on the guarded server
+  `ito_md7` (`--command-timeout 10`): terminal `ok 6882ms`, `error (file):
+  0 found`, `0 sorry/oops`; the checked document's entities list
+  `uniform_limit_diff_div4` (695), `weighted_qvar_signed_AE_refine` (1060),
+  `ito_integral_weighted_cross_qvar_AE_refine` (1132) and the distinct lemma
+  (1381). A short-lived REPL at the end of the checked document printed all
+  four exported signatures - the original-clock `set_integrable`/`uniform_limit`
+  conclusions, the two separate-energy premises with `i \<noteq> j`, and the
+  zero limit - then was removed. Windows host memory stayed at 6.3-6.9 GiB
+  available (`/tmp/ito-md7-guard.log`), never near the 3.5 GiB pause level, and
+  the server was left `state=ready` with no REPLs.
+- [ ] Isabelle2026 release gate for the weighted pair: pending; the closed gate
+  covers source through `fdc6ce0` only.
+
 ## Isabelle2026 release gate: closed
 
 One real Isabelle2026 session build (never `-n`, which in Isabelle means "take
