@@ -2350,6 +2350,320 @@ proof -
   finally show ?thesis .
 qed
 
+lemma brownian_multi_picard_md_rep_diff_prefix_volterra:
+  assumes Y: "Y \<in> ito_S2v_space T" and Z: "Z \<in> ito_S2v_space T"
+    and Urep: "brownian_multi_picard_md_rep Y U"
+    and Vrep: "brownian_multi_picard_md_rep Z V"
+    and u: "u \<in> {0..T}"
+  shows "(\<lambda>t w. U t w - V t w) \<in> ito_S2v_space u"
+    and "ito_S2v_moment M u (\<lambda>t w. U t w - V t w)
+      \<le> 2 * (u * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)) *
+        (LINT s:{0..u}|lborel. ito_S2v_moment M s (\<lambda>t w. Y t w - Z t w))"
+proof -
+  (* representative data of U (drift B, diffusion P, integral J) *)
+  obtain B P J where
+    Bp: "\<And>c. c \<in> Basis \<Longrightarrow> predictable_process M F 0 (B c)"
+    and Beq: "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..T}. B c t w = b t (Y t w) \<bullet> c"
+    and Jw: "\<And>i c. c \<in> Basis \<Longrightarrow> ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T
+      (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)"
+    and Uc: "\<And>c t w. c \<in> Basis \<Longrightarrow>
+      U t w \<bullet> c = \<xi> w \<bullet> c + ito_drift_prefix T (B c) t w + (\<Sum>i\<in>UNIV. J i c t w)"
+    by (rule brownian_multi_picard_md_repE[OF Urep]) blast
+  (* representative data of V (drift E, diffusion Q, integral K) *)
+  obtain E Q K where
+    Ep: "\<And>c. c \<in> Basis \<Longrightarrow> predictable_process M F 0 (E c)"
+    and Eeq: "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..T}. E c t w = b t (Z t w) \<bullet> c"
+    and Kw: "\<And>i c. c \<in> Basis \<Longrightarrow> ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T
+      (\<lambda>s x. \<sigma> i s x \<bullet> c) Z (Q i c) (K i c)"
+    and Vc: "\<And>c t w. c \<in> Basis \<Longrightarrow>
+      V t w \<bullet> c = \<xi> w \<bullet> c + ito_drift_prefix T (E c) t w + (\<Sum>i\<in>UNIV. K i c t w)"
+    by (rule brownian_multi_picard_md_repE[OF Vrep]) blast
+  let ?G = "\<lambda>t w. Y t w - Z t w"
+  let ?R = "\<lambda>t w. U t w - V t w"
+  let ?H = "\<lambda>c t w. B c t w - E c t w"                 (* drift difference      *)
+  let ?S = "\<lambda>i c t w. P i c t w - Q i c t w"         (* diffusion difference  *)
+  let ?Df = "\<lambda>i c t w. J i c t w - K i c t w"        (* integral difference   *)
+  let ?Int = "(LINT s:{0..u}|lborel. ito_S2v_moment M s ?G)"
+
+  (* (1) the input difference is in the vector S2 space; this is what turns the
+     state Lipschitz bounds into cell bounds for the difference coefficients. *)
+  have g2: "?G \<in> ito_S2v_space T"
+    by (rule ito_S2v_diff[OF horizon_nonnegative Y Z])
+
+  (* (2) difference coefficients stay predictable. *)
+  have Hp: "\<And>c. c \<in> Basis \<Longrightarrow> predictable_process M F 0 (?H c)"
+    by (rule predictable_process.diff_predictable[OF Bp Ep])
+  have Sp: "\<And>i c. c \<in> Basis \<Longrightarrow> predictable_process M F 0 (?S i c)"
+    by (rule predictable_process.diff_predictable)
+      (use Jw Kw in \<open>auto simp: ito_sde_integral_witness_def\<close>)
+
+  (* (3) Basis Lipschitz: per-column drift differences. *)
+  have eqB: "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..T}.
+      ?H c t w = b t (Y t w) \<bullet> c - b t (Z t w) \<bullet> c"
+  proof -
+    fix c :: 'v assume c: "c \<in> Basis"
+    show "AE w in M. \<forall>t\<in>{0..T}.
+        ?H c t w = b t (Y t w) \<bullet> c - b t (Z t w) \<bullet> c"
+      using Beq[OF c] Eeq[OF c] by eventually_elim auto
+  qed
+  have bd: "AE w in M. \<forall>t\<in>{0..T}.
+      (\<Sum>c\<in>Basis. (?H c t w)^2) \<le> (Lb * norm (?G t w))^2"
+  proof -
+    have all: "AE w in M. \<forall>c\<in>Basis. \<forall>t\<in>{0..T}.
+        ?H c t w = b t (Y t w) \<bullet> c - b t (Z t w) \<bullet> c"
+      by (rule AE_finite_allI[OF finite_Basis]) (rule eqB)
+    from all show ?thesis
+    proof eventually_elim
+      fix w assume e: "\<forall>c\<in>Basis. \<forall>t\<in>{0..T}.
+        ?H c t w = b t (Y t w) \<bullet> c - b t (Z t w) \<bullet> c"
+      show "\<forall>t\<in>{0..T}. (\<Sum>c\<in>Basis. (?H c t w)^2) \<le> (Lb * norm (?G t w))^2"
+      proof
+        fix t assume t: "t \<in> {0..T}"
+        have "(\<Sum>c\<in>Basis. (?H c t w)^2) = (norm (b t (Y t w) - b t (Z t w)))^2"
+          unfolding norm_sq_Basis using e t by (intro sum.cong refl) (auto simp: inner_diff_left)
+        also have "\<dots> \<le> (Lb * norm (?G t w))^2"
+          by (rule power_mono[OF drift_lipschitz[OF t] norm_ge_zero])
+        finally show "(\<Sum>c\<in>Basis. (?H c t w)^2) \<le> (Lb * norm (?G t w))^2" .
+      qed
+    qed
+  qed
+
+  (* (4) Basis Lipschitz: per-driver, per-column diffusion differences. *)
+  have eqS: "\<And>i c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..T}.
+      ?S i c t w = \<sigma> i t (Y t w) \<bullet> c - \<sigma> i t (Z t w) \<bullet> c"
+  proof -
+    fix i :: 'i and c :: 'v assume c: "c \<in> Basis"
+    interpret Hi: ito_horizon M F "X i" "\<lambda>t _. t" T
+      by (intro ito_horizon.intro[OF component_driver[of i]] ito_horizon_axioms.intro
+          horizon_nonnegative)
+    show "AE w in M. \<forall>t\<in>{0..T}.
+        ?S i c t w = \<sigma> i t (Y t w) \<bullet> c - \<sigma> i t (Z t w) \<bullet> c"
+      using Hi.ito_sde_integral_witnessD(1)[OF Jw[OF c]]
+        Hi.ito_sde_integral_witnessD(1)[OF Kw[OF c]]
+      by eventually_elim auto
+  qed
+  have pd: "\<And>i. AE w in M. \<forall>t\<in>{0..T}.
+      (\<Sum>c\<in>Basis. (?S i c t w)^2) \<le> (Lc i * norm (?G t w))^2"
+  proof -
+    fix i :: 'i
+    have all: "AE w in M. \<forall>c\<in>Basis. \<forall>t\<in>{0..T}.
+        ?S i c t w = \<sigma> i t (Y t w) \<bullet> c - \<sigma> i t (Z t w) \<bullet> c"
+      by (rule AE_finite_allI[OF finite_Basis]) (rule eqS)
+    from all show "AE w in M. \<forall>t\<in>{0..T}.
+        (\<Sum>c\<in>Basis. (?S i c t w)^2) \<le> (Lc i * norm (?G t w))^2"
+    proof eventually_elim
+      fix w assume e: "\<forall>c\<in>Basis. \<forall>t\<in>{0..T}.
+        ?S i c t w = \<sigma> i t (Y t w) \<bullet> c - \<sigma> i t (Z t w) \<bullet> c"
+      show "\<forall>t\<in>{0..T}. (\<Sum>c\<in>Basis. (?S i c t w)^2) \<le> (Lc i * norm (?G t w))^2"
+      proof
+        fix t assume t: "t \<in> {0..T}"
+        have "(\<Sum>c\<in>Basis. (?S i c t w)^2)
+            = (norm (\<sigma> i t (Y t w) - \<sigma> i t (Z t w)))^2"
+          unfolding norm_sq_Basis using e t by (intro sum.cong refl) (auto simp: inner_diff_left)
+        also have "\<dots> \<le> (Lc i * norm (?G t w))^2"
+          by (rule power_mono[OF column_lipschitz[OF t] norm_ge_zero])
+        finally show "(\<Sum>c\<in>Basis. (?S i c t w)^2) \<le> (Lc i * norm (?G t w))^2" .
+      qed
+    qed
+  qed
+
+  (* (5) ACTUAL scalar path integrability of both drift coordinate processes on
+     {0<..T}. Obtained from predictability + the real compact bound, i.e. from
+     ito_predictable_drift_prefix, NOT from any S2v membership of U or V (that
+     would be circular: rep_S2 is what we are about to feed). *)
+  have dBint: "\<And>c. c \<in> Basis \<Longrightarrow>
+      AE w in M. set_integrable lborel {0<..T} (\<lambda>s. B c s w)"
+  proof -
+    fix c :: 'v assume c: "c \<in> Basis"
+    have bnd: "AE w in M. \<forall>t\<in>{0..T}. \<bar>B c t w\<bar> \<le> Kb * (1 + ito_S2v_sup T Y w)"
+      by (rule multi_input_bound[OF Y Beq[OF c] constants_nonnegative(2)
+            multi_drift_coordinate_growth[OF _ c]])
+    from ito_predictable_drift_prefix[OF horizon_nonnegative Bp[OF c] bnd]
+    show "AE w in M. set_integrable lborel {0<..T} (\<lambda>s. B c s w)"
+      by eventually_elim blast
+  qed
+  have dEint: "\<And>c. c \<in> Basis \<Longrightarrow>
+      AE w in M. set_integrable lborel {0<..T} (\<lambda>s. E c s w)"
+  proof -
+    fix c :: 'v assume c: "c \<in> Basis"
+    have bnd: "AE w in M. \<forall>t\<in>{0..T}. \<bar>E c t w\<bar> \<le> Kb * (1 + ito_S2v_sup T Z w)"
+      by (rule multi_input_bound[OF Z Eeq[OF c] constants_nonnegative(2)
+            multi_drift_coordinate_growth[OF _ c]])
+    from ito_predictable_drift_prefix[OF horizon_nonnegative Ep[OF c] bnd]
+    show "AE w in M. set_integrable lborel {0<..T} (\<lambda>s. E c s w)"
+      by eventually_elim blast
+  qed
+  (* one common simultaneous compact event over all basis columns *)
+  have pintB: "AE w in M. \<forall>c\<in>Basis. set_integrable lborel {0<..T} (\<lambda>s. B c s w)"
+    by (rule AE_finite_allI[OF finite_Basis]) (rule dBint)
+  have pintE: "AE w in M. \<forall>c\<in>Basis. set_integrable lborel {0<..T} (\<lambda>s. E c s w)"
+    by (rule AE_finite_allI[OF finite_Basis]) (rule dEint)
+
+  (* (6) drift linearity: prefix of the difference = difference of prefixes.
+     Same clock T and same driver index i; set_integrable_subset restricts the
+     path integrability from {0<..T} to {0<..t}, t <= T. *)
+  have eqR: "AE w in M. \<forall>t\<in>{0..T}. \<forall>c\<in>Basis.
+      ?R t w \<bullet> c = ito_drift_prefix T (?H c) t w + (\<Sum>i\<in>UNIV. ?Df i c t w)"
+    using pintB pintE
+  proof eventually_elim
+    fix w assume iB: "\<forall>c\<in>Basis. set_integrable lborel {0<..T} (\<lambda>s. B c s w)"
+      and iE: "\<forall>c\<in>Basis. set_integrable lborel {0<..T} (\<lambda>s. E c s w)"
+    show "\<forall>t\<in>{0..T}. \<forall>c\<in>Basis.
+        ?R t w \<bullet> c = ito_drift_prefix T (?H c) t w + (\<Sum>i\<in>UNIV. ?Df i c t w)"
+    proof
+      fix t assume t: "t \<in> {0..T}"
+      show "\<forall>c\<in>Basis.
+          ?R t w \<bullet> c = ito_drift_prefix T (?H c) t w + (\<Sum>i\<in>UNIV. ?Df i c t w)"
+      proof
+        fix c :: 'v assume c: "c \<in> Basis"
+        have tT: "t \<le> T" using t by simp
+        have bi: "set_integrable lborel {0<..t} (\<lambda>s. B c s w)"
+          by (rule set_integrable_subset[OF iB[rule_format, OF c]], use tT in auto)
+        have ei: "set_integrable lborel {0<..t} (\<lambda>s. E c s w)"
+          by (rule set_integrable_subset[OF iE[rule_format, OF c]], use tT in auto)
+        (* drift prefix of the coefficient difference *)
+        have lin: "ito_drift_prefix T (?H c) t w
+            = ito_drift_prefix T (B c) t w - ito_drift_prefix T (E c) t w"
+        proof -
+          have int: "(LINT s:{0<..t}|lborel. B c s w - E c s w)
+              = (LINT s:{0<..t}|lborel. B c s w) - (LINT s:{0<..t}|lborel. E c s w)"
+            by (rule set_integral_diff(2)[OF bi ei])
+          then show ?thesis
+            unfolding ito_drift_prefix_def min.absorb1[OF tT] minus_fun_def
+            by (simp only: int)
+        qed
+        (* subtract the two representative coordinate equations *)
+        have split: "?R t w \<bullet> c
+            = ((\<xi> w \<bullet> c) + ito_drift_prefix T (B c) t w + (\<Sum>i\<in>UNIV. J i c t w))
+              - ((\<xi> w \<bullet> c) + ito_drift_prefix T (E c) t w + (\<Sum>i\<in>UNIV. K i c t w))"
+          by (simp add: inner_diff_left Uc[OF c] Vc[OF c])
+        also have "\<dots> = ito_drift_prefix T (?H c) t w + (\<Sum>i\<in>UNIV. ?Df i c t w)"
+          by (simp add: lin sum_subtractf minus_fun_def algebra_simps)
+        finally show "?R t w \<bullet> c
+            = ito_drift_prefix T (?H c) t w + (\<Sum>i\<in>UNIV. ?Df i c t w)" .
+      qed
+    qed
+  qed
+
+  (* (7) the difference integral is in the SAME actual prefix class of the SAME
+     component horizon X i: ito_integral_at_input_linear at 1 and -1. Both
+     witness energies (clause 2 of ito_sde_integral_witnessD) and both prefix
+     class memberships (clause 7) are supplied per component. *)
+  have clsD: "\<And>i c t. c \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+      ?Df i c t \<in> ito_horizon.ito_integral_at M F (X i) (\<lambda>t _. t)
+        (case_prod (?S i c)) t"
+  proof -
+    fix i :: 'i and bc :: 'v and t :: real
+    assume bc: "bc \<in> Basis" and t: "t \<in> {0..T}"
+    interpret Hi: ito_horizon M F "X i" "\<lambda>t _. t" T
+      by (intro ito_horizon.intro[OF component_driver[of i]] ito_horizon_axioms.intro
+          horizon_nonnegative)
+    note Jd = Hi.ito_sde_integral_witnessD[OF Jw[OF bc]]
+    note Kd = Hi.ito_sde_integral_witnessD[OF Kw[OF bc]]
+    have lin: "(\<lambda>w. 1 * J i bc t w + -1 * K i bc t w)
+        \<in> Hi.ito_integral_at
+            (\<lambda>z. 1 * case_prod (P i bc) z + -1 * case_prod (Q i bc) z) t"
+      by (rule Hi.ito_integral_at_input_linear[where c=1 and d="-1",
+            OF t Jd(2) Kd(2) Jd(7)[OF t] Kd(7)[OF t]])
+    show "?Df i bc t \<in> ito_horizon.ito_integral_at M F (X i) (\<lambda>t _. t)
+        (case_prod (?S i bc)) t"
+      using lin by (simp add: minus_fun_def case_prod_unfold)
+  qed
+  (* adaptedness of the difference: progressive -> adapted -> adapted_real_diff ->
+     adapted_on {0..T} *)
+  have adD: "\<And>i c. c \<in> Basis \<Longrightarrow> adapted_on {0..T} F (?Df i c) borel"
+  proof -
+    fix i :: 'i and c :: 'v assume c: "c \<in> Basis"
+    interpret Hi: ito_horizon M F "X i" "\<lambda>t _. t" T
+      by (intro ito_horizon.intro[OF component_driver[of i]] ito_horizon_axioms.intro
+          horizon_nonnegative)
+    note Jd = Hi.ito_sde_integral_witnessD[OF Jw[OF c]]
+    note Kd = Hi.ito_sde_integral_witnessD[OF Kw[OF c]]
+    interpret Jp: progressive_process M F 0 "J i c" by (rule Jd(5))
+    interpret Kp: progressive_process M F 0 "K i c" by (rule Kd(5))
+    have ja: "adapted F (J i c) borel"
+      using Jp.adapted_process_axioms by (simp add: adapted_iff_afp_adapted_process)
+    have ka: "adapted F (K i c) borel"
+      using Kp.adapted_process_axioms by (simp add: adapted_iff_afp_adapted_process)
+    have d: "adapted F (\<lambda>t w. J i c t w - K i c t w) borel"
+      by (rule adapted_real_diff[OF ja ka])
+    show "adapted_on {0..T} F (?Df i c) borel"
+    proof (rule adapted_on_mono[where J="{0..}"])
+      show "adapted_on {0..} F (\<lambda>t w. J i c t w - K i c t w) borel"
+        by (subst adapted_def[symmetric]) (rule d)
+      show "{0..T} \<subseteq> {0..}" using horizon_nonnegative by auto
+    qed
+  qed
+  (* AE continuity of the difference on the prefix *)
+  have cnD: "\<And>i c. c \<in> Basis \<Longrightarrow>
+      AE w in M. continuous_on {0..T} (\<lambda>t. ?Df i c t w)"
+  proof -
+    fix i :: 'i and c :: 'v assume c: "c \<in> Basis"
+    interpret Hi: ito_horizon M F "X i" "\<lambda>t _. t" T
+      by (intro ito_horizon.intro[OF component_driver[of i]] ito_horizon_axioms.intro
+          horizon_nonnegative)
+    note Jd = Hi.ito_sde_integral_witnessD[OF Jw[OF c]]
+    note Kd = Hi.ito_sde_integral_witnessD[OF Kw[OF c]]
+    have jc: "AE w in M. continuous_on {0..T} (\<lambda>t. J i c t w)"
+      using Jd(6) by eventually_elim (auto intro: continuous_on_subset)
+    have kc: "AE w in M. continuous_on {0..T} (\<lambda>t. K i c t w)"
+      using Kd(6) by eventually_elim (auto intro: continuous_on_subset)
+    show "AE w in M. continuous_on {0..T} (\<lambda>t. ?Df i c t w)"
+      using jc kc
+    proof eventually_elim
+      fix w assume a: "continuous_on {0..T} (\<lambda>t. J i c t w)"
+        and b: "continuous_on {0..T} (\<lambda>t. K i c t w)"
+      show "continuous_on {0..T} (\<lambda>t. J i c t w - K i c t w)"
+        by (intro continuous_intros a b)
+    qed
+  qed
+
+  (* (8) adaptedness of the vector difference R. This is the only place where
+     the landed rep_S2 is used, and exactly for its raw adapted_on {0..T}
+     destructor: the locale's rep gives no F0/adapted data on its own. *)
+  have U2: "U \<in> ito_S2v_space T" by (rule brownian_multi_picard_md_rep_S2[OF Y Urep])
+  have V2: "V \<in> ito_S2v_space T" by (rule brownian_multi_picard_md_rep_S2[OF Z Vrep])
+  have R2T: "?R \<in> ito_S2v_space T"
+    by (rule ito_S2v_diff[OF horizon_nonnegative U2 V2])
+  have Ra: "adapted_on {0..T} F ?R borel" by (rule ito_S2v_adapted[OF R2T])
+
+  (* (9) instantiate the checked prefix Volterra estimate with S = UNIV. *)
+  note vol = brownian_multi_picard_md_diff_prefix_volterra
+    [where S=UNIV and G="?G" and R="?R" and B="?H" and P="?S" and I="?Df"]
+  note v1 = vol(1)[OF u g2 constants_nonnegative(1) constants_nonnegative(4)
+    Hp Sp bd pd adD cnD clsD Ra eqR]
+  note v2 = vol(2)[OF u g2 constants_nonnegative(1) constants_nonnegative(4)
+    Hp Sp bd pd adD cnD clsD Ra eqR]
+  show "(\<lambda>t w. U t w - V t w) \<in> ito_S2v_space u" by (rule v1)
+  show "ito_S2v_moment M u (\<lambda>t w. U t w - V t w)
+      \<le> 2 * (u * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)) * ?Int"
+    by (rule v2)
+qed
+
+lemma brownian_multi_picard_md_step_diff_prefix_volterra:
+  assumes Y: "Y \<in> ito_S2v_space T" and Z: "Z \<in> ito_S2v_space T"
+    and u: "u \<in> {0..T}"
+  shows "(\<lambda>t w. brownian_multi_picard_md_step Y t w - brownian_multi_picard_md_step Z t w)
+      \<in> ito_S2v_space u"
+    and "ito_S2v_moment M u
+        (\<lambda>t w. brownian_multi_picard_md_step Y t w - brownian_multi_picard_md_step Z t w)
+      \<le> 2 * (u * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)) *
+        (LINT s:{0..u}|lborel. ito_S2v_moment M s (\<lambda>t w. Y t w - Z t w))"
+proof -
+  have stepY: "brownian_multi_picard_md_rep Y (brownian_multi_picard_md_step Y)"
+    by (rule brownian_multi_picard_md_step(1)[OF Y])
+  have stepZ: "brownian_multi_picard_md_rep Z (brownian_multi_picard_md_step Z)"
+    by (rule brownian_multi_picard_md_step(1)[OF Z])
+  note d = brownian_multi_picard_md_rep_diff_prefix_volterra[OF Y Z stepY stepZ u]
+  show "(\<lambda>t w. brownian_multi_picard_md_step Y t w - brownian_multi_picard_md_step Z t w)
+      \<in> ito_S2v_space u" by (rule d(1))
+  show "ito_S2v_moment M u
+        (\<lambda>t w. brownian_multi_picard_md_step Y t w - brownian_multi_picard_md_step Z t w)
+      \<le> 2 * (u * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)) *
+        (LINT s:{0..u}|lborel. ito_S2v_moment M s (\<lambda>t w. Y t w - Z t w))"
+    by (rule d(2))
+qed
+
 end
 
 end

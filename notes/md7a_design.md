@@ -990,6 +990,72 @@ witnesses merely to implement the event-encoded stop.
 - [ ] Isabelle2026 release gate for the weighted pair: pending; the closed gate
   covers source through `fdc6ce0` only.
 
+## MD.5 rep-difference prefix Volterra checkpoint
+
+- [x] The two accepted proof texts from lane `22d511a1` are integrated in order
+  inside `brownian_multi_picard_md` in `thys/Ito_Picard_Vector.thy`, after the
+  `_rep_zero_horizon` `qed` (line 2351) and before the locale `end`:
+  `brownian_multi_picard_md_rep_diff_prefix_volterra` (289 lines,
+  `/tmp/md5_main_lemma.txt`, sha256 `cebc3636...3b03`) now at line 2353, then
+  `brownian_multi_picard_md_step_diff_prefix_volterra` (23 lines,
+  `/tmp/md5_step_corollary.txt`, sha256 `66970066...bf6d`) now at line 2643.
+  The diff over `6140485` is 314 additions and 0 deletions in one hunk at line
+  2352 (the 312 text lines plus two separator blanks); both blocks are byte
+  identical to the accepted files, ASCII only, with no
+  `sorry`/`oops`/`axiomatization`/`sledgehammer`, and no other theory, import
+  or `ROOT` entry was touched.
+- [x] Statement audit. The wrapper takes exactly `Y, Z \<in> ito_S2v_space T`,
+  `brownian_multi_picard_md_rep Y U`, `brownian_multi_picard_md_rep Z V` and
+  `u \<in> {0..T}`, and concludes `(\<lambda>t w. U t w - V t w) \<in> ito_S2v_space u`
+  together with
+  `ito_S2v_moment M u (\<lambda>t w. U t w - V t w) \<le>
+  2 * (u * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)) *
+  (LINT s:{0..u}|lborel. ito_S2v_moment M s (\<lambda>t w. Y t w - Z t w))`.
+  The witnesses `U` and `V` are the actual rep outputs, the coefficient is the
+  exact `2 * (u * Lb^2 + 4 * sum (Lc i)^2)`, there is no driver-count factor,
+  no output vector-S\<^sup>2 membership premise (membership is concluded), and the prefix is
+  preserved (`u`, not `T`). Proof shape: destroy both reps with `_repE` into
+  drift/diffusion/integral witnesses, form the coefficient differences
+  `B - E`, `P - Q`, `J - K`, derive the per-column drift and per-driver column
+  Lipschitz bounds from `drift_lipschitz` / `column_lipschitz` on the input
+  difference `Y - Z`, obtain scalar path integrability of the drift
+  coordinates from predictability and the compact bound via
+  `ito_predictable_drift_prefix` rather than from any vector-S\<^sup>2
+  membership of `U`/`V` (which would be circular), split the coordinate
+  equation with `set_integral_diff` and `ito_integral_at_input_linear` at
+  `1`/`-1`, and finally instantiate the committed
+  `brownian_multi_picard_md_diff_prefix_volterra` at `S = UNIV`. The landed
+  `_rep_S2` is used only for the raw `adapted_on {0..T}` fact on the vector
+  difference.
+- [x] Corollary audit. `brownian_multi_picard_md_step_diff_prefix_volterra`
+  applies `brownian_multi_picard_md_step(1)` to `Y` and `Z` and then the
+  wrapper, keeping the same exact coefficient on `step Y - step Z` under only
+  `Y, Z \<in> ito_S2v_space T` and `u \<in> {0..T}`. Neither lemma adds
+  assumptions beyond the committed locale, and neither claims a contraction,
+  a fixed point, an iterate or existence/uniqueness; no new definitions are
+  introduced.
+- [x] Anchor/environment note: the proof lane could not create a REPL at
+  `Ito_Picard_Vector.thy:2351/2352` because the resident document carried an
+  unconsolidated node there, and therefore replayed at the earlier equivalent
+  locale level (`:2290`, after `brownian_multi_picard_md_step`). This
+  integration's **fresh actual-disk** IC2 check re-executed the whole file and
+  now provides the missing source-level verification: a REPL created at the
+  real locale end (`:2667`, after the insertion) works and prints both
+  exported signatures. The earlier anchor refusal is therefore resolved for
+  this file by the check, not by any restart.
+- [x] One Isabelle2025-2 IC2 check of `Ito_Picard_Vector` on the guarded server
+  `ito_md7` (`--command-timeout 10`): terminal `ok 5939ms`, `error (file):
+  0 found`, `0 sorry/oops`; entities list
+  `brownian_multi_picard_md_rep_diff_prefix_volterra` at 2353 and
+  `brownian_multi_picard_md_step_diff_prefix_volterra` at 2643, and the `thm`
+  probe prints the exact coefficient and premises above for both. Windows host
+  memory stayed at 8.5-9.4 GiB available (`/tmp/ito-md7-guard.log`), never near
+  the 3.5 GiB pause level; the server was left `state=ready` with no owned
+  REPLs, and the variation-error lane's `md7_weighted_bv_01` REPL in
+  `Ito_Multi_Formula` was not touched.
+- [ ] Isabelle2026 release gate for the rep-difference bound: pending; the
+  closed gate covers source through `fdc6ce0` only.
+
 ## Isabelle2026 release gate: closed
 
 One real Isabelle2026 session build (never `-n`, which in Isabelle means "take
