@@ -624,3 +624,36 @@ witnesses merely to implement the event-encoded stop.
   server `ito_md7` (`ok 75112ms`, terminal) with zero diagnostics and zero
   admissions.
 - [ ] Isabelle2026 release gate for the vector isometry: pending with the rest.
+- [x] Vector Doob seam landed in `thys/Ito_S2_Vector.thy`: the theory-level
+  `lemma (in ito_orthogonal_drivers) ito_vec_integral_process_prefix_S2` after
+  the `filtered_probability_space` context (exported as
+  `ito_orthogonal_drivers.ito_vec_integral_process_prefix_S2`), in the shared
+  own-clock context `finite S`, `0 \<le> u`, and per-column energy
+  `case_prod (P i c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) u)`.
+  Its premises are only compact adaptedness `adapted_on {0..u}`, a.s. compact
+  continuity, prefix-class membership `I i c t \<in> ito_integral_at ... t` for
+  `t \<in> {0..u}`, and the coordinate equation
+  `J t w \<bullet> c = (\<Sum>i\<in>S. I i c t w)`; `S = {}` is admitted. It concludes
+  `J \<in> ito_S2v_space u` and `ito_S2v_moment M u J \<le> 4 * (\<Sum>i\<in>S.
+  \<Sum>c\<in>Basis. \<integral>\<^sup>L (ito_horizon.bracket_energy M F (A i) u) ...)`, i.e.
+  exactly four times the own-clock column energies, with no further
+  driver-count factor and no identity for `ito_S2v_sup` (only the scalar
+  per-coordinate supremum is identified, a.s.). Proof shape: freeze each
+  component at the horizon (`\<lambda>t. I i c (min t u)`), obtain martingale and
+  global slices from `ito_integral_process_martingale`, coordinate sums from
+  `martingale_sum`, the new scalar `ito_continuous_martingale_maximal` per
+  coordinate, transfer with `ito_S2_spaceI_bound` and `ito_S2_sup_eq_SUP_AE`,
+  then `norm_sq_Basis` and `ito_vec_integral_at_prefix_isometry` at `u`. The
+  file gains the direct import `Ito_Multi_Covariation`; this is acyclic (that
+  theory's import closure has 18 theories and excludes `Ito_S2_Vector`), and
+  the import-only check passed `ok 12835ms`. The 242-line insertion is byte
+  identical to a block replayed as one REPL step from the theory-level anchor
+  (zero errors, 0.7 s); the integrated IC2 check on server `ito_md7`
+  (`--command-timeout 10`) then passed terminally, `ok 2578ms` per
+  `/tmp/ito-md7-server.log`. The text contains no `sorry`/`oops`/sledgehammer
+  and declares no new constants besides the one lemma; diagnostics and
+  admissions were not re-queried because the server was immediately afterwards
+  stopped by the Windows host memory guard (`Stopping ito_md7: Windows host
+  memory guard`) with no check running.
+- [ ] Isabelle2026 release gate for the vector Doob bound: pending with the
+  rest.

@@ -1,5 +1,5 @@
 theory Ito_S2_Vector
-  imports Ito_Brownian_Picard Ito_Vector_Integral
+  imports Ito_Brownian_Picard Ito_Vector_Integral Ito_Multi_Covariation
 begin
 
 section \<open>Square-integrable uniform norms for vector processes\<close>
@@ -524,6 +524,248 @@ proof -
   qed
   ultimately show thesis by (intro that[OF Z]) simp
 qed
+
+end
+
+context ito_orthogonal_drivers
+begin
+
+text \<open>A finite coordinate sum of own-clock prefix integrals lies in the vector
+  S\<open>\<^sup>2\<close> space, and its vector moment is at most four times the sum of the
+  column energies.  Freezing each component at the horizon yields a martingale
+  on all nonnegative times, Doob's maximal inequality is applied to the
+  coordinate sums (not to the individual drivers), and the coordinate sup
+  bounds are summed using the Euclidean norm-square identity and the
+  own-clock prefix isometry.  No driver-count factor beyond the column sum
+  appears, and no exact identity for @{const ito_S2v_sup} is used.\<close>
+
+context
+  fixes S :: "'i set" and u :: real
+    and P :: "'i \<Rightarrow> 'v::euclidean_space \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes fin: "finite S" and u0: "0 \<le> u"
+    and en: "\<And>i c. i \<in> S \<Longrightarrow> c \<in> Basis \<Longrightarrow>
+      case_prod (P i c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) u)"
+begin
+
+lemma ito_vec_integral_process_prefix_S2:
+  fixes I :: "'i \<Rightarrow> 'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and J :: "real \<Rightarrow> 'a \<Rightarrow> 'v"
+  assumes ad: "\<And>i c. i \<in> S \<Longrightarrow> c \<in> Basis \<Longrightarrow> adapted_on {0..u} F (I i c) borel"
+    and cont: "\<And>i c. i \<in> S \<Longrightarrow> c \<in> Basis \<Longrightarrow>
+      AE w in M. continuous_on {0..u} (\<lambda>t. I i c t w)"
+    and cls: "\<And>i c t. i \<in> S \<Longrightarrow> c \<in> Basis \<Longrightarrow> t \<in> {0..u} \<Longrightarrow>
+      I i c t \<in> ito_horizon.ito_integral_at M F (X i) (A i)
+        (case_prod (P i c)) t"
+    and coord: "\<And>c t w. c \<in> Basis \<Longrightarrow> t \<in> {0..u} \<Longrightarrow>
+      J t w \<bullet> c = (\<Sum>i\<in>S. I i c t w)"
+  shows "J \<in> ito_S2v_space u"
+    and "ito_S2v_moment M u J \<le>
+      4 * (\<Sum>i\<in>S. \<Sum>c\<in>Basis.
+        integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+          (\<lambda>z. (case_prod (P i c) z)^2))"
+proof -
+  let ?Ic = "\<lambda>i c t w. I i c (min t u) w"
+  let ?G = "\<lambda>c t w. \<Sum>i\<in>S. ?Ic i c t w"
+  have cap: "martingale M F 0 (?Ic i c) \<and> (\<forall>t. 0 \<le> t \<longrightarrow> ?Ic i c t \<in> ito_L2_space M)"
+    if i: "i \<in> S" and c: "c \<in> Basis" for i c
+  proof -
+    interpret Hi: ito_horizon M F "X i" "A i" u
+      by (intro ito_horizon.intro[OF driver[of i]] ito_horizon_axioms.intro u0)
+    have dapt: "adapted F (?Ic i c) borel"
+      unfolding adapted_def adapted_on_def
+    proof (intro ballI)
+      fix t :: real assume t: "t \<in> {0..}"
+      have mt: "min t u \<in> {0..u}" using t u0 by (auto simp: min_def)
+      have le: "min t u \<le> t" using t u0 by (auto simp: min_def)
+      show "?Ic i c t \<in> measurable (F t) borel"
+        by (rule measurable_F_mono[OF le adapted_onD[OF ad[OF i c] mt]])
+    qed
+    have frz: "u \<le> t \<Longrightarrow> ?Ic i c t = ?Ic i c u" for t
+    proof -
+      assume t: "u \<le> t"
+      have "min t u = u" by (rule min.absorb2) (rule t)
+      then show ?thesis by simp
+    qed
+    have cm: "t \<in> {0..u} \<Longrightarrow> ?Ic i c t \<in> Hi.ito_integral_at (case_prod (P i c)) t" for t
+    proof -
+      assume t: "t \<in> {0..u}"
+      have tu: "t \<le> u" using t by simp
+      have "min t u = t" by (rule min.absorb1) (rule tu)
+      then show ?thesis using cls[OF i c t] by simp
+    qed
+    from Hi.ito_integral_process_martingale[OF en[OF i c] dapt frz cm]
+    show ?thesis by blast
+  qed
+
+  have capm: "martingale M F 0 (?Ic i c)" if i: "i \<in> S" and c: "c \<in> Basis" for i c
+    using cap[OF i c, THEN conjunct1] .
+  have capL2: "?Ic i c t \<in> ito_L2_space M" if i: "i \<in> S" and c: "c \<in> Basis" and t: "0 \<le> t"
+    for i c t
+    using cap[OF i c, THEN conjunct2, rule_format, OF t] .
+  have Gm: "martingale M F 0 (?G c)" if c: "c \<in> Basis" for c
+  proof -
+    have step: "martingale M F 0 (?Ic i c)" if i: "i \<in> S" for i
+      by (rule capm[OF i c])
+    show ?thesis by (rule martingale_sum[OF fin step])
+  qed
+  have GL2: "?G c t \<in> ito_L2_space M" if c: "c \<in> Basis" and t: "0 \<le> t" for c t
+  proof -
+    have sum: "?G c t = (\<Sum>i\<in>S. ?Ic i c t)" by (rule ext) (rule fun_sum_apply[symmetric])
+    show ?thesis unfolding sum by (rule spaceN_sum) (auto intro: capL2[OF _ c t])
+  qed
+  have Gcont: "AE w in M. continuous_on {0..u} (\<lambda>t. ?G c t w)" if c: "c \<in> Basis" for c
+  proof -
+    have "AE w in M. \<forall>i\<in>S. continuous_on {0..u} (\<lambda>t. I i c t w)"
+      by (rule AE_finite_allI[OF fin]) (auto intro: cont[OF _ c])
+    then show ?thesis
+    proof eventually_elim
+      fix w assume w: "\<forall>i\<in>S. continuous_on {0..u} (\<lambda>t. I i c t w)"
+      have cS: "continuous_on {0..u} (\<lambda>t. \<Sum>i\<in>S. I i c t w)"
+        by (rule continuous_on_sum) (use w in auto)
+      show "continuous_on {0..u} (\<lambda>t. ?G c t w)"
+        by (rule continuous_on_cong[of "{0..u}" "{0..u}" "\<lambda>t. ?G c t w"
+              "\<lambda>t. \<Sum>i\<in>S. I i c t w", THEN iffD2])
+          (use cS in \<open>auto simp: min_def\<close>)
+    qed
+  qed
+
+  have perco: "(\<lambda>t w. J t w \<bullet> c) \<in> ito_S2_space u \<and>
+      ito_S2_moment M u (\<lambda>t w. J t w \<bullet> c) \<le> 4 * expectation (\<lambda>w. (?G c u w)^2)"
+    if c: "c \<in> Basis" for c
+  proof -
+    have sl: "t \<in> {0..u} \<Longrightarrow> ?G c t \<in> ito_L2_space M" for t
+    proof -
+      assume t: "t \<in> {0..u}"
+      show ?thesis by (rule GL2[OF c]) (use t in simp)
+    qed
+    obtain D where D1: "D \<in> ito_L2_space M" and D2: "\<forall>w. 0 \<le> D w"
+      and D3: "AE w in M. \<forall>t\<in>{0..u}. \<bar>?G c t w\<bar> \<le> D w"
+      and D4: "AE w in M. D w = (SUP t\<in>{0..u}. \<bar>?G c t w\<bar>)"
+      and D5: "expectation (\<lambda>w. (D w)^2) \<le> 4 * expectation (\<lambda>w. (?G c u w)^2)"
+      using ito_continuous_martingale_maximal[OF u0 Gm[OF c] sl Gcont[OF c]] by blast
+    have eqG: "?G c t w = J t w \<bullet> c" if t: "t \<in> {0..u}" for t w
+    proof -
+      have tu: "t \<le> u" using t by simp
+      have m: "min t u = t" by (rule min.absorb1) (rule tu)
+      show ?thesis using coord[OF c t] m by simp
+    qed
+    have adJ: "adapted_on {0..u} F (\<lambda>t w. J t w \<bullet> c) borel"
+      unfolding adapted_on_def
+    proof
+      fix t assume t: "t \<in> {0..u}"
+      have eqt: "(\<lambda>w. J t w \<bullet> c) = (\<lambda>w. \<Sum>i\<in>S. I i c t w)"
+        by (rule ext) (rule coord[OF c t])
+      show "(\<lambda>w. J t w \<bullet> c) \<in> borel_measurable (F t)"
+        unfolding eqt by (rule borel_measurable_sum) (auto intro: adapted_onD[OF ad[OF _ c] t])
+    qed
+    have contJ: "AE w in M. continuous_on {0..u} (\<lambda>t. J t w \<bullet> c)"
+    proof -
+      have "AE w in M. \<forall>i\<in>S. continuous_on {0..u} (\<lambda>t. I i c t w)"
+        by (rule AE_finite_allI[OF fin]) (auto intro: cont[OF _ c])
+      then show ?thesis
+      proof eventually_elim
+        fix w assume w: "\<forall>i\<in>S. continuous_on {0..u} (\<lambda>t. I i c t w)"
+        have cS: "continuous_on {0..u} (\<lambda>t. \<Sum>i\<in>S. I i c t w)"
+          by (rule continuous_on_sum) (use w in auto)
+        show "continuous_on {0..u} (\<lambda>t. J t w \<bullet> c)"
+          by (rule continuous_on_cong[of "{0..u}" "{0..u}" "\<lambda>t. J t w \<bullet> c"
+                "\<lambda>t. \<Sum>i\<in>S. I i c t w", THEN iffD2])
+            (use cS coord[OF c] in auto)
+      qed
+    qed
+    have bdJ: "AE w in M. \<forall>t\<in>{0..u}. \<bar>J t w \<bullet> c\<bar> \<le> D w"
+      using D3
+    proof eventually_elim
+      fix w assume w: "\<forall>t\<in>{0..u}. \<bar>?G c t w\<bar> \<le> D w"
+      have eqJ: "\<And>t. t \<in> {0..u} \<Longrightarrow> \<bar>J t w \<bullet> c\<bar> = \<bar>?G c t w\<bar>" using eqG by auto
+      show "\<forall>t\<in>{0..u}. \<bar>J t w \<bullet> c\<bar> \<le> D w" using w eqJ by auto
+    qed
+    have S2: "(\<lambda>t w. J t w \<bullet> c) \<in> ito_S2_space u"
+      by (rule ito_S2_spaceI_bound[OF u0 adJ contJ D1 bdJ])
+    have supD: "AE w in M. ito_S2_sup u (\<lambda>t w. J t w \<bullet> c) w = D w"
+    proof -
+      have s1: "AE w in M. ito_S2_sup u (\<lambda>t w. J t w \<bullet> c) w =
+          (SUP t\<in>{0..u}. \<bar>J t w \<bullet> c\<bar>)"
+        using ito_S2_sup_eq_SUP_AE[where T=u and Y="\<lambda>t w. J t w \<bullet> c", OF contJ]
+        by eventually_elim (use u0 in auto)
+      have supJ: "(SUP t\<in>{0..u}. \<bar>J t w \<bullet> c\<bar>) = (SUP t\<in>{0..u}. \<bar>?G c t w\<bar>)" for w
+      proof (rule SUP_cong[OF refl])
+        fix t assume t: "t \<in> {0..u}"
+        show "\<bar>J t w \<bullet> c\<bar> = \<bar>?G c t w\<bar>" using eqG[OF t] by simp
+      qed
+      have s2: "AE w in M. (SUP t\<in>{0..u}. \<bar>J t w \<bullet> c\<bar>) = D w"
+        using D4 by eventually_elim (simp add: supJ)
+      show ?thesis
+        using s1 s2
+      proof eventually_elim
+        fix w assume a: "ito_S2_sup u (\<lambda>t w. J t w \<bullet> c) w = (SUP t\<in>{0..u}. \<bar>J t w \<bullet> c\<bar>)"
+          and b: "(SUP t\<in>{0..u}. \<bar>J t w \<bullet> c\<bar>) = D w"
+        show "ito_S2_sup u (\<lambda>t w. J t w \<bullet> c) w = D w" using a b by simp
+      qed
+    qed
+    have mom: "ito_S2_moment M u (\<lambda>t w. J t w \<bullet> c) \<le> 4 * expectation (\<lambda>w. (?G c u w)^2)"
+    proof -
+      have m1: "(\<lambda>w. (ito_S2_sup u (\<lambda>t w. J t w \<bullet> c) w)^2) \<in> borel_measurable M"
+        using ito_S2_spaceD(3)[OF S2] unfolding ito_L2_space_iff by blast
+      have m2: "(\<lambda>w. (D w)^2) \<in> borel_measurable M"
+        using D1 unfolding ito_L2_space_iff by blast
+      have eq: "(\<integral>w. (ito_S2_sup u (\<lambda>t w. J t w \<bullet> c) w)^2 \<partial>M) =
+          (\<integral>w. (D w)^2 \<partial>M)"
+      proof (rule integral_cong_AE[OF m1 m2])
+        show "AE w in M. (ito_S2_sup u (\<lambda>t w. J t w \<bullet> c) w)^2 = (D w)^2"
+          using supD by eventually_elim simp
+      qed
+      show ?thesis unfolding ito_S2_moment_def using eq D5 by simp
+    qed
+    show ?thesis by (intro conjI S2 mom)
+  qed
+
+  show "J \<in> ito_S2v_space u"
+    by (rule ito_S2v_spaceI, rule perco[THEN conjunct1])
+  have momsum: "ito_S2v_moment M u J =
+      (\<Sum>c\<in>Basis. ito_S2_moment M u (\<lambda>t w. J t w \<bullet> c))"
+    unfolding ito_S2v_moment_def ..
+  have step1: "(\<Sum>c\<in>Basis. ito_S2_moment M u (\<lambda>t w. J t w \<bullet> c)) \<le>
+      (\<Sum>c\<in>Basis. 4 * expectation (\<lambda>w. (?G c u w)^2))"
+    by (rule sum_mono) (rule perco[THEN conjunct2])
+  have step2: "(\<Sum>c\<in>Basis. 4 * expectation (\<lambda>w. (?G c u w)^2)) =
+      4 * (\<Sum>c\<in>Basis. expectation (\<lambda>w. (?G c u w)^2))"
+    by (rule sum_distrib_left[symmetric])
+  have eqGu: "?G c u w = J u w \<bullet> c" if c: "c \<in> Basis" for c w
+    using coord[OF c] u0 by simp
+  have step3: "(\<Sum>c\<in>Basis. expectation (\<lambda>w. (?G c u w)^2)) =
+      expectation (\<lambda>w. (norm (J u w))^2)"
+  proof -
+    have int: "integrable M (\<lambda>w. (?G c u w)^2)" if c: "c \<in> Basis" for c
+      using GL2[OF c, of u] u0 unfolding ito_L2_space_iff by blast
+    have "(\<Sum>c\<in>Basis. expectation (\<lambda>w. (?G c u w)^2)) =
+        expectation (\<lambda>w. \<Sum>c\<in>Basis. (?G c u w)^2)"
+      by (rule Bochner_Integration.integral_sum[symmetric]) (rule int)
+    also have "\<dots> = expectation (\<lambda>w. (norm (J u w))^2)"
+      by (rule Bochner_Integration.integral_cong, rule refl)
+        (use u0 in \<open>auto simp: norm_sq_Basis[symmetric] coord[symmetric]\<close>)
+    finally show ?thesis .
+  qed
+  have step4: "expectation (\<lambda>w. (norm (J u w))^2) =
+      (\<Sum>i\<in>S. \<Sum>c\<in>Basis.
+        integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+          (\<lambda>z. (case_prod (P i c) z)^2))"
+  proof (rule ito_vec_integral_at_prefix_isometry[OF fin u0 en])
+    fix i c assume i: "i \<in> S" and c: "(c :: 'v) \<in> Basis"
+    show "(\<lambda>w. I i c u w) \<in> ito_horizon.ito_integral_at M F (X i) (A i)
+        (case_prod (P i c)) u"
+      by (rule cls[OF i c]) (use u0 in simp)
+  next
+    fix c w assume c: "(c :: 'v) \<in> Basis"
+    show "J u w \<bullet> c = (\<Sum>i\<in>S. I i c u w)" by (rule coord[OF c]) (use u0 in simp)
+  qed
+  show "ito_S2v_moment M u J \<le>
+      4 * (\<Sum>i\<in>S. \<Sum>c\<in>Basis.
+        integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+          (\<lambda>z. (case_prod (P i c) z)^2))"
+    using momsum step1 step2 step3 step4 by simp
+qed
+
+end
 
 end
 
