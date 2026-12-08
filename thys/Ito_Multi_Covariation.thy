@@ -1422,4 +1422,249 @@ qed
 
 end
 
+text \<open>The common past can be stopped: the stopped drivers of an orthogonal
+  family are again orthogonal, their centred versions as well, and a local
+  integral stage can be shrunk from a dominating clock to an exhausting one.\<close>
+
+lemma (in filtered_probability_space) martingale_F0_weighted_driver:
+  fixes X A :: "real \<Rightarrow> 'a \<Rightarrow> real" and h :: "'a \<Rightarrow> real"
+  assumes D: "ito_driver M F X A"
+    and hF: "h \<in> borel_measurable (F 0)"
+    and hs: "integrable M (\<lambda>w. (h w)^2)"
+  shows "martingale M F 0 (\<lambda>t w. h w * X t w)"
+proof -
+  interpret Di: ito_driver M F X A by (rule D)
+  interpret Mi: martingale M F 0 X by (rule Di.X_martingale)
+  let ?V = "\<lambda>t w. h w * X t w"
+  have zero: "0 \<le> (0::real)" by simp
+  have hm: "h \<in> borel_measurable M" by (rule measurable_F_imp_M[OF hF])
+  have hconst: "adapted F (\<lambda>_ w. h w) borel"
+  proof (unfold adapted_def adapted_on_def, intro ballI)
+    fix t :: real assume "t \<in> {0..}"
+    then show "h \<in> borel_measurable (F t)" using measurable_F_mono[OF _ hF] by simp
+  qed
+  have adX: "adapted F X borel"
+    using adapted_iff_afp_adapted_process[THEN iffD2, OF Mi.adapted_process_axioms] .
+  have ad: "adapted F ?V borel" using hconst adX by (rule adapted_real_mult)
+  have Vi: "integrable M (?V t)" if t: "0 \<le> t" for t
+    by (rule integrable_real_product_of_squares
+        [OF hm Mi.random_variable[OF t] hs Di.X_square_integrable[OF t]])
+  show ?thesis
+  proof (rule afp.martingale_of_set_integral_eq[OF adapted_iff_afp_adapted_process[THEN iffD1, OF ad] Vi])
+    fix E s t assume s: "0 \<le> s" and st: "s \<le> t" and E: "E \<in> sets (F s)"
+    have t: "0 \<le> t" by (rule order_trans[OF s st])
+    have EM: "E \<in> sets M" using E subalgebra_F[of s] by (auto simp: subalgebra_def)
+    let ?g = "\<lambda>w. indicator E w * h w"
+    have g: "?g \<in> borel_measurable (F s)"
+      by (intro borel_measurable_times borel_measurable_indicator E measurable_F_mono[OF s hF])
+    have seti: "set_integrable M E (?V r)" if "0 \<le> r" for r
+      unfolding set_integrable_def by (rule integrable_mult_indicator[OF EM Vi[OF that]])
+    have diff: "?g w * (X t w - X s w) = indicator E w *\<^sub>R (?V t w - ?V s w)" for w
+      by (simp add: algebra_simps)
+    have "integrable M (\<lambda>w. ?g w * (X t w - X s w))"
+      unfolding diff using set_integral_diff(1)[OF seti[OF t] seti[OF s]] by (simp only: set_integrable_def)
+    from Di.weighted_increment_zero(2)[OF s st g this] show
+      "set_lebesgue_integral M E (?V s) = set_lebesgue_integral M E (?V t)"
+      unfolding diff using set_integral_diff(2)[OF seti[OF t] seti[OF s]]
+      by (simp add: set_lebesgue_integral_def)
+  qed
+qed
+
+lemma (in filtered_probability_space) ito_driver_centered_product_martingale:
+  fixes X A Y B :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes X: "ito_driver M F X A" and Y: "ito_driver M F Y B"
+    and prod: "martingale M F 0 (\<lambda>t w. X t w * Y t w)"
+  shows "martingale M F 0 (\<lambda>t w. (X t w - X 0 w) * (Y t w - Y 0 w))"
+proof -
+  interpret Xi: ito_driver M F X A by (rule X)
+  interpret Yi: ito_driver M F Y B by (rule Y)
+  interpret XM: martingale M F 0 X by (rule Xi.X_martingale)
+  interpret YM: martingale M F 0 Y by (rule Yi.X_martingale)
+  have zero: "0 \<le> (0::real)" by simp
+  have X0: "X 0 \<in> borel_measurable (F 0)" using XM.adapted[OF zero] .
+  have Y0: "Y 0 \<in> borel_measurable (F 0)" using YM.adapted[OF zero] .
+  have X0s: "integrable M (\<lambda>w. (X 0 w)^2)" by (rule Xi.X_square_integrable[OF zero])
+  have Y0s: "integrable M (\<lambda>w. (Y 0 w)^2)" by (rule Yi.X_square_integrable[OF zero])
+  have mX0Y: "martingale M F 0 (\<lambda>t w. X 0 w * Y t w)"
+    by (rule martingale_F0_weighted_driver[OF Y X0 X0s])
+  have mY0X: "martingale M F 0 (\<lambda>t w. Y 0 w * X t w)"
+    by (rule martingale_F0_weighted_driver[OF X Y0 Y0s])
+  have mXY0: "martingale M F 0 (\<lambda>t w. X t w * Y 0 w)"
+    using mY0X by (simp add: mult.commute)
+  have X0Y0: "(\<lambda>w. X 0 w * Y 0 w) \<in> borel_measurable (F 0)"
+    using X0 Y0 by (rule borel_measurable_times)
+  have iX0Y0: "integrable M (\<lambda>w. X 0 w * Y 0 w)"
+    by (rule integrable_real_product_of_squares
+        [OF measurable_F_imp_M[OF X0] measurable_F_imp_M[OF Y0] X0s Y0s])
+  have mX0Y0: "martingale M F 0 (\<lambda>t w. X 0 w * Y 0 w)"
+  proof (intro afp.martingale_const_fun)
+    show "integrable M (\<lambda>w. X 0 w * Y 0 w)" by (rule iX0Y0)
+    show "(\<lambda>w. X 0 w * Y 0 w) \<in> borel_measurable (F 0)" by (rule X0Y0)
+  qed
+  have id: "(X t w - X 0 w) * (Y t w - Y 0 w) =
+      ((X t w * Y t w - X 0 w * Y t w) - X t w * Y 0 w) + X 0 w * Y 0 w" for t w
+    by (simp add: algebra_simps)
+  show ?thesis
+    using martingale.add[OF martingale.diff[OF martingale.diff[OF prod mX0Y] mXY0] mX0Y0]
+    by (simp only: id)
+qed
+
+lemma (in filtered_probability_space) martingale_ito_stop_product_versions:
+  fixes X Y U V :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes stop: "ito_stopping_time M F \<tau>"
+    and prod: "martingale M F 0 (\<lambda>t w. X t w * Y t w)"
+    and cont: "AE w in M. continuous_on {0..} (\<lambda>t. X t w)"
+      "AE w in M. continuous_on {0..} (\<lambda>t. Y t w)"
+    and ad: "adapted F U borel" "adapted F V borel"
+    and eq: "AE w in M. \<forall>t\<ge>0. U t w = X (ito_stop \<tau> t w) w \<and> V t w = Y (ito_stop \<tau> t w) w"
+  shows "martingale M F 0 (\<lambda>t w. U t w * V t w)"
+proof -
+  have cprod: "AE w in M. continuous_on {0..} (\<lambda>t. X t w * Y t w)"
+    using cont by eventually_elim (auto intro!: continuous_on_mult)
+  obtain Z where Z: "martingale M F 0 (\<lambda>t w. Z (ito_stop \<tau> t w) w)"
+    and Zc: "AE w in M. \<forall>t\<ge>0. Z (ito_stop \<tau> t w) w = X (ito_stop \<tau> t w) w * Y (ito_stop \<tau> t w) w"
+    by (rule martingale_ito_stop_predictable_version[OF stop prod cprod]) blast
+  have adP: "adapted F (\<lambda>t w. U t w * V t w) borel" using ad by (rule adapted_real_mult)
+  show ?thesis
+  proof (rule martingale_fixed_time_AE_cong[OF Z adP])
+    fix t :: real assume t: "0 \<le> t"
+    show "AE w in M. Z (ito_stop \<tau> t w) w = U t w * V t w"
+      using Zc eq by eventually_elim (use t in auto)
+  qed
+qed
+
+lemma (in ito_orthogonal_drivers) ito_orthogonal_drivers_stopped:
+  assumes stop: "ito_stopping_time M F \<tau>"
+  obtains U B where
+    "ito_orthogonal_drivers M F U B"
+    "ito_orthogonal_drivers M F (\<lambda>i t w. U i t w - U i 0 w) B"
+    "\<And>i. AE w in M. \<forall>t\<ge>0.
+      U i t w = X i (ito_stop \<tau> t w) w \<and> B i t w = A i (ito_stop \<tau> t w) w"
+proof -
+  have ex: "\<forall>i. \<exists>P. ito_driver M F (fst P) (snd P) \<and>
+      (AE w in M. \<forall>t\<ge>0. fst P t w = X i (ito_stop \<tau> t w) w \<and> snd P t w = A i (ito_stop \<tau> t w) w)"
+  proof (intro allI)
+    fix i
+    interpret Di: ito_driver M F "X i" "A i" by (rule driver)
+    show "\<exists>P. ito_driver M F (fst P) (snd P) \<and>
+        (AE w in M. \<forall>t\<ge>0. fst P t w = X i (ito_stop \<tau> t w) w \<and> snd P t w = A i (ito_stop \<tau> t w) w)"
+    proof (rule Di.ito_stopped_driver[OF stop])
+      fix U B assume U: "ito_driver M F U B"
+        and agr: "AE w in M. \<forall>t\<ge>0. U t w = X i (ito_stop \<tau> t w) w \<and> B t w = A i (ito_stop \<tau> t w) w"
+      show "\<exists>P. ito_driver M F (fst P) (snd P) \<and>
+          (AE w in M. \<forall>t\<ge>0. fst P t w = X i (ito_stop \<tau> t w) w \<and> snd P t w = A i (ito_stop \<tau> t w) w)"
+        by (rule exI[where x="(U, B)"]) (simp add: U agr)
+    qed
+  qed
+  from choice[OF ex] obtain P where P: "\<And>i. ito_driver M F (fst (P i)) (snd (P i)) \<and>
+      (AE w in M. \<forall>t\<ge>0. fst (P i) t w = X i (ito_stop \<tau> t w) w \<and> snd (P i) t w = A i (ito_stop \<tau> t w) w)"
+    by blast
+  define U where "U = (\<lambda>i. fst (P i))"
+  define B where "B = (\<lambda>i. snd (P i))"
+  have drvU: "\<And>i. ito_driver M F (U i) (B i)" using P unfolding U_def B_def by blast
+  have agr: "\<And>i. AE w in M. \<forall>t\<ge>0.
+      U i t w = X i (ito_stop \<tau> t w) w \<and> B i t w = A i (ito_stop \<tau> t w) w"
+    using P unfolding U_def B_def by blast
+  have prodU: "\<And>i j. i \<noteq> j \<Longrightarrow> martingale M F 0 (\<lambda>t w. U i t w * U j t w)"
+  proof -
+    fix i j :: 'i assume ij: "i \<noteq> j"
+    interpret Oi: ito_driver M F "X i" "A i" by (rule driver)
+    interpret Oj: ito_driver M F "X j" "A j" by (rule driver)
+    interpret Di: ito_driver M F "U i" "B i" by (rule drvU)
+    interpret Dj: ito_driver M F "U j" "B j" by (rule drvU)
+    interpret Mi: martingale M F 0 "U i" by (rule Di.X_martingale)
+    interpret Mj: martingale M F 0 "U j" by (rule Dj.X_martingale)
+    have adi: "adapted F (U i) borel"
+      using adapted_iff_afp_adapted_process[THEN iffD2, OF Mi.adapted_process_axioms] .
+    have adj: "adapted F (U j) borel"
+      using adapted_iff_afp_adapted_process[THEN iffD2, OF Mj.adapted_process_axioms] .
+    have eq: "AE w in M. \<forall>t\<ge>0.
+        U i t w = X i (ito_stop \<tau> t w) w \<and> U j t w = X j (ito_stop \<tau> t w) w"
+      using agr[of i] agr[of j] by eventually_elim auto
+    show "martingale M F 0 (\<lambda>t w. U i t w * U j t w)"
+      by (rule martingale_ito_stop_product_versions
+          [OF stop orthogonal[OF ij] Oi.X_continuous Oj.X_continuous adi adj eq])
+  qed
+  have orthU: "ito_orthogonal_drivers M F U B"
+    by (intro ito_orthogonal_drivers.intro filtered_probability_space_axioms
+        ito_orthogonal_drivers_axioms.intro drvU prodU)
+  have drvC: "\<And>i. ito_driver M F (\<lambda>t w. U i t w - U i 0 w) (B i)"
+  proof -
+    fix i
+    interpret Di: ito_driver M F "U i" "B i" by (rule drvU)
+    show "ito_driver M F (\<lambda>t w. U i t w - U i 0 w) (B i)" by (rule Di.ito_driver_centered)
+  qed
+  have prodC: "\<And>i j. i \<noteq> j \<Longrightarrow>
+      martingale M F 0 (\<lambda>t w. (U i t w - U i 0 w) * (U j t w - U j 0 w))"
+  proof -
+    fix i j :: 'i assume ij: "i \<noteq> j"
+    show "martingale M F 0 (\<lambda>t w. (U i t w - U i 0 w) * (U j t w - U j 0 w))"
+      by (rule ito_driver_centered_product_martingale[OF drvU[of i] drvU[of j] prodU[OF ij]])
+  qed
+  have orthC: "ito_orthogonal_drivers M F (\<lambda>i t w. U i t w - U i 0 w) B"
+    by (intro ito_orthogonal_drivers.intro filtered_probability_space_axioms
+        ito_orthogonal_drivers_axioms.intro drvC prodC)
+  show ?thesis by (rule that[OF orthU orthC agr])
+qed
+
+lemma (in filtered_probability_space) local_ito_integral_stages_shrink:
+  fixes X A H :: "real \<Rightarrow> 'a \<Rightarrow> real"
+    and a r :: "nat \<Rightarrow> 'a \<Rightarrow> ennreal"
+    and U B :: "nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes st: "local_ito_integral_stages M F X A H a U B"
+    and stop: "\<And>n. ito_stopping_time M F (r n)"
+    and mono: "\<And>w. mono (\<lambda>n. r n w)"
+    and exhaust: "AE w in M. \<forall>t\<ge>0. \<exists>n. ennreal t < r n w"
+    and le: "\<And>n w. r n w \<le> a n w"
+  obtains W D where "local_ito_integral_stages M F X A H r W D"
+proof -
+  note a = local_ito_integral_stagesD[OF st]
+  let ?stage = "\<lambda>i (W, D). ito_driver M F W D \<and> (AE w in M. \<forall>t\<ge>0.
+    W t w = U i (ito_stop (r i) t w) w \<and> D t w = B i (ito_stop (r i) t w) w)"
+  have exists: "\<exists>p. ?stage i p" for i
+    by (rule ito_driver.ito_stopped_driver[OF a(4) stop]) (intro exI[where x="(_, _)"], simp)
+  have all_exists: "\<forall>i. \<exists>p. ?stage i p" by (intro allI exists)
+  obtain p where p: "\<And>i. ?stage i (p i)" using choice[OF all_exists] by blast
+  let ?W = "\<lambda>i. fst (p i)" and ?D = "\<lambda>i. snd (p i)"
+  have driver: "\<And>i. ito_driver M F (?W i) (?D i)"
+    and eq: "\<And>i. AE w in M. \<forall>t\<ge>0.
+      ?W i t w = U i (ito_stop (r i) t w) w \<and> ?D i t w = B i (ito_stop (r i) t w) w"
+    using p by (simp_all add: case_prod_unfold)
+  have eq_a: "AE w in M. \<forall>i t. 0 \<le> t \<longrightarrow>
+    ?W i t w = X (ito_stop (r i) t w) w - X 0 w \<and> ?D i t w = A (ito_stop (r i) t w) w"
+  proof -
+    have all: "AE w in M. \<forall>i. \<forall>t\<ge>0.
+      ?W i t w = U i (ito_stop (r i) t w) w \<and> ?D i t w = B i (ito_stop (r i) t w) w"
+      unfolding AE_all_countable by (intro allI eq)
+    show ?thesis using all a(5)
+    proof eventually_elim
+      fix w assume e: "\<forall>i. \<forall>t\<ge>0.
+          ?W i t w = U i (ito_stop (r i) t w) w \<and> ?D i t w = B i (ito_stop (r i) t w) w"
+        and a': "\<forall>i t. 0 \<le> t \<longrightarrow>
+          U i t w = X (ito_stop (a i) t w) w - X 0 w \<and> B i t w = A (ito_stop (a i) t w) w"
+      show "\<forall>i t. 0 \<le> t \<longrightarrow>
+        ?W i t w = X (ito_stop (r i) t w) w - X 0 w \<and> ?D i t w = A (ito_stop (r i) t w) w"
+      proof (intro allI impI)
+        fix i :: nat and t :: real assume t: "0 \<le> t"
+        have compose: "ito_stop (a i) (ito_stop (r i) t w) w = ito_stop (r i) t w"
+          by (rule ito_stop_compose_le) (simp add: le)
+        show "?W i t w = X (ito_stop (r i) t w) w - X 0 w \<and> ?D i t w = A (ito_stop (r i) t w) w"
+          using e[rule_format, of t i] a'[rule_format, of "ito_stop (r i) t w" i] t by (simp add: compose)
+      qed
+    qed
+  qed
+  have h2: "case_prod H \<in> ito_L2_space (ito_horizon.bracket_energy M F (?D i) t)" if t: "0 \<le> t" for i t
+  proof -
+    interpret U: ito_horizon M F "U i" "B i" t
+      by (intro ito_horizon.intro[OF a(4)] ito_horizon_axioms.intro t)
+    show ?thesis by (rule U.stopped_bracket_energy_L2[OF stop driver _ a(6)[OF t]])
+      (use eq[of i] in \<open>eventually_elim, blast\<close>)
+  qed
+  show ?thesis
+  proof (rule that)
+    show "local_ito_integral_stages M F X A H r ?W ?D"
+      unfolding local_ito_integral_stages_def using stop mono exhaust driver eq_a h2 by blast
+  qed
+qed
+
 end

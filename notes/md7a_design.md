@@ -484,3 +484,21 @@ witnesses merely to implement the event-encoded stop.
   heap option, and the observed prover hook `--minheap 500 --enablegcsharing`
   carried no `--maxheap`). A retry needs a safer window (at least `12 GiB`
   available before launch, aborting near `3 GiB`).
+
+## MD.7 stage checkpoints (stopped common past)
+
+- [x] Stopped-driver stage lemmas, replayed independently in `md7_stop_01` and
+  integrated verbatim after a token-by-token escape audit (all copied tokens are
+  valid Isabelle symbols, no raw UTF-8): `martingale_F0_weighted_driver`,
+  `ito_driver_centered_product_martingale`,
+  `martingale_ito_stop_product_versions`, `ito_orthogonal_drivers_stopped`
+  (four stopping lemmas, including preservation of orthogonality for the stopped
+  family and for its centred version) and `local_ito_integral_stages_shrink`
+  (one-input local-stage shrink from a dominating clock to an exhausting one;
+  no synchronised-stage variant is included). `local_ito_integral_stages` and
+  `local_ito_integral_stagesD` come from `Ito_Localization`, which is already in
+  the `Ito_Multi_Covariation` import closure, so no import was added. Integrated
+  source passed Isabelle2025-2 IC2 (`ok 95066ms`, terminal) with zero diagnostics
+  and zero admissions, and the printed signatures match the replayed statements.
+- [ ] Isabelle2026 release gate for these stage lemmas: pending for the same
+  reason recorded above (safe host-memory window and no effective prover cap).
