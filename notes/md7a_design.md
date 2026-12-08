@@ -476,14 +476,13 @@ witnesses merely to implement the event-encoded stop.
   additive over the already checked text. The escaped source passed
   Isabelle2025-2 IC2 (`ok 101833ms`, terminal) with zero diagnostics and zero
   admissions. Development work for MD.7a is complete.
-- [ ] Isabelle2026 release gate (pending, not claimed). The single
-  `isabelle build -b -j 1 -o threads=2` retry against the matching AFP is
-  blocked on host memory: the failed attempt at roughly `9 GiB` Windows-free
-  drained the host to `549 MiB`, and no effective prover cap is available
-  read-only (`isabelle getenv ML_OPTIONS` is empty, `isabelle build -h` has no
-  heap option, and the observed prover hook `--minheap 500 --enablegcsharing`
-  carried no `--maxheap`). A retry needs a safer window (at least `12 GiB`
-  available before launch, aborting near `3 GiB`).
+- [x] Isabelle2026 release gate: closed for the MD.7a content as of
+  `fdc6ce0` (`795031ba` AFP, Isabelle2026, `isabelle build -b -j 1 -o threads=2`,
+  `Finished Ito_Integral`, `0:04:19 elapsed`, no errors, no admissions). See
+  "Isabelle2026 release gate: closed" below for the exact command and evidence.
+  The earlier attempt recorded here was blocked on host memory and, separately,
+  on a raw-UTF-8 lexer error that the escape rewrite above removed; the observed
+  prover hook is still `--minheap 500 --enablegcsharing` with no `--maxheap`.
 
 ## MD.7 stage checkpoints (stopped common past)
 
@@ -500,8 +499,8 @@ witnesses merely to implement the event-encoded stop.
   the `Ito_Multi_Covariation` import closure, so no import was added. Integrated
   source passed Isabelle2025-2 IC2 (`ok 95066ms`, terminal) with zero diagnostics
   and zero admissions, and the printed signatures match the replayed statements.
-- [ ] Isabelle2026 release gate for these stage lemmas: pending for the same
-  reason recorded above (safe host-memory window and no effective prover cap).
+- [x] Isabelle2026 release gate for these stage lemmas: closed as part of the
+  `fdc6ce0` session build (see "Isabelle2026 release gate: closed").
 
 ## MD.7 §2 local product checkpoint
 
@@ -526,8 +525,8 @@ witnesses merely to implement the event-encoded stop.
   replayed. Integrated source passed Isabelle2025-2 IC2 (`ok 2548ms`, terminal)
   with zero diagnostics and zero admissions; the printed signatures match the
   replay.
-- [ ] Isabelle2026 release gate for §2: pending with the rest (safe host-memory
-  window; no effective prover cap).
+- [x] Isabelle2026 release gate for §2: closed as part of the `fdc6ce0`
+  session build (see "Isabelle2026 release gate: closed").
 
 ## MD.7 §2 finite-qvar preparation
 
@@ -567,7 +566,8 @@ witnesses merely to implement the event-encoded stop.
   lemma. Integrated source passed Isabelle2025-2 IC2 on server `ito_md7`
   (`ok 141956ms`, terminal) with zero diagnostics and zero
   `sorry`/`oops`; the printed signatures match the replayed statements.
-- [ ] Isabelle2026 release gate for this preparation: pending with the rest.
+- [x] Isabelle2026 release gate for this preparation: closed as part of the
+  `fdc6ce0` session build (see "Isabelle2026 release gate: closed").
 
 ## MD.5 finite-prefix vector isometry checkpoint
 
@@ -623,7 +623,8 @@ witnesses merely to implement the event-encoded stop.
   lines) and both theories passed one Isabelle2025-2 IC2 check together on
   server `ito_md7` (`ok 75112ms`, terminal) with zero diagnostics and zero
   admissions.
-- [ ] Isabelle2026 release gate for the vector isometry: pending with the rest.
+- [x] Isabelle2026 release gate for the vector isometry: closed as part of the
+  `fdc6ce0` session build (see "Isabelle2026 release gate: closed").
 - [x] Vector Doob seam landed in `thys/Ito_S2_Vector.thy`: the theory-level
   `lemma (in ito_orthogonal_drivers) ito_vec_integral_process_prefix_S2` after
   the `filtered_probability_space` context (exported as
@@ -655,5 +656,54 @@ witnesses merely to implement the event-encoded stop.
   admissions were not re-queried because the server was immediately afterwards
   stopped by the Windows host memory guard (`Stopping ito_md7: Windows host
   memory guard`) with no check running.
-- [ ] Isabelle2026 release gate for the vector Doob bound: pending with the
-  rest.
+- [x] Isabelle2026 release gate for the vector Doob bound: closed as part of
+  the `fdc6ce0` session build (see "Isabelle2026 release gate: closed").
+
+## Isabelle2026 release gate: closed
+
+One real Isabelle2026 session build (never `-n`, which in Isabelle means "take
+existing session build databases", not a dry run) on 2026-12-08, with no dev
+server, REPL, `poly` or `java` process running and the Ito tree clean at
+`fdc6ce0`:
+
+```sh
+/home/cplaursen/fv/toolchains/isabelle/Isabelle2026/bin/isabelle build \
+  -b -j 1 -o threads=2 \
+  -d ~/fv/toolchains/afp-2026/thys/Kolmogorov_Chentsov \
+  -d ~/Documents/Isabelle/Brownian_Motion \
+  -d ~/fv/toolchains/afp-2026/thys/Martingales \
+  -d ~/fv/toolchains/afp-2026/thys/Ergodic_Theory \
+  -d ~/fv/toolchains/afp-2026/thys/Lp \
+  -D ~/Documents/Isabelle/Ito_Integral
+```
+
+- Toolchain: `Isabelle2026`; AFP `afp-2026` at `795031ba`; parent
+  `Brownian_Motion` at `c3377e7`; prover hook
+  `ML_OPTIONS="--minheap 500 --enablegcsharing"` (still no `--maxheap`).
+- Verdict: `Finished Ito_Integral (0:04:09 elapsed time, 0:07:23 cpu time,
+  factor 1.78)`, `0:04:19 elapsed` in total, with no `FAILED` and no
+  `Unfinished session(s)` line, and a fresh
+  `heaps/polyml-5.9.2_x86_64_32-linux/Ito_Integral` (77.6 MB) plus its `.db`.
+  No heap for this session existed under Isabelle2026 before this run, so all of
+  `ROOT` was processed against the release toolchain.
+- `isabelle build_log -H Error Ito_Integral`, `-H SORRY` and `-H Legacy` are all
+  empty: zero errors, zero admissions, zero legacy markup.
+- Warnings are the library's long-standing hygiene classes only (1748 lines
+  under `thys/`: `Ignoring duplicate rewrite rule` 859, `Rule already declared
+  as unsafe introduction (intro)` 770, `Introduced fixed type variable(s)` 34,
+  `Unification bound exceeded` 14, `Metis` 8), spread over `Ito_Examples`,
+  `Ito_Covariation`, `Ito_Formula` and the rest; none names the new qvar or Doob
+  facts.
+- Host-memory guard: Windows `FreePhysicalMemory` sampled every 10 s;
+  `15575 MiB` immediately before launch, minimum `6797 MiB` during the build,
+  never below the `4608 MiB` warning level, so the `3072 MiB` interrupt never
+  fired. Logs: `/tmp/md7a_release_2026_retry.log` and
+  `/tmp/md7a_release_2026_retry_mem.log`; the earlier failure log
+  `/tmp/md7a_release_2026.log` is untouched.
+- Scope: this closes the 2026 gate for the source verified at `fdc6ce0` — MD.7a,
+  the MD.7 stopped/common-past stages, the shared bracket, the §2 local product,
+  the finite-qvar preparation, and the MD.5 vector isometry and vector Doob
+  bound. It does not claim completion of the MD.7 or MD.5 milestones
+  themselves. The REPL-accepted local-qvar artifacts are not part of this build
+  because they are not integrated, and the weighted cross-qvar draft remains
+  unverified and offline.
