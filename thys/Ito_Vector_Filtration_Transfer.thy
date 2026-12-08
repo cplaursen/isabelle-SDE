@@ -136,4 +136,76 @@ theorem transfer_strong_solution_multi_md:
 
 end
 
+context
+  fixes M :: "'a measure" and G F :: "real \<Rightarrow> 'a measure"
+    and W :: "'i::finite \<Rightarrow> (real, 'a, real) stochastic_process"
+  assumes G: "relative_multi_brownian M G W"
+    and F: "relative_multi_brownian M F W"
+    and sub: "\<And>t. 0 \<le> t \<Longrightarrow> sets (G t) \<subseteq> sets (F t)"
+begin
+
+lemma transfer_lsde_props_multi_md:
+  assumes props: "relative_multi_brownian.ito_lsde_props_multi_md M G W D b \<sigma> \<xi> Y \<zeta>"
+  shows "relative_multi_brownian.ito_lsde_props_multi_md M F W D b \<sigma> \<xi> Y \<zeta>"
+proof -
+  interpret Gm: relative_multi_brownian M G W by (rule G)
+  interpret Fm: relative_multi_brownian M F W by (rule F)
+  let ?AG = "ito_augment M G"
+  let ?AF = "ito_augment M F"
+  let ?X = "\<lambda>i. process (W i)"
+  have AG: "relative_multi_brownian M ?AG W"
+    by (rule relative_multi_brownian_ito_augment[OF G])
+  have AF: "relative_multi_brownian M ?AF W"
+    by (rule relative_multi_brownian_ito_augment[OF F])
+  have subA: "\<And>t. 0 \<le> t \<Longrightarrow> sets (?AG t) \<subseteq> sets (?AF t)"
+    unfolding Gm.sets_ito_augment Fm.sets_ito_augment
+    by (rule sigma_sets_mono') (use sub in blast)
+  have solG: "ito_lsde_solution_md M ?AG ?X D \<xi> b \<sigma> Y \<zeta>"
+    and stopG: "ito_stopping_time M ?AG \<zeta>"
+    and progG: "progressive_process M ?AG 0 Y"
+    using props unfolding Gm.ito_lsde_props_multi_md_def by blast+
+  have solF: "ito_lsde_solution_md M ?AF ?X D \<xi> b \<sigma> Y \<zeta>"
+  proof (unfold ito_lsde_solution_md_def, intro conjI)
+    show "\<forall>U\<in>ito_lsde_inner D. \<forall>b' \<sigma>' L.
+      L-lipschitz_on UNIV b' \<longrightarrow> (\<forall>i. L-lipschitz_on UNIV (\<sigma>' i)) \<longrightarrow>
+      (\<forall>x\<in>U. b' x = b x \<and> (\<forall>i. \<sigma>' i x = \<sigma> i x)) \<longrightarrow>
+      (\<exists>Z. ito_strong_solution_md M ?AF ?X (\<lambda>_ t _. t) \<xi>
+        (\<lambda>_. b') (\<lambda>i _. \<sigma>' i) Z \<and>
+        (AE w in M. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time Y U w \<longrightarrow> Y t w = Z t w))"
+    proof (intro ballI allI impI)
+      fix U b' \<sigma>' L
+      assume U: "U \<in> ito_lsde_inner D"
+        and lip: "L-lipschitz_on UNIV b'" "\<forall>i. L-lipschitz_on UNIV (\<sigma>' i)"
+        and agree: "\<forall>x\<in>U. b' x = b x \<and> (\<forall>i. \<sigma>' i x = \<sigma> i x)"
+      obtain Z where zG: "ito_strong_solution_md M ?AG ?X (\<lambda>_ t _. t) \<xi>
+          (\<lambda>_. b') (\<lambda>i _. \<sigma>' i) Z"
+        and eq: "AE w in M. \<forall>t\<ge>0.
+          ennreal t \<le> ito_exit_time Y U w \<longrightarrow> Y t w = Z t w"
+        using solG U lip agree unfolding ito_lsde_solution_md_def by blast
+      have zF: "ito_strong_solution_md M ?AF ?X (\<lambda>_ t _. t) \<xi>
+          (\<lambda>_. b') (\<lambda>i _. \<sigma>' i) Z"
+        by (rule transfer_strong_solution_multi_md[OF AG AF subA zG])
+      show "\<exists>Z. ito_strong_solution_md M ?AF ?X (\<lambda>_ t _. t) \<xi>
+        (\<lambda>_. b') (\<lambda>i _. \<sigma>' i) Z \<and>
+        (AE w in M. \<forall>t\<ge>0. ennreal t \<le> ito_exit_time Y U w \<longrightarrow> Y t w = Z t w)"
+        by (intro exI[of _ Z] conjI zF eq)
+    qed
+  qed (use solG in \<open>unfold ito_lsde_solution_md_def; blast\<close>)+
+  have stopF: "ito_stopping_time M ?AF \<zeta>"
+    using stopG subA unfolding ito_stopping_time_def by blast
+  interpret Ga: relative_multi_brownian M ?AG W by (rule AG)
+  interpret Fa: relative_multi_brownian M ?AF W by (rule AF)
+  let ?i = "undefined::'i"
+  have progG': "progressive_process (proc_source (W ?i)) ?AG 0 Y"
+    using progG by (simp only: Ga.source)
+  have progF: "progressive_process M ?AF 0 Y"
+    using transfer_progressive[OF Ga.component[of ?i] Fa.component[of ?i] subA progG']
+    unfolding Ga.source .
+  show ?thesis
+    using props solF stopF progF
+    unfolding Gm.ito_lsde_props_multi_md_def Fm.ito_lsde_props_multi_md_def by blast
+qed
+
+end
+
 end
