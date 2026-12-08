@@ -1506,6 +1506,96 @@ proof -
   qed
 qed
 
+lemma ito_param_picard_iterates_multi_md:
+  fixes P :: "'p measure" and b :: "'p \<Rightarrow> 'v::euclidean_space \<Rightarrow> 'v"
+    and \<sigma> :: "'p \<Rightarrow> 'i \<Rightarrow> 'v \<Rightarrow> 'v"
+    and \<xi> :: "'p \<Rightarrow> 'a \<Rightarrow> 'v"
+  assumes lip: "\<And>p. p \<in> space P \<Longrightarrow>
+      (L p)-lipschitz_on UNIV (b p) \<and> (\<forall>i. (L p)-lipschitz_on UNIV (\<sigma> p i))"
+    and bm: "(\<lambda>(p, x). b p x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    and sm: "\<And>i. (\<lambda>(p, x). \<sigma> p i x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    and xm: "(\<lambda>(p, w). \<xi> p w) \<in> borel_measurable (P \<Otimes>\<^sub>M ito_augment M F 0)"
+    and x2: "\<And>p. p \<in> space P \<Longrightarrow> integrable M (\<lambda>w. (norm (\<xi> p w))\<^sup>2)"
+  obtains it where
+    "it (0::nat) = (\<lambda>p (t::real) w. \<xi> p w)"
+    "\<And>n. multi_param_progressive P (it n)"
+    "\<And>n p T. p \<in> space P \<Longrightarrow> 0 \<le> T \<Longrightarrow>
+      it n p \<in> filtered_probability_space.ito_S2v_space M (ito_augment M F) T"
+    "\<And>n p w. p \<in> space P \<Longrightarrow> it n p 0 w = \<xi> p w"
+    "\<And>n p T. p \<in> space P \<Longrightarrow> 0 \<le> T \<Longrightarrow>
+      \<exists>U. brownian_multi_picard_md.brownian_multi_picard_md_rep M (ito_augment M F) W T
+        (\<xi> p) (\<lambda>_. b p) (\<lambda>i _. \<sigma> p i) (it n p) U \<and>
+        (AE w in M. \<forall>t\<in>{0..T}. it (Suc n) p t w = U t w)"
+proof -
+  let ?A = "ito_augment M F"
+  let ?i = "undefined::'i"
+  interpret B: relative_brownian_motion "W ?i" F by (rule component)
+  note src = source[of ?i]
+  interpret A: relative_multi_brownian M ?A W
+    by (rule relative_multi_brownian_ito_augment) unfold_locales
+  have xA: "\<xi> p \<in> borel_measurable (?A 0)" if "p \<in> space P" for p
+    using measurable_Pair2[OF xm that] by simp
+  define inv where "inv Y \<longleftrightarrow> multi_param_progressive P Y \<and>
+    (\<forall>p\<in>space P. \<forall>T\<ge>0. Y p \<in> A.ito_S2v_space T) \<and>
+    (\<forall>p\<in>space P. \<forall>w. Y p 0 w = \<xi> p w)"
+    for Y :: "'p \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v"
+  define rel where "rel Y Y' \<longleftrightarrow> inv Y' \<and>
+    (\<forall>p\<in>space P. \<forall>T\<ge>0. \<exists>U.
+      brownian_multi_picard_md.brownian_multi_picard_md_rep M ?A W T
+        (\<xi> p) (\<lambda>_. b p) (\<lambda>i _. \<sigma> p i) (Y p) U \<and>
+      (AE w in M. \<forall>t\<in>{0..T}. Y' p t w = U t w))"
+    for Y Y' :: "'p \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v"
+  have step: "\<exists>Y'. rel Y Y'" if invY: "inv Y" for Y
+  proof -
+    have Yp: "multi_param_progressive P Y"
+      and YS: "\<And>p T. p \<in> space P \<Longrightarrow> 0 \<le> T \<Longrightarrow> Y p \<in> A.ito_S2v_space T"
+      using invY unfolding inv_def by blast+
+    obtain Y' where "multi_param_progressive P Y'"
+      "\<And>p T. p \<in> space P \<Longrightarrow> 0 \<le> T \<Longrightarrow> Y' p \<in> A.ito_S2v_space T"
+      "\<And>p T. p \<in> space P \<Longrightarrow> 0 \<le> T \<Longrightarrow>
+        \<exists>U. brownian_multi_picard_md.brownian_multi_picard_md_rep M ?A W T
+          (\<xi> p) (\<lambda>_. b p) (\<lambda>i _. \<sigma> p i) (Y p) U \<and>
+          (AE w in M. \<forall>t\<in>{0..T}. Y' p t w = U t w)"
+      "\<And>p w. p \<in> space P \<Longrightarrow> Y' p 0 w = \<xi> p w"
+      by (rule ito_param_picard_step_multi_md[OF lip bm sm xm x2 Yp YS]) auto
+    then show ?thesis unfolding rel_def inv_def by blast
+  qed
+  define it where "it = rec_nat (\<lambda>p (t::real) w. \<xi> p w) (\<lambda>_ Y. SOME Y'. rel Y Y')"
+  have it0: "it 0 = (\<lambda>p t w. \<xi> p w)"
+    and itS: "it (Suc n) = (SOME Y'. rel (it n) Y')" for n
+    by (simp_all add: it_def)
+  have initP: "multi_param_progressive P (\<lambda>p (t::real) w. \<xi> p w)"
+    by (rule B.ito_param_const_progressive[unfolded src, OF xm])
+  have inv0: "inv (it 0)"
+    unfolding inv_def it0
+  proof (intro conjI initP ballI allI impI refl)
+    fix p T assume p: "p \<in> space P" and T: "(0::real) \<le> T"
+    show "(\<lambda>t w. \<xi> p w) \<in> A.ito_S2v_space T"
+      by (rule A.ito_S2v_const[OF xA[OF p] x2[OF p]])
+  qed
+  have invrel: "inv (it n) \<and> rel (it n) (it (Suc n))" for n
+  proof (induction n)
+    case 0
+    then show ?case using inv0 step[OF inv0] by (simp add: itS[of 0] someI_ex)
+  next
+    case (Suc n)
+    then have "inv (it (Suc n))" by (simp add: rel_def)
+    then show ?case using step by (simp add: itS[of "Suc n"] someI_ex)
+  qed
+  have ip: "multi_param_progressive P (it n)" for n
+    using invrel[of n] by (simp add: inv_def)
+  have iS: "it n p \<in> A.ito_S2v_space T" if "p \<in> space P" "0 \<le> T" for n p T
+    using invrel[of n] that by (simp add: inv_def)
+  have i0: "it n p 0 w = \<xi> p w" if "p \<in> space P" for n p w
+    using invrel[of n] that by (simp add: inv_def)
+  have irep: "\<exists>U. brownian_multi_picard_md.brownian_multi_picard_md_rep M ?A W T
+      (\<xi> p) (\<lambda>_. b p) (\<lambda>i _. \<sigma> p i) (it n p) U \<and>
+      (AE w in M. \<forall>t\<in>{0..T}. it (Suc n) p t w = U t w)"
+    if "p \<in> space P" "0 \<le> T" for n p T
+    using invrel[of n] that unfolding rel_def by blast
+  show thesis using it0 ip iS i0 irep by (rule that)
+qed
+
 end
 
 end
