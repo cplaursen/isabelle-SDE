@@ -42,6 +42,7 @@ session Ito_Integral = Brownian_Motion +
     Shift_Strong_Markov
     Ito_Natural_Freeze
     Ito_Multi_Brownian
+    Ito_Multi_Covariation
     Ito_Vector_Integral
     Ito_Multi_Formula
     Ito_Multi_Formula_Local

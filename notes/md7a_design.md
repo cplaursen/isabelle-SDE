@@ -459,4 +459,28 @@ witnesses merely to implement the event-encoded stop.
   (`ito_terminal_integral` over `ito_L2_class` of the `t`-horizon energy),
   transporting by representative AE equality. Integrated source passed
   Isabelle2025-2 IC2 (zero errors or admissions), no Sledgehammer.
-- [ ] Regressions, `ROOT` registration and release build.
+- [x] Regressions and `ROOT` registration:
+  `ito_distinct_drivers_crossing_grid_prefix_example` (in
+  `relative_multi_brownian`: grids `[1,3]`/`[2,3]`, coefficients `2,-1`/`3,1`,
+  unfinished prefix `5/2`, cross mean `0`, square mean `24 = 11/2 + 37/2`)
+  and `ito_distinct_drivers_zero_horizon_example` (in
+  `ito_orthogonal_drivers`: the actual progressive witnesses are pointwise
+  zero, arbitrary class members only vanish AE, no grid needed). Both use only
+  checked facts, and `Ito_Multi_Covariation` is registered immediately after
+  `Ito_Multi_Brownian` in `ROOT`. The appended text first carried raw UTF-8
+  symbols, which the Isabelle2026 build rejected with
+  `*** Inner lexical error (line 925 ...) *** at "× 'a ⇒ real";
+  *** Failed to parse type; *** At command "lemma" (line 924)`. It was
+  rewritten to the project's escape spellings (`\<times>`, `\<lambda>`,
+  `\<^sup>`, ...), and a decode-then-diff check shows the rewrite is purely
+  additive over the already checked text. The escaped source passed
+  Isabelle2025-2 IC2 (`ok 101833ms`, terminal) with zero diagnostics and zero
+  admissions. Development work for MD.7a is complete.
+- [ ] Isabelle2026 release gate (pending, not claimed). The single
+  `isabelle build -b -j 1 -o threads=2` retry against the matching AFP is
+  blocked on host memory: the failed attempt at roughly `9 GiB` Windows-free
+  drained the host to `549 MiB`, and no effective prover cap is available
+  read-only (`isabelle getenv ML_OPTIONS` is empty, `isabelle build -h` has no
+  heap option, and the observed prover hook `--minheap 500 --enablegcsharing`
+  carried no `--maxheap`). A retry needs a safer window (at least `12 GiB`
+  available before launch, aborting near `3 GiB`).
