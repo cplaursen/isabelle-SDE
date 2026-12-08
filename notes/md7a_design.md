@@ -810,6 +810,68 @@ witnesses merely to implement the event-encoded stop.
 - [ ] Isabelle2026 release gate for the Volterra prefix estimate: pending; the
   closed gate covers source through `fdc6ce0` only.
 
+## MD.5 multi-driver Picard witness checkpoint
+
+- [x] The 240-line ASCII Picard witness block accepted by the proof lane
+  `6d9a1fa6` (`md5_multi_step_01_verified.thy`, sha256
+  `2786e79d...226d0d0`, byte identical to the fenced block in that lane's
+  output) is integrated verbatim at theory level in
+  `thys/Ito_Picard_Vector.thy`, after the last `context relative_multi_brownian`
+  `end` (line 1911) and before the final theory `end`, under a one-line
+  `subsection` heading. The diff over `a14b295` is 243 additions and 0
+  deletions in a single hunk, with no import, no `ROOT` change, no edit to any
+  other theory and no raw syntax Unicode (0 non-ASCII bytes in the insertion;
+  the whole file still has 0 `sorry`/`oops`/`axiomatization`/`sledgehammer`).
+- [x] Declaration scope is exactly the bounded witness batch, with no
+  self-map or solution claim: `brownian_multi_picard_md` (line 1915) is a
+  `relative_multi_brownian` extension fixing a finite driver family `W`, the
+  per-driver diffusion `\<sigma> i`, Lipschitz/growth data `Lb, Kb, K\<sigma>`,
+  and per-driver column constants `Lc i`; `brownian_multi_picard_md_rep Y U`
+  (line 1934) is the single relation; `_repE` (line 1943) is its definitional
+  eliminator; `_rep_exists` (line 2054) produces `U` for arbitrary
+  `Y \<in> ito_S2v_space T`. There is no step map, fixed-point, contraction,
+  iterate or `ito_strong_solution_md` assertion, and
+  `thm brownian_multi_picard_md.brownian_multi_picard_md_step` is
+  `Undefined fact`.
+- [x] Hypothesis audit: the locale assumptions are `horizon_nonnegative`,
+  `initial_measurable`, `initial_L2`, `time_borel_drift`,
+  `time_borel_diffusion` (per driver), `drift_lipschitz`, `drift_growth`,
+  `column_lipschitz` (per driver, constant `Lc i`), `column_growth` (aggregate
+  over the whole finite family: `(\<Sum>i\<in>UNIV. (norm (\<sigma> i t x))^2) \<le>
+  K\<sigma>^2 * (1 + norm x)^2`), and
+  `constants_nonnegative` (`0 \<le> Lb`, `0 \<le> Kb`, `0 \<le> K\<sigma>`,
+  `0 \<le> Lc i`). `thm` probes print the per-driver column Lipschitz and the
+  aggregate column growth with the locale predicate as their only premise, and
+  `initial_L2` as `integrable M (\<lambda>w. (norm (\<xi> w))^2)`. `_rep_exists`
+  needs only `horizon_nonnegative`, the time-Borel/Lipschitz/growth bounds and
+  the nonnegativity constants; `initial_measurable` and `initial_L2` are
+  present for the later S\<^sup>2/iteration batch and are not used here.
+- [x] Witness shape: `_repE` returns actual scalar processes, not per-time
+  facts - `B c` predictable per `c \<in> Basis`, and for every driver
+  `i` and `c \<in> Basis` a pair of processes `P i c`, `J i c` with
+  `ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T
+  (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)` - together with the
+  vector-sum equation for `U` and its coordinate form
+  `U t w \<bullet> c = \<xi> w \<bullet> c + ito_drift_prefix T (B c) t w +
+  (\<Sum>i\<in>UNIV. J i c t w)`. The relation is indexed by `UNIV` throughout, the
+  per-component horizon/energy facts are reused separately, and the partial
+  projections used to build `B`, `P` are pointwise truncations of `Y` on
+  `{0..T}`.
+- [x] One Isabelle2025-2 IC2 check of `Ito_Picard_Vector` on the guarded
+  server `ito_md7` (`--command-timeout 10`): terminal `ok 2878ms`, `error
+  (file): 0 found`, `0 sorry/oops`; the checked document's entities list the
+  new helpers from line 1974 and `brownian_multi_picard_md_rep_exists` at
+  line 2054. Signature probe from a short-lived REPL at the end of the checked
+  document (removed afterwards, the other lane's `md7_weighted_same_01` REPL
+  and `Ito_Multi_Formula` were not touched) printed `_rep_exists` as
+  `locale \<Longrightarrow> Y \<in> ito_S2v_space T \<Longrightarrow> (\<And>U. rep Y U \<Longrightarrow> thesis)
+  \<Longrightarrow> thesis` and `_repE` with the five witness facts above.
+  Windows host memory stayed at 6.1-6.7 GiB available
+  (`/tmp/ito-md7-guard.log`), never near the 3.5 GiB pause level, and the
+  server was left `state=ready` with no owned REPLs.
+- [ ] Isabelle2026 release gate for the multi-driver Picard witness batch:
+  pending; the closed gate covers source through `fdc6ce0` only.
+
 ## Isabelle2026 release gate: closed
 
 One real Isabelle2026 session build (never `-n`, which in Isabelle means "take

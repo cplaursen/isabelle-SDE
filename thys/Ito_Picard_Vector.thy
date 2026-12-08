@@ -1910,4 +1910,247 @@ qed
 
 end
 
+subsection \<open>Picard step for a finite family of Brownian drivers\<close>
+
+locale brownian_multi_picard_md = relative_multi_brownian M F W
+  for M :: "'a measure" and F :: "real \<Rightarrow> 'a measure"
+    and W :: "'i::finite \<Rightarrow> (real, 'a, real) stochastic_process" +
+  fixes T :: real and \<xi> :: "'a \<Rightarrow> 'v::euclidean_space"
+    and b :: "real \<Rightarrow> 'v \<Rightarrow> 'v" and \<sigma> :: "'i \<Rightarrow> real \<Rightarrow> 'v \<Rightarrow> 'v"
+    and Lb Kb K\<sigma> :: real and Lc :: "'i \<Rightarrow> real"
+  assumes horizon_nonnegative: "0 \<le> T"
+    and initial_measurable: "\<xi> \<in> borel_measurable (F 0)"
+    and initial_L2: "integrable M (\<lambda>w. (norm (\<xi> w))^2)"
+    and time_borel_drift: "\<And>x. (\<lambda>t. b t x) \<in> borel_measurable borel"
+    and time_borel_diffusion: "\<And>i x. (\<lambda>t. \<sigma> i t x) \<in> borel_measurable borel"
+    and drift_lipschitz: "\<And>t x y. t \<in> {0..T} \<Longrightarrow> norm (b t x - b t y) \<le> Lb * norm (x - y)"
+    and drift_growth: "\<And>t x. t \<in> {0..T} \<Longrightarrow> norm (b t x) \<le> Kb * (1 + norm x)"
+    and column_lipschitz: "\<And>i t x y. t \<in> {0..T} \<Longrightarrow> norm (\<sigma> i t x - \<sigma> i t y) \<le> Lc i * norm (x - y)"
+    and column_growth: "\<And>t x. t \<in> {0..T} \<Longrightarrow> (\<Sum>i\<in>UNIV. (norm (\<sigma> i t x))^2) \<le> K\<sigma>^2 * (1 + norm x)^2"
+    and constants_nonnegative: "0 \<le> Lb" "0 \<le> Kb" "0 \<le> K\<sigma>" "\<And>i. 0 \<le> Lc i"
+
+begin
+
+definition brownian_multi_picard_md_rep where
+  "brownian_multi_picard_md_rep Y U \<longleftrightarrow>
+    (\<exists>B P J. (\<forall>c\<in>Basis. predictable_process M F 0 (B c) \<and>
+        (AE w in M. \<forall>t\<in>{0..T}. B c t w = b t (Y t w) \<bullet> c)) \<and>
+      (\<forall>i. \<forall>c\<in>Basis.
+        ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)) \<and>
+      U = (\<lambda>t w. \<xi> w + (\<Sum>c\<in>Basis. ito_drift_prefix T (B c) t w *\<^sub>R c) +
+        (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c)))"
+
+lemma brownian_multi_picard_md_repE:
+  assumes U: "brownian_multi_picard_md_rep Y U"
+  obtains B P J where
+    "\<And>c. c \<in> Basis \<Longrightarrow> predictable_process M F 0 (B c)"
+    "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..T}. B c t w = b t (Y t w) \<bullet> c"
+    "\<And>i c. c \<in> Basis \<Longrightarrow> ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)"
+    "U = (\<lambda>t w. \<xi> w + (\<Sum>c\<in>Basis. ito_drift_prefix T (B c) t w *\<^sub>R c) +
+      (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c))"
+    "\<And>c t w. c \<in> Basis \<Longrightarrow> U t w \<bullet> c = \<xi> w \<bullet> c + ito_drift_prefix T (B c) t w + (\<Sum>i\<in>UNIV. J i c t w)"
+proof -
+  obtain B P J where h: "\<forall>c\<in>Basis. predictable_process M F 0 (B c) \<and>
+        (AE w in M. \<forall>t\<in>{0..T}. B c t w = b t (Y t w) \<bullet> c)"
+    and w: "\<forall>i. \<forall>c\<in>Basis.
+        ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)"
+    and Ueq: "U = (\<lambda>t w. \<xi> w + (\<Sum>c\<in>Basis. ito_drift_prefix T (B c) t w *\<^sub>R c) +
+        (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c))"
+    using U unfolding brownian_multi_picard_md_rep_def by blast
+  show thesis
+  proof (rule that[of B P J])
+    show "\<And>c. c \<in> Basis \<Longrightarrow> predictable_process M F 0 (B c)" using h by blast
+    show "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..T}. B c t w = b t (Y t w) \<bullet> c" using h by blast
+    show "\<And>i c. c \<in> Basis \<Longrightarrow> ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)"
+      using w by blast
+    show "U = (\<lambda>t w. \<xi> w + (\<Sum>c\<in>Basis. ito_drift_prefix T (B c) t w *\<^sub>R c) +
+      (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c))" by (rule Ueq)
+    show "U t w \<bullet> c = \<xi> w \<bullet> c + ito_drift_prefix T (B c) t w + (\<Sum>i\<in>UNIV. J i c t w)"
+      if "c \<in> Basis" for c t w
+      using that by (simp add: Ueq inner_add_left inner_Basis_sum_scaleR)
+  qed
+qed
+
+lemma multi_drift_coordinate_lipschitz:
+  assumes "t \<in> {0..T}" "c \<in> Basis"
+  shows "\<bar>b t x \<bullet> c - b t y \<bullet> c\<bar> \<le> Lb * norm (x - y)"
+  using order_trans[OF Basis_le_norm[OF assms(2)] drift_lipschitz[OF assms(1)]]
+  by (simp add: inner_diff_left)
+
+lemma multi_drift_coordinate_growth:
+  assumes "t \<in> {0..T}" "c \<in> Basis"
+  shows "\<bar>b t x \<bullet> c\<bar> \<le> Kb * (1 + norm x)"
+  using order_trans[OF Basis_le_norm[OF assms(2)] drift_growth[OF assms(1)]] by simp
+
+lemma multi_column_coordinate_lipschitz:
+  assumes "t \<in> {0..T}" "c \<in> Basis"
+  shows "\<bar>\<sigma> i t x \<bullet> c - \<sigma> i t y \<bullet> c\<bar> \<le> Lc i * norm (x - y)"
+  using order_trans[OF Basis_le_norm[OF assms(2)] column_lipschitz[OF assms(1)]]
+  by (simp add: inner_diff_left)
+
+lemma multi_column_coordinate_growth:
+  assumes "t \<in> {0..T}" "c \<in> Basis"
+  shows "\<bar>\<sigma> i t x \<bullet> c\<bar> \<le> K\<sigma> * (1 + norm x)"
+proof -
+  have sq: "(norm (\<sigma> i t x))^2 \<le> (K\<sigma> * (1 + norm x))^2"
+  proof -
+    have "norm (\<sigma> i t x)^2 \<le> (\<Sum>j\<in>UNIV. (norm (\<sigma> j t x))^2)"
+      by (rule member_le_sum) simp_all
+    also have "\<dots> \<le> K\<sigma>^2 * (1 + norm x)^2" by (rule column_growth[OF assms(1)])
+    also have "\<dots> = (K\<sigma> * (1 + norm x))^2" by (simp add: power_mult_distrib)
+    finally show ?thesis .
+  qed
+  have le: "norm (\<sigma> i t x) \<le> K\<sigma> * (1 + norm x)"
+    by (rule power2_le_imp_le[OF sq]) (use constants_nonnegative(3) in simp)
+  show ?thesis using order_trans[OF Basis_le_norm[OF assms(2)] le] .
+qed
+
+lemma multi_drift_joint_borel:
+  assumes c: "c \<in> Basis"
+  shows "(\<lambda>(t,x). if t \<in> {0..T} then b t x \<bullet> c else 0) \<in> borel_measurable borel"
+  by (rule ito_coefficient_joint_borel_on_vec[OF _ _ constants_nonnegative(1)])
+    (use time_borel_drift multi_drift_coordinate_lipschitz[OF _ c] in auto)
+
+lemma multi_column_joint_borel:
+  assumes c: "c \<in> Basis"
+  shows "(\<lambda>(t,x). if t \<in> {0..T} then \<sigma> i t x \<bullet> c else 0) \<in> borel_measurable borel"
+  by (rule ito_coefficient_joint_borel_on_vec[OF _ _ constants_nonnegative(4)[of i]])
+    (use time_borel_diffusion multi_column_coordinate_lipschitz[OF _ c] in auto)
+
+lemma multi_growth_dominator:
+  assumes Y: "Y \<in> ito_S2v_space T"
+  shows "(\<lambda>w. K * (1 + ito_S2v_sup T Y w)) \<in> ito_L2_space M"
+proof -
+  have one: "(\<lambda>_::'a. 1) \<in> ito_L2_space M" by (simp add: ito_L2_space_iff)
+  have "K *\<^sub>R ((\<lambda>_::'a. 1) + ito_S2v_sup T Y) \<in> ito_L2_space M"
+    by (intro spaceN_cmult spaceN_add one ito_S2v_sup_L2[OF Y])
+  then show ?thesis by (simp add: scaleR_fun_def plus_fun_def)
+qed
+
+lemma multi_input_bound:
+  assumes Y: "Y \<in> ito_S2v_space T"
+    and eq: "AE w in M. \<forall>t\<in>{0..T}. H t w = g t (Y t w)"
+    and K: "0 \<le> K"
+    and growth: "\<And>t x. t \<in> {0..T} \<Longrightarrow> \<bar>g t x\<bar> \<le> K * (1 + norm x)"
+  shows "AE w in M. \<forall>t\<in>{0..T}. \<bar>H t w\<bar> \<le> K * (1 + ito_S2v_sup T Y w)"
+proof -
+  have le: "AE w in M. \<forall>t\<in>{0..T}. norm (Y t w) \<le> ito_S2v_sup T Y w"
+    by (rule ito_S2v_value_le[OF Y]) (use horizon_nonnegative in simp)
+  from eq le show ?thesis
+  proof eventually_elim
+    fix w assume eq: "\<forall>t\<in>{0..T}. H t w = g t (Y t w)"
+      and le: "\<forall>t\<in>{0..T}. norm (Y t w) \<le> ito_S2v_sup T Y w"
+    show "\<forall>t\<in>{0..T}. \<bar>H t w\<bar> \<le> K * (1 + ito_S2v_sup T Y w)"
+    proof
+      fix t assume t: "t \<in> {0..T}"
+      have "\<bar>H t w\<bar> \<le> K * (1 + norm (Y t w))" using bspec[OF eq t] growth[OF t] by simp
+      also have "\<dots> \<le> K * (1 + ito_S2v_sup T Y w)"
+        by (intro mult_left_mono add_left_mono K bspec[OF le t])
+      finally show "\<bar>H t w\<bar> \<le> K * (1 + ito_S2v_sup T Y w)" .
+    qed
+  qed
+qed
+
+lemma brownian_multi_picard_md_rep_exists:
+  assumes Y: "Y \<in> ito_S2v_space T"
+  obtains U where "brownian_multi_picard_md_rep Y U"
+proof -
+  obtain V where V: "predictable_process M F 0 V"
+    and Veq: "AE w in M. \<forall>t\<in>{0..T}. V t w = Y t w"
+    by (rule ito_predictable_state_on_vec[OF horizon_nonnegative ito_S2v_adapted[OF Y] ito_S2v_continuous[OF Y]]) blast
+  let ?B = "\<lambda>c t w. if t \<in> {0..T} then b t (V t w) \<bullet> c else 0"
+  let ?P = "\<lambda>i c t w. if t \<in> {0..T} then \<sigma> i t (V t w) \<bullet> c else 0"
+  have Bp: "predictable_process M F 0 (?B c)" if c: "c \<in> Basis" for c
+    by (rule predictable_process.compose_predictable[OF V afp.measurable_predictable_sigma_fst' multi_drift_joint_borel[OF c]])
+  have Beq: "AE w in M. \<forall>t\<in>{0..T}. ?B c t w = b t (Y t w) \<bullet> c" if c: "c \<in> Basis" for c
+    using Veq
+  proof eventually_elim
+    fix w assume w: "\<forall>t\<in>{0..T}. V t w = Y t w"
+    show "\<forall>t\<in>{0..T}. ?B c t w = b t (Y t w) \<bullet> c"
+    proof
+      fix t assume t: "t \<in> {0..T}"
+      have "V t w = Y t w" using w t by blast
+      then show "?B c t w = b t (Y t w) \<bullet> c" using t by simp
+    qed
+  qed
+  have Pp: "predictable_process M F 0 (?P i c)" if c: "c \<in> Basis" for i c
+    by (rule predictable_process.compose_predictable[OF V afp.measurable_predictable_sigma_fst' multi_column_joint_borel[OF c]])
+  have Peq: "AE w in M. \<forall>t\<in>{0..T}. ?P i c t w = \<sigma> i t (Y t w) \<bullet> c" if c: "c \<in> Basis" for i c
+    using Veq
+  proof eventually_elim
+    fix w assume w: "\<forall>t\<in>{0..T}. V t w = Y t w"
+    show "\<forall>t\<in>{0..T}. ?P i c t w = \<sigma> i t (Y t w) \<bullet> c"
+    proof
+      fix t assume t: "t \<in> {0..T}"
+      have "V t w = Y t w" using w t by blast
+      then show "?P i c t w = \<sigma> i t (Y t w) \<bullet> c" using t by simp
+    qed
+  qed
+  have Bbd: "AE w in M. \<forall>t\<in>{0..T}. \<bar>?B c t w\<bar> \<le> Kb * (1 + ito_S2v_sup T Y w)" if c: "c \<in> Basis" for c
+    by (rule multi_input_bound[OF Y Beq[OF c] constants_nonnegative(2) multi_drift_coordinate_growth[OF _ c]])
+  have Pbd: "AE w in M. \<forall>t\<in>{0..T}. \<bar>?P i c t w\<bar> \<le> K\<sigma> * (1 + ito_S2v_sup T Y w)" if c: "c \<in> Basis" for i c
+    by (rule multi_input_bound[OF Y Peq[OF c] constants_nonnegative(3) multi_column_coordinate_growth[OF _ c]])
+  have KbL2: "integrable M (\<lambda>w. (Kb * (1 + ito_S2v_sup T Y w))^2)"
+    using multi_growth_dominator[OF Y, of Kb] by (simp add: ito_L2_space_iff)
+  have KsL2: "integrable M (\<lambda>w. (K\<sigma> * (1 + ito_S2v_sup T Y w))^2)"
+    using multi_growth_dominator[OF Y, of K\<sigma>] by (simp add: ito_L2_space_iff)
+  have wit: "\<forall>i. \<exists>J. \<forall>c. c \<in> Basis \<longrightarrow>
+      ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (?P i c) (J c)"
+  proof
+    fix i
+    interpret Wi: brownian_horizon "W i" F T
+      by (intro brownian_horizon.intro[OF component[of i]] brownian_horizon_axioms.intro horizon_nonnegative)
+    interpret Hi: ito_horizon M F "X i" "\<lambda>t _. t" T
+      by (intro ito_horizon.intro[OF component_driver[of i]] ito_horizon_axioms.intro horizon_nonnegative)
+    have Mi: "Wi.M = M" by (simp add: source)
+    have beq: "Wi.energy.bracket_energy = ito_horizon.bracket_energy M F (\<lambda>t _. t) T"
+      by (simp add: Wi.energy.bracket_energy_def ito_horizon.bracket_energy_def[OF Hi.ito_horizon_axioms] source)
+    have PpW: "predictable_process Wi.M F 0 (?P i c)" if c: "c \<in> Basis" for c
+      by (subst Mi) (rule Pp[OF c])
+    have KsW: "integrable Wi.M (\<lambda>w. (K\<sigma> * (1 + ito_S2v_sup T Y w))^2)" by (subst Mi) (rule KsL2)
+    have PbdW: "AE w in Wi.M. \<forall>t\<in>{0..T}. \<bar>?P i c t w\<bar> \<le> K\<sigma> * (1 + ito_S2v_sup T Y w)" if c: "c \<in> Basis" for c
+      by (subst Mi) (rule Pbd[OF c])
+    have L2W: "case_prod (?P i c) \<in> ito_L2_space Wi.energy.bracket_energy" if c: "c \<in> Basis" for c
+      by (rule Wi.brownian_predictable_L2_bound(1)[OF PpW[OF c] KsW PbdW[OF c]])
+    have L2: "case_prod (?P i c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) T)" if c: "c \<in> Basis" for c
+      by (subst beq[symmetric]) (rule L2W[OF c])
+    have h: "\<forall>c. \<exists>J. c \<in> Basis \<longrightarrow>
+        ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (?P i c) J"
+    proof
+      fix c
+      show "\<exists>J. c \<in> Basis \<longrightarrow> ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (?P i c) J"
+      proof (cases "c \<in> Basis")
+        case True
+        obtain J where J: "ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (?P i c) J"
+          by (rule Hi.ito_sde_integral_witness_exists[where \<sigma>="\<lambda>s x. \<sigma> i s x \<bullet> c" and P="?P i c",
+                OF Pp[OF True] Peq[OF True] L2[OF True]])
+        show ?thesis by (intro exI[of _ J] impI) (rule J)
+      next
+        case False
+        show ?thesis by (intro exI[of _ "\<lambda>_ _. 0"] impI) (use False in simp)
+      qed
+    qed
+    from choice[OF h] obtain J where J: "\<forall>c. c \<in> Basis \<longrightarrow>
+        ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (?P i c) (J c)" by blast
+    show "\<exists>J. \<forall>c. c \<in> Basis \<longrightarrow>
+        ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (?P i c) (J c)"
+      by (rule exI[of _ J]) (rule J)
+  qed
+  from choice[OF wit] obtain J where Jall: "\<forall>i c. c \<in> Basis \<longrightarrow>
+      ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (?P i c) (J i c)" by blast
+  show ?thesis
+  proof (rule that[of "\<lambda>t w. \<xi> w + (\<Sum>c\<in>Basis. ito_drift_prefix T (?B c) t w *\<^sub>R c) +
+        (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c)"],
+      unfold brownian_multi_picard_md_rep_def,
+      rule exI[of _ ?B], rule exI[of _ ?P], rule exI[of _ J],
+      intro conjI ballI allI refl)
+    show "predictable_process M F 0 (?B c)" if "c \<in> Basis" for c using that by (rule Bp)
+    show "AE w in M. \<forall>t\<in>{0..T}. ?B c t w = b t (Y t w) \<bullet> c" if "c \<in> Basis" for c using that by (rule Beq)
+    show "ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (?P i c) (J i c)"
+      if "c \<in> Basis" for i c using Jall that by blast
+  qed
+qed
+
+end
+
 end
