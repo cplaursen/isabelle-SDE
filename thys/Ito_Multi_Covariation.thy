@@ -2106,4 +2106,203 @@ proof -
       mR sqR contR pred pathC intC compR)
 qed
 
+context ito_orthogonal_drivers
+begin
+
+text \<open>A finite coordinate sum of integrals against distinct own-clock drivers has
+  the sum of the column energies as its prefix second moment.  Only the fixed
+  horizon energy of each column is needed: distinct drivers cancel by
+  orthogonality, and the diagonal is the scalar terminal isometry.\<close>
+
+context begin
+
+private lemma ito_finite_sum_square_expectation:
+  fixes g :: "'j \<Rightarrow> 'a \<Rightarrow> real" and E :: "'j \<Rightarrow> real" and S :: "'j set"
+  assumes fin: "finite S"
+    and l2: "\<And>j. j \<in> S \<Longrightarrow> g j \<in> ito_L2_space M"
+    and ez: "\<And>j. j \<in> S \<Longrightarrow> expectation (\<lambda>w. (g j w)^2) = E j"
+    and cr: "\<And>i j. i \<in> S \<Longrightarrow> j \<in> S \<Longrightarrow> i \<noteq> j \<Longrightarrow>
+      integrable M (\<lambda>w. g i w * g j w)"
+    and cz: "\<And>i j. i \<in> S \<Longrightarrow> j \<in> S \<Longrightarrow> i \<noteq> j \<Longrightarrow>
+      expectation (\<lambda>w. g i w * g j w) = 0"
+  shows "integrable M (\<lambda>w. (\<Sum>j\<in>S. g j w)^2)"
+    and "expectation (\<lambda>w. (\<Sum>j\<in>S. g j w)^2) = (\<Sum>j\<in>S. E j)"
+proof -
+  have meas: "g j \<in> borel_measurable M" if j: "j \<in> S" for j
+    using l2[OF j] unfolding ito_L2_space_iff by blast
+  have sq: "integrable M (\<lambda>w. (g j w)^2)" if j: "j \<in> S" for j
+    using l2[OF j] unfolding ito_L2_space_iff by blast
+  have pair: "integrable M (\<lambda>w. g i w * g j w)" if i: "i \<in> S" and j: "j \<in> S" for i j
+  proof (cases "i = j")
+    case True
+    then show ?thesis using sq[OF i] by (simp add: power2_eq_square)
+  next
+    case False
+    then show ?thesis using cr[OF i j] by simp
+  qed
+  have expand: "(\<Sum>j\<in>S. g j w)^2 = (\<Sum>i\<in>S. \<Sum>j\<in>S. g i w * g j w)" for w
+    by (simp only: power2_eq_square sum_product)
+  have int_inner: "integrable M (\<lambda>w. \<Sum>j\<in>S. g i w * g j w)" if i: "i \<in> S" for i
+    by (rule Bochner_Integration.integrable_sum) (rule pair[OF i])
+  have int_all: "integrable M (\<lambda>w. \<Sum>i\<in>S. \<Sum>j\<in>S. g i w * g j w)"
+    by (rule Bochner_Integration.integrable_sum) (rule int_inner)
+  have mf: "(\<lambda>w. (\<Sum>j\<in>S. g j w)^2) \<in> borel_measurable M"
+    by (intro borel_measurable_power borel_measurable_sum meas)
+  show "integrable M (\<lambda>w. (\<Sum>j\<in>S. g j w)^2)"
+    by (rule integrable_cong_AE_imp[OF int_all mf], rule AE_I2, simp add: expand)
+  have inner: "expectation (\<lambda>w. \<Sum>j\<in>S. g i w * g j w) = E i" if i: "i \<in> S" for i
+  proof -
+    have eq: "(\<Sum>j\<in>S. g i w * g j w) = g i w * g i w + (\<Sum>j\<in>S - {i}. g i w * g j w)" for w
+      by (rule sum.remove[OF fin i])
+    have ezP: "expectation (\<lambda>w. g i w * g i w) = E i"
+    proof -
+      have "(\<lambda>w. g i w * g i w) = (\<lambda>w. (g i w)^2)" by (rule ext) (simp add: power2_eq_square)
+      then show ?thesis using ez[OF i] by simp
+    qed
+    have irest: "integrable M (\<lambda>w. \<Sum>j\<in>S - {i}. g i w * g j w)"
+      by (rule Bochner_Integration.integrable_sum) (auto intro: pair[OF i])
+    have erest: "expectation (\<lambda>w. \<Sum>j\<in>S - {i}. g i w * g j w) = 0"
+    proof -
+      have "expectation (\<lambda>w. \<Sum>j\<in>S - {i}. g i w * g j w) =
+          (\<Sum>j\<in>S - {i}. expectation (\<lambda>w. g i w * g j w))"
+        by (intro Bochner_Integration.integral_sum) (auto intro: pair[OF i])
+      also have "\<dots> = 0" by (rule sum.neutral) (auto intro: cz[OF i])
+      finally show ?thesis .
+    qed
+    have cg: "expectation (\<lambda>w. \<Sum>j\<in>S. g i w * g j w) =
+        expectation (\<lambda>w. g i w * g i w + (\<Sum>j\<in>S - {i}. g i w * g j w))"
+      by (rule Bochner_Integration.integral_cong, rule refl, rule eq)
+    have add: "expectation (\<lambda>w. g i w * g i w + (\<Sum>j\<in>S - {i}. g i w * g j w)) =
+        expectation (\<lambda>w. g i w * g i w) + expectation (\<lambda>w. \<Sum>j\<in>S - {i}. g i w * g j w)"
+      by (rule Bochner_Integration.integral_add[OF pair[OF i i] irest])
+    have "expectation (\<lambda>w. \<Sum>j\<in>S. g i w * g j w) =
+        expectation (\<lambda>w. g i w * g i w) + expectation (\<lambda>w. \<Sum>j\<in>S - {i}. g i w * g j w)"
+      by (rule trans[OF cg add])
+    also have "\<dots> = E i" using erest ezP by simp
+    finally show ?thesis .
+  qed
+  show "expectation (\<lambda>w. (\<Sum>j\<in>S. g j w)^2) = (\<Sum>j\<in>S. E j)"
+  proof -
+    have e1: "expectation (\<lambda>w. \<Sum>i\<in>S. \<Sum>j\<in>S. g i w * g j w) =
+        (\<Sum>i\<in>S. expectation (\<lambda>w. \<Sum>j\<in>S. g i w * g j w))"
+      by (intro Bochner_Integration.integral_sum) (rule int_inner)
+    have "expectation (\<lambda>w. (\<Sum>j\<in>S. g j w)^2) =
+        expectation (\<lambda>w. \<Sum>i\<in>S. \<Sum>j\<in>S. g i w * g j w)"
+      by (rule Bochner_Integration.integral_cong, rule refl, rule expand)
+    also have "\<dots> = (\<Sum>i\<in>S. E i)"
+    proof (rule trans[OF e1])
+      show "(\<Sum>i\<in>S. expectation (\<lambda>w. \<Sum>j\<in>S. g i w * g j w)) = (\<Sum>i\<in>S. E i)"
+        by (rule sum.cong[OF refl]) (rule inner)
+    qed
+    finally show ?thesis .
+  qed
+qed
+
+context
+  fixes S :: "'i set" and u :: real
+    and P :: "'i \<Rightarrow> 'v::euclidean_space \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes fin: "finite S" and u0: "0 \<le> u"
+    and en: "\<And>i c. i \<in> S \<Longrightarrow> c \<in> Basis \<Longrightarrow>
+      case_prod (P i c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) u)"
+begin
+
+lemma ito_vec_integral_at_prefix_isometry:
+  fixes U :: "'i \<Rightarrow> 'v \<Rightarrow> 'a \<Rightarrow> real" and J :: "'a \<Rightarrow> 'v"
+  assumes cls: "\<And>i c. i \<in> S \<Longrightarrow> c \<in> Basis \<Longrightarrow>
+      U i c \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (P i c)) u"
+    and coord: "\<And>c w. c \<in> Basis \<Longrightarrow> J w \<bullet> c = (\<Sum>i\<in>S. U i c w)"
+  shows "integrable M (\<lambda>w. (norm (J w))^2)"
+    and "expectation (\<lambda>w. (norm (J w))^2) =
+      (\<Sum>i\<in>S. \<Sum>c\<in>Basis.
+        integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+          (\<lambda>z. (case_prod (P i c) z)^2))"
+proof -
+  have l2: "U i c \<in> ito_L2_space M" if i: "i \<in> S" and c: "c \<in> Basis" for i c
+  proof -
+    interpret Hi: ito_horizon M F "X i" "A i" u
+      by (intro ito_horizon.intro[OF driver[of i]] ito_horizon_axioms.intro u0)
+    have "Hi.ito_terminal_approx (case_prod (P i c)) (U i c)"
+      by (rule Hi.ito_terminal_integral_rep[OF en[OF i c], THEN iffD1, OF cls[OF i c]])
+    then show ?thesis unfolding Hi.ito_terminal_approx_def by blast
+  qed
+  have um: "U i c \<in> borel_measurable M" if i: "i \<in> S" and c: "c \<in> Basis" for i c
+    using l2[OF i c] unfolding ito_L2_space_iff by blast
+  have ez: "expectation (\<lambda>w. (U i c w)^2) =
+      integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+        (\<lambda>z. (case_prod (P i c) z)^2)" if i: "i \<in> S" and c: "c \<in> Basis" for i c
+  proof -
+    interpret Hi: ito_horizon M F "X i" "A i" u
+      by (intro ito_horizon.intro[OF driver[of i]] ito_horizon_axioms.intro u0)
+    show ?thesis using Hi.ito_terminal_integral_second_moment[OF en[OF i c] cls[OF i c]] by simp
+  qed
+  have cr: "integrable M (\<lambda>w. U i c w * U j c w)"
+    if i: "i \<in> S" and j: "j \<in> S" and ij: "i \<noteq> j" and c: "c \<in> Basis" for i j c
+    by (rule ito_integral_at_distinct_drivers_orthogonal(1)
+      [OF ij u0 _ en[OF i c] en[OF j c] cls[OF i c] cls[OF j c]]) (simp add: u0)
+  have cz: "expectation (\<lambda>w. U i c w * U j c w) = 0"
+    if i: "i \<in> S" and j: "j \<in> S" and ij: "i \<noteq> j" and c: "c \<in> Basis" for i j c
+    by (rule ito_integral_at_distinct_drivers_orthogonal(2)
+      [OF ij u0 _ en[OF i c] en[OF j c] cls[OF i c] cls[OF j c]]) (simp add: u0)
+  have ci: "integrable M (\<lambda>w. (\<Sum>i\<in>S. U i c w)^2)" if c: "c \<in> Basis" for c
+    by (rule ito_finite_sum_square_expectation(1)
+      [OF fin l2[OF _ c] ez[OF _ c] cr[OF _ _ _ c] cz[OF _ _ _ c]])
+  have ce: "expectation (\<lambda>w. (\<Sum>i\<in>S. U i c w)^2) =
+      (\<Sum>i\<in>S. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+        (\<lambda>z. (case_prod (P i c) z)^2))" if c: "c \<in> Basis" for c
+    by (rule ito_finite_sum_square_expectation(2)
+      [OF fin l2[OF _ c] ez[OF _ c] cr[OF _ _ _ c] cz[OF _ _ _ c]])
+  have nrm: "(norm (x::'v))^2 = (\<Sum>c\<in>Basis. (x \<bullet> c)^2)" for x
+    by (simp add: power2_eq_square flip: euclidean_inner[of x x]) (simp add: dot_square_norm flip: power2_eq_square)
+  have nsum: "(norm (J w))^2 = (\<Sum>c\<in>Basis. (\<Sum>i\<in>S. U i c w)^2)" for w
+  proof -
+    have "(norm (J w))^2 = (\<Sum>c\<in>Basis. (J w \<bullet> c)^2)" by (rule nrm)
+    also have "\<dots> = (\<Sum>c\<in>Basis. (\<Sum>i\<in>S. U i c w)^2)"
+      by (rule sum.cong[OF refl]) (auto simp: coord)
+    finally show ?thesis .
+  qed
+  have mJ: "J \<in> borel_measurable M"
+  proof (rule borel_measurable_euclidean_space[THEN iffD2], rule ballI)
+    fix c :: 'v assume c: "c \<in> Basis"
+    have eq: "(\<lambda>w. J w \<bullet> c) = (\<lambda>w. \<Sum>i\<in>S. U i c w)" by (rule ext) (rule coord[OF c])
+    show "(\<lambda>w. J w \<bullet> c) \<in> borel_measurable M"
+      unfolding eq by (intro borel_measurable_sum um[OF _ c])
+  qed
+  have mns: "(\<lambda>w. (norm (J w))^2) \<in> borel_measurable M"
+    using mJ by measurable
+  have int_sum: "integrable M (\<lambda>w. \<Sum>c\<in>Basis. (\<Sum>i\<in>S. U i c w)^2)"
+    by (rule Bochner_Integration.integrable_sum) (rule ci)
+  show "integrable M (\<lambda>w. (norm (J w))^2)"
+    by (rule integrable_cong_AE_imp[OF int_sum mns], rule AE_I2, simp add: nsum)
+  have e1: "expectation (\<lambda>w. \<Sum>c\<in>Basis. (\<Sum>i\<in>S. U i c w)^2) =
+      (\<Sum>c\<in>Basis. expectation (\<lambda>w. (\<Sum>i\<in>S. U i c w)^2))"
+    by (intro Bochner_Integration.integral_sum) (rule ci)
+  have e2: "(\<Sum>c\<in>Basis. expectation (\<lambda>w. (\<Sum>i\<in>S. U i c w)^2)) =
+      (\<Sum>c\<in>Basis. \<Sum>i\<in>S. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+        (\<lambda>z. (case_prod (P i c) z)^2))"
+    by (rule sum.cong[OF refl]) (rule ce)
+  show "expectation (\<lambda>w. (norm (J w))^2) =
+      (\<Sum>i\<in>S. \<Sum>c\<in>Basis.
+        integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+          (\<lambda>z. (case_prod (P i c) z)^2))"
+  proof -
+    have a: "expectation (\<lambda>w. (norm (J w))^2) =
+        expectation (\<lambda>w. \<Sum>c\<in>Basis. (\<Sum>i\<in>S. U i c w)^2)"
+      by (rule Bochner_Integration.integral_cong, rule refl, rule nsum)
+    have b: "expectation (\<lambda>w. \<Sum>c\<in>Basis. (\<Sum>i\<in>S. U i c w)^2) =
+        (\<Sum>c\<in>Basis. \<Sum>i\<in>S. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+          (\<lambda>z. (case_prod (P i c) z)^2))" by (rule trans[OF e1 e2])
+    have d: "(\<Sum>c\<in>Basis. \<Sum>i\<in>S. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+          (\<lambda>z. (case_prod (P i c) z)^2)) =
+        (\<Sum>i\<in>S. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+          (\<lambda>z. (case_prod (P i c) z)^2))" by (rule sum.swap)
+    show ?thesis by (rule trans[OF a trans[OF b d]])
+  qed
+qed
+
+end
+
+end
+
+end
+
 end

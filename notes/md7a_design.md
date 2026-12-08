@@ -548,3 +548,37 @@ witnesses merely to implement the event-encoded stop.
   definition is locale-qualified: plain `ito_cross_qvar_def` is not a fact
   name).
 - [ ] Isabelle2026 release gate for this preparation: pending with the rest.
+
+## MD.5 finite-prefix vector isometry checkpoint
+
+- [x] `ito_vec_integral_at_prefix_isometry` (stored locale-qualified as
+  `ito_orthogonal_drivers.ito_vec_integral_at_prefix_isometry`) with the private
+  helper `ito_finite_sum_square_expectation`, integrated verbatim from the
+  independent replay in three matching scopes (`context ito_orthogonal_drivers`,
+  an anonymous `context begin ... end` holding the private helper, and an inner
+  `context` fixing `S`, `u` and `P` for the exported isometry). The private
+  helper is hidden (`thm ito_orthogonal_drivers.ito_finite_sum_square_expectation`
+  is undefined). Premises are exactly: the locale instance, `finite S`,
+  `0 ≤ u`, the per-column energy `case_prod (P i c) ∈ L²` of the *same* fixed
+  horizon `u` in each column's own bracket, membership of the actual prefix
+  classes `U i c ∈ ito_integral_at M F (X i) (A i) (case_prod (P i c)) u`, and
+  the pointwise coordinate sum `J w ∙ c = (∑i∈S. U i c w)`. There is no
+  finiteness-of-type premise (`'i` is arbitrary, only `finite S`; `'v` is an
+  arbitrary `euclidean_space`), no Brownian/martingale/continuity/adaptation
+  hypothesis, and no new import. Off-diagonal terms use
+  `ito_integral_at_distinct_drivers_orthogonal(1,2)` at `T = t = u`, the
+  diagonal uses `ito_terminal_integral_second_moment`, and the norm is expanded
+  in `Basis`. Integrated source passed Isabelle2025-2 IC2 (`ok 2485ms`,
+  terminal) with zero diagnostics and zero admissions, and the printed
+  signature matches the replay.
+- [x] Read-only preparation for the eventual `ito_vec_integral_process_prefix_S2`
+  in `Ito_S2_Vector`: `Ito_Multi_Covariation` is not in that theory's import
+  closure and `Ito_S2_Vector` is not in `Ito_Multi_Covariation`'s (41 vs 43
+  theories), so the prospective `imports Ito_Multi_Covariation` is acyclic and
+  `ROOT` already orders `Ito_Multi_Covariation` (line 45) before
+  `Ito_S2_Vector` (line 49). `Ito_Process` and therefore `doob/Doob_Inequality`
+  are already in `Ito_S2_Vector`'s closure, so the raw scalar Doob API
+  (`doob_maximal_inequality`, `doob_maximal_inequality'`, `maxabs_*`,
+  `hits_*`) is visible there; `Ville_Inequality` is not. No files were edited
+  for this check.
+- [ ] Isabelle2026 release gate for the vector isometry: pending with the rest.
