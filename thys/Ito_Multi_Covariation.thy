@@ -1667,4 +1667,370 @@ proof -
   qed
 qed
 
+text \<open>The local product: the two inputs are synchronised on a common stage
+  clock, their sampled representatives multiply to a martingale, and the product
+  of the two representatives has a raw local witness.\<close>
+
+lemma (in filtered_probability_space) local_ito_integral_stages_synchronized:
+  fixes X A H Y C G J K :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes contX: "AE w in M. continuous_on {0..} (\<lambda>t. X t w)"
+    and contY: "AE w in M. continuous_on {0..} (\<lambda>t. Y t w)"
+    and J: "local_ito_integral_rep M F X A H J"
+    and K: "local_ito_integral_rep M F Y C G K"
+    and cross: "ito_raw_local_martingale_witness M F (\<lambda>t w. (X t w - X 0 w) * (Y t w - Y 0 w))"
+  obtains r U B V D where
+    "\<And>n::nat. ito_stopping_time M F (r n)"
+    "\<And>w. mono (\<lambda>n. r n w)"
+    "AE w in M. \<forall>t\<ge>0. \<exists>n::nat. ennreal t < r n w"
+    "local_ito_integral_stages M F X A H r U B"
+    "local_ito_integral_stages M F Y C G r V D"
+    "\<And>n::nat. martingale M F 0 (\<lambda>t w. U n t w * V n t w)"
+proof -
+  obtain a U\<^sub>0 B\<^sub>0 where stA: "local_ito_integral_stages M F X A H a U\<^sub>0 B\<^sub>0"
+    using J unfolding local_ito_integral_rep_def by blast
+  obtain b V\<^sub>0 D\<^sub>0 where stB: "local_ito_integral_stages M F Y C G b V\<^sub>0 D\<^sub>0"
+    using K unfolding local_ito_integral_rep_def by blast
+  obtain c P where cP1: "\<And>n::nat. ito_stopping_time M F (c n)"
+    and cP2: "\<And>w. mono (\<lambda>n. c n w)"
+    and cP3: "AE w in M. \<forall>t\<ge>0. \<exists>n::nat. ennreal t < c n w"
+    and cP4: "\<And>n::nat. martingale M F 0 (P n)"
+    and cP5: "\<And>n::nat. AE w in M. \<forall>t\<ge>0.
+      P n t w = (X (ito_stop (c n) t w) w - X 0 w) * (Y (ito_stop (c n) t w) w - Y 0 w)"
+    by (rule ito_raw_local_martingale_witnessE[OF cross]) blast
+  note aD = local_ito_integral_stagesD[OF stA]
+  note bD = local_ito_integral_stagesD[OF stB]
+  define r where "r = (\<lambda>n w. min (a n w) (min (b n w) (c n w)))"
+  have stop: "ito_stopping_time M F (r n)" for n
+    unfolding r_def by (rule ito_stopping_time_min[OF aD(1) ito_stopping_time_min[OF bD(1) cP1]])
+  have inc: "mono (\<lambda>n. r n w)" for w
+  proof (intro monoI)
+    fix i j :: nat assume ij: "i \<le> j"
+    have ai: "a i w \<le> a j w" by (rule monoD[OF aD(2) ij])
+    have bi: "b i w \<le> b j w" by (rule monoD[OF bD(2) ij])
+    have ci: "c i w \<le> c j w" by (rule monoD[OF cP2 ij])
+    show "r i w \<le> r j w"
+    proof (unfold r_def, rule min.mono[OF ai])
+      show "min (b i w) (c i w) \<le> min (b j w) (c j w)" by (rule min.mono[OF bi ci])
+    qed
+  qed
+  have ex: "AE w in M. \<forall>t\<ge>0. \<exists>n::nat. ennreal t < r n w"
+    using aD(3) bD(3) cP3
+  proof eventually_elim
+    fix w assume ae: "\<forall>t\<ge>0. \<exists>n. ennreal t < a n w"
+      and be: "\<forall>t\<ge>0. \<exists>n. ennreal t < b n w"
+      and ce: "\<forall>t\<ge>0. \<exists>n. ennreal t < c n w"
+    show "\<forall>t\<ge>0. \<exists>n. ennreal t < r n w"
+    proof (intro allI impI)
+      fix t :: real assume t: "0 \<le> t"
+      obtain i j k where i: "ennreal t < a i w" and j: "ennreal t < b j w" and k: "ennreal t < c k w"
+        using ae[rule_format, OF t] be[rule_format, OF t] ce[rule_format, OF t] by blast
+      let ?m = "max i (max j k)"
+      have am: "ennreal t < a ?m w" by (rule less_le_trans[OF i monoD[OF aD(2)]]) simp
+      have bm: "ennreal t < b ?m w" by (rule less_le_trans[OF j monoD[OF bD(2)]]) simp
+      have cm: "ennreal t < c ?m w" by (rule less_le_trans[OF k monoD[OF cP2]]) simp
+      show "\<exists>n. ennreal t < r n w" unfolding r_def using am bm cm by (intro exI[of _ ?m]) simp
+    qed
+  qed
+  have leA: "r n w \<le> a n w" for n w unfolding r_def by simp
+  have leC: "r n w \<le> c n w" for n w
+  proof -
+    have 1: "min (a n w) (min (b n w) (c n w)) \<le> min (b n w) (c n w)" by (rule min.cobounded2)
+    have 2: "min (b n w) (c n w) \<le> c n w" by (rule min.cobounded2)
+    show ?thesis unfolding r_def using 1 2 by (rule order_trans)
+  qed
+  have leB: "r n w \<le> b n w" for n w
+  proof -
+    have 1: "min (a n w) (min (b n w) (c n w)) \<le> min (b n w) (c n w)" by (rule min.cobounded2)
+    have 2: "min (b n w) (c n w) \<le> b n w" by (rule min.cobounded1)
+    show ?thesis unfolding r_def using 1 2 by (rule order_trans)
+  qed
+  obtain U B where stgA: "local_ito_integral_stages M F X A H r U B"
+    by (rule local_ito_integral_stages_shrink[OF stA stop inc ex leA]) blast
+  obtain V D where stgB: "local_ito_integral_stages M F Y C G r V D"
+    by (rule local_ito_integral_stages_shrink[OF stB stop inc ex leB]) blast
+  note uD = local_ito_integral_stagesD[OF stgA]
+  note vD = local_ito_integral_stagesD[OF stgB]
+  have adU: "adapted F (U n) borel" for n
+  proof -
+    interpret Un: ito_driver M F "U n" "B n" by (rule uD(4))
+    interpret Mn: martingale M F 0 "U n" by (rule Un.X_martingale)
+    show ?thesis using adapted_iff_afp_adapted_process[THEN iffD2, OF Mn.adapted_process_axioms] .
+  qed
+  have adV: "adapted F (V n) borel" for n
+  proof -
+    interpret Vn: ito_driver M F "V n" "D n" by (rule vD(4))
+    interpret Mn: martingale M F 0 "V n" by (rule Vn.X_martingale)
+    show ?thesis using adapted_iff_afp_adapted_process[THEN iffD2, OF Mn.adapted_process_axioms] .
+  qed
+  have prod: "martingale M F 0 (\<lambda>t w. U n t w * V n t w)" for n
+  proof -
+    have contP: "AE w in M. continuous_on {0..} (\<lambda>t. P n t w)"
+      using cP5[of n] contX contY
+    proof eventually_elim
+      fix w assume pag: "\<forall>t\<ge>0. P n t w =
+          (X (ito_stop (c n) t w) w - X 0 w) * (Y (ito_stop (c n) t w) w - Y 0 w)"
+        and xc: "continuous_on {0..} (\<lambda>t. X t w)"
+        and yc: "continuous_on {0..} (\<lambda>t. Y t w)"
+      have xcs: "continuous_on {0..} (\<lambda>t. X (ito_stop (c n) t w) w)"
+        by (rule continuous_on_ito_stop[of X w "c n", OF xc])
+      have ycs: "continuous_on {0..} (\<lambda>t. Y (ito_stop (c n) t w) w)"
+        by (rule continuous_on_ito_stop[of Y w "c n", OF yc])
+      have g: "continuous_on {0..} (\<lambda>t.
+          (X (ito_stop (c n) t w) w - X 0 w) * (Y (ito_stop (c n) t w) w - Y 0 w))"
+        using xcs ycs by (intro continuous_intros)
+      show "continuous_on {0..} (\<lambda>t. P n t w)"
+      proof (rule continuous_on_cong[where g="\<lambda>t.
+          (X (ito_stop (c n) t w) w - X 0 w) * (Y (ito_stop (c n) t w) w - Y 0 w)", THEN iffD2, OF refl])
+        show "\<And>x. x \<in> {0..} \<Longrightarrow> P n x w =
+            (X (ito_stop (c n) x w) w - X 0 w) * (Y (ito_stop (c n) x w) w - Y 0 w)"
+          using pag by auto
+        show "continuous_on {0..} (\<lambda>t.
+            (X (ito_stop (c n) t w) w - X 0 w) * (Y (ito_stop (c n) t w) w - Y 0 w))"
+          by (rule g)
+      qed
+    qed
+    obtain Z where Z: "martingale M F 0 (\<lambda>t w. Z (ito_stop (r n) t w) w)"
+      and Zag: "AE w in M. \<forall>t\<ge>0. Z (ito_stop (r n) t w) w = P n (ito_stop (r n) t w) w"
+      by (rule martingale_ito_stop_predictable_version[OF stop cP4[of n] contP]) blast
+    have eqUV: "AE w in M. \<forall>t\<ge>0. Z (ito_stop (r n) t w) w = U n t w * V n t w"
+      using Zag cP5[of n] uD(5) vD(5)
+    proof eventually_elim
+      fix w assume zag: "\<forall>t\<ge>0. Z (ito_stop (r n) t w) w = P n (ito_stop (r n) t w) w"
+        and pag: "\<forall>t\<ge>0. P n t w =
+          (X (ito_stop (c n) t w) w - X 0 w) * (Y (ito_stop (c n) t w) w - Y 0 w)"
+        and uag: "\<forall>i t. 0 \<le> t \<longrightarrow>
+          U i t w = X (ito_stop (r i) t w) w - X 0 w \<and> B i t w = A (ito_stop (r i) t w) w"
+        and vag: "\<forall>i t. 0 \<le> t \<longrightarrow>
+          V i t w = Y (ito_stop (r i) t w) w - Y 0 w \<and> D i t w = C (ito_stop (r i) t w) w"
+      show "\<forall>t\<ge>0. Z (ito_stop (r n) t w) w = U n t w * V n t w"
+      proof (intro allI impI)
+        fix t :: real assume t: "0 \<le> t"
+        have compose: "ito_stop (c n) (ito_stop (r n) t w) w = ito_stop (r n) t w"
+          by (rule ito_stop_compose_le) (rule leC)
+        have step: "Z (ito_stop (r n) t w) w =
+            (X (ito_stop (c n) (ito_stop (r n) t w) w) w - X 0 w) *
+            (Y (ito_stop (c n) (ito_stop (r n) t w) w) w - Y 0 w)"
+          using zag[rule_format, OF t] pag[rule_format, of "ito_stop (r n) t w"] by simp
+        have un: "U n t w = X (ito_stop (r n) t w) w - X 0 w" using uag[rule_format, of t n] t by simp
+        have vn: "V n t w = Y (ito_stop (r n) t w) w - Y 0 w" using vag[rule_format, of t n] t by simp
+        show "Z (ito_stop (r n) t w) w = U n t w * V n t w" using step un vn compose by simp
+      qed
+    qed
+    have adUV: "adapted F (\<lambda>t w. U n t w * V n t w) borel"
+      by (rule adapted_real_mult[OF adU adV])
+    show ?thesis
+    proof (rule martingale_fixed_time_AE_cong[OF Z adUV])
+      fix t :: real assume t: "0 \<le> t"
+      show "AE w in M. Z (ito_stop (r n) t w) w = U n t w * V n t w"
+        using eqUV by eventually_elim (use t in auto)
+    qed
+  qed
+  show ?thesis by (rule that[OF stop inc ex stgA stgB prod])
+qed
+
+
+lemma (in filtered_probability_space) local_ito_integral_rep_stage_product_martingale:
+  fixes X A H Y C G J K :: "real \<Rightarrow> 'a \<Rightarrow> real"
+    and r :: "nat \<Rightarrow> 'a \<Rightarrow> ennreal" and U B V D :: "nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes brA: "ito_bracket M F A" and brC: "ito_bracket M F C"
+    and stop: "\<And>n::nat. ito_stopping_time M F (r n)"
+    and J: "local_ito_integral_rep M F X A H J"
+    and K: "local_ito_integral_rep M F Y C G K"
+    and stgA: "local_ito_integral_stages M F X A H r U B"
+    and stgB: "local_ito_integral_stages M F Y C G r V D"
+    and prod: "\<And>n::nat. martingale M F 0 (\<lambda>t w. U n t w * V n t w)"
+  shows "martingale M F 0 (\<lambda>t w. J (ito_stop (r n) t w) w * K (ito_stop (r n) t w) w)"
+proof -
+  note uD = local_ito_integral_stagesD[OF stgA]
+  note vD = local_ito_integral_stagesD[OF stgB]
+  have progJ: "progressive_process M F 0 J" and progK: "progressive_process M F 0 K"
+    using J K unfolding local_ito_integral_rep_def by blast+
+  have adP: "adapted F (\<lambda>t w. J (ito_stop (r n) t w) w * K (ito_stop (r n) t w) w) borel"
+    by (rule adapted_real_mult[OF progressive_ito_stop_adapted[OF stop progJ]
+          progressive_ito_stop_adapted[OF stop progK]])
+  have L2Jn: "(\<lambda>w. J (ito_stop (r n) t w) w) \<in> ito_L2_space M" if t: "0 \<le> t" for t
+  proof -
+    interpret HT: ito_horizon M F "U n" "B n" t
+      by (intro ito_horizon.intro[OF uD(4)] ito_horizon_axioms.intro t)
+    obtain Z where Z: "Z \<in> ito_L2_space M" and cls: "HT.ito_integral_at (case_prod H) t = ito_L2_class M Z"
+      by (rule HT.ito_integral_at_class[OF t order_refl uD(6)[OF t]]) blast
+    have "(\<lambda>w. J (ito_stop (r n) t w) w) \<in> HT.ito_integral_at (case_prod H) t"
+      by (rule ito_bracket.local_ito_integral_rep_stopped(1)[OF brA J stgA t])
+    then show ?thesis unfolding cls by (simp add: ito_L2_class_def)
+  qed
+  have L2Kn: "(\<lambda>w. K (ito_stop (r n) t w) w) \<in> ito_L2_space M" if t: "0 \<le> t" for t
+  proof -
+    interpret HT: ito_horizon M F "V n" "D n" t
+      by (intro ito_horizon.intro[OF vD(4)] ito_horizon_axioms.intro t)
+    obtain Z where Z: "Z \<in> ito_L2_space M" and cls: "HT.ito_integral_at (case_prod G) t = ito_L2_class M Z"
+      by (rule HT.ito_integral_at_class[OF t order_refl vD(6)[OF t]]) blast
+    have "(\<lambda>w. K (ito_stop (r n) t w) w) \<in> HT.ito_integral_at (case_prod G) t"
+      by (rule ito_bracket.local_ito_integral_rep_stopped(1)[OF brC K stgB t])
+    then show ?thesis unfolding cls by (simp add: ito_L2_class_def)
+  qed
+  have mJn: "(\<lambda>w. J (ito_stop (r n) t w) w) \<in> borel_measurable M" if t: "0 \<le> t" for t
+    using L2Jn[OF t] unfolding ito_L2_space_iff by blast
+  have mKn: "(\<lambda>w. K (ito_stop (r n) t w) w) \<in> borel_measurable M" if t: "0 \<le> t" for t
+    using L2Kn[OF t] unfolding ito_L2_space_iff by blast
+  have intP: "integrable M (\<lambda>w. J (ito_stop (r n) t w) w * K (ito_stop (r n) t w) w)" if t: "0 \<le> t" for t
+    using L2Jn[OF t] L2Kn[OF t] unfolding ito_L2_space_iff
+    by (intro integrable_real_product_of_squares) blast+
+  show ?thesis
+  proof (rule afp.martingale_of_set_integral_eq[OF adapted_iff_afp_adapted_process[THEN iffD1, OF adP] intP])
+    fix E s t assume s: "0 \<le> s" and st: "s \<le> t" and E: "E \<in> sets (F s)"
+    have t: "0 \<le> t" by (rule order_trans[OF s st])
+    have EM: "E \<in> sets M" using E subalgebra_F[of s] by (auto simp: subalgebra_def)
+    interpret HTU: ito_horizon M F "U n" "B n" t
+      by (intro ito_horizon.intro[OF uD(4)] ito_horizon_axioms.intro t)
+    interpret HTV: ito_horizon M F "V n" "D n" t
+      by (intro ito_horizon.intro[OF vD(4)] ito_horizon_axioms.intro t)
+    obtain Ju where Ju: "adapted F Ju borel" "\<And>u. t \<le> u \<Longrightarrow> Ju u = Ju t"
+        "AE w in M. continuous_on {0..} (\<lambda>u. Ju u w)"
+        "\<And>u. u \<in> {0..t} \<Longrightarrow> Ju u \<in> ito_horizon.ito_integral_at M F (U n) (B n) (case_prod H) u"
+      by (rule HTU.ito_integral_process_progressive_exists[OF uD(6)[OF t]]) blast
+    obtain Jv where Jv: "adapted F Jv borel" "\<And>u. t \<le> u \<Longrightarrow> Jv u = Jv t"
+        "AE w in M. continuous_on {0..} (\<lambda>u. Jv u w)"
+        "\<And>u. u \<in> {0..t} \<Longrightarrow> Jv u \<in> ito_horizon.ito_integral_at M F (V n) (D n) (case_prod G) u"
+      by (rule HTV.ito_integral_process_progressive_exists[OF vD(6)[OF t]]) blast
+    have L2Ju: "Ju u \<in> ito_L2_space M" if u: "u \<in> {0..t}" for u
+    proof -
+      have u0: "0 \<le> u" and ut: "u \<le> t" using u by auto
+      obtain Z where Z: "Z \<in> ito_L2_space M" and cls: "HTU.ito_integral_at (case_prod H) u = ito_L2_class M Z"
+        by (rule HTU.ito_integral_at_class[OF u0 ut uD(6)[OF t]]) blast
+      have "Ju u \<in> HTU.ito_integral_at (case_prod H) u" by (rule Ju(4)[OF u])
+      then show ?thesis unfolding cls by (simp add: ito_L2_class_def)
+    qed
+    have L2Jv: "Jv u \<in> ito_L2_space M" if u: "u \<in> {0..t}" for u
+    proof -
+      have u0: "0 \<le> u" and ut: "u \<le> t" using u by auto
+      obtain Z where Z: "Z \<in> ito_L2_space M" and cls: "HTV.ito_integral_at (case_prod G) u = ito_L2_class M Z"
+        by (rule HTV.ito_integral_at_class[OF u0 ut vD(6)[OF t]]) blast
+      have "Jv u \<in> HTV.ito_integral_at (case_prod G) u" by (rule Jv(4)[OF u])
+      then show ?thesis unfolding cls by (simp add: ito_L2_class_def)
+    qed
+    have contJu: "AE w in M. continuous_on {0..t} (\<lambda>u. Ju u w)"
+      using Ju(3) by eventually_elim (auto intro: continuous_on_subset)
+    have contJv: "AE w in M. continuous_on {0..t} (\<lambda>u. Jv u w)"
+      using Jv(3) by eventually_elim (auto intro: continuous_on_subset)
+    have cmpU: "AE w in M. \<forall>u\<in>{0..t}. J (ito_stop (r n) u w) w = Ju u w"
+      by (rule ito_bracket.local_ito_integral_rep_stopped_horizon[OF brA J stgA t Ju(4) contJu])
+    have cmpV: "AE w in M. \<forall>u\<in>{0..t}. K (ito_stop (r n) u w) w = Jv u w"
+      by (rule ito_bracket.local_ito_integral_rep_stopped_horizon[OF brC K stgB t Jv(4) contJv])
+    have famDriver: "ito_driver M F (if k then U n else V n) (if k then B n else D n)" for k :: bool
+      by (cases k) (simp_all add: uD(4) vD(4))
+    have famOrth: "martingale M F 0
+        (\<lambda>u w. (if k then U n else V n) u w * (if l then U n else V n) u w)" if kl: "k \<noteq> l"
+      for k l :: bool
+    proof -
+      consider "k = True \<and> l = False" | "k = False \<and> l = True" using kl by (cases k; cases l) auto
+      then show ?thesis
+      proof cases
+        case 1 then show ?thesis using prod[of n] by simp
+      next
+        case 2 then show ?thesis using prod[of n] by (simp add: mult.commute)
+      qed
+    qed
+    have orth: "ito_orthogonal_drivers M F (\<lambda>k::bool. if k then U n else V n) (\<lambda>k. if k then B n else D n)"
+      by (intro ito_orthogonal_drivers.intro filtered_probability_space_axioms
+          ito_orthogonal_drivers_axioms.intro famDriver famOrth)
+    interpret P: ito_orthogonal_drivers M F "\<lambda>k::bool. if k then U n else V n"
+      "\<lambda>k. if k then B n else D n" by (rule orth)
+    have frozen: "martingale M F 0 (\<lambda>u w. Ju u w * Jv u w)"
+    proof (rule P.ito_integral_process_distinct_drivers_product_martingale)
+      show "(True::bool) \<noteq> False" by simp
+      show "0 \<le> t" by (rule t)
+      show "case_prod H \<in> ito_L2_space (ito_horizon.bracket_energy M F (if True then B n else D n) t)"
+        by (simp add: uD(6)[OF t])
+      show "case_prod G \<in> ito_L2_space (ito_horizon.bracket_energy M F (if False then B n else D n) t)"
+        by (simp add: vD(6)[OF t])
+      show "adapted F Ju borel" by (rule Ju(1))
+      show "\<And>u. t \<le> u \<Longrightarrow> Ju u = Ju t" by (rule Ju(2))
+      show "\<And>u. u \<in> {0..t} \<Longrightarrow> Ju u \<in> ito_horizon.ito_integral_at M F
+          (if True then U n else V n) (if True then B n else D n) (case_prod H) u"
+        by (simp add: Ju(4))
+      show "adapted F Jv borel" by (rule Jv(1))
+      show "\<And>u. t \<le> u \<Longrightarrow> Jv u = Jv t" by (rule Jv(2))
+      show "\<And>u. u \<in> {0..t} \<Longrightarrow> Jv u \<in> ito_horizon.ito_integral_at M F
+          (if False then U n else V n) (if False then B n else D n) (case_prod G) u"
+        by (simp add: Jv(4))
+    qed
+    have ms: "(\<lambda>w. J (ito_stop (r n) s w) w * K (ito_stop (r n) s w) w) \<in> borel_measurable M"
+      using mJn[OF s] mKn[OF s] by (intro borel_measurable_times)
+    have smem: "s \<in> {0..t}" using s st by simp
+    have tmem: "t \<in> {0..t}" using t by simp
+    have mUs: "(\<lambda>w. Ju s w * Jv s w) \<in> borel_measurable M"
+      using L2Ju[of s, OF smem] L2Jv[of s, OF smem] unfolding ito_L2_space_iff
+      by (intro borel_measurable_times) blast+
+    have mt: "(\<lambda>w. J (ito_stop (r n) t w) w * K (ito_stop (r n) t w) w) \<in> borel_measurable M"
+      using mJn[OF t] mKn[OF t] by (intro borel_measurable_times)
+    have mUt: "(\<lambda>w. Ju t w * Jv t w) \<in> borel_measurable M"
+      using L2Ju[of t, OF tmem] L2Jv[of t, OF tmem] unfolding ito_L2_space_iff
+      by (intro borel_measurable_times) blast+
+    have e_s: "AE w in M. J (ito_stop (r n) s w) w * K (ito_stop (r n) s w) w = Ju s w * Jv s w"
+      using cmpU cmpV by eventually_elim (use s st in auto)
+    have e_t: "AE w in M. Ju t w * Jv t w = J (ito_stop (r n) t w) w * K (ito_stop (r n) t w) w"
+      using cmpU cmpV by eventually_elim (use t in auto)
+    have c1: "set_lebesgue_integral M E (\<lambda>w. J (ito_stop (r n) s w) w * K (ito_stop (r n) s w) w) =
+        set_lebesgue_integral M E (\<lambda>w. Ju s w * Jv s w)"
+      by (rule set_lebesgue_integral_cong_AE[OF EM ms mUs]) (use e_s in auto)
+    have c2: "set_lebesgue_integral M E (\<lambda>w. Ju s w * Jv s w) =
+        set_lebesgue_integral M E (\<lambda>w. Ju t w * Jv t w)"
+      by (rule martingale.set_integral_eq[OF frozen E s st])
+    have c3: "set_lebesgue_integral M E (\<lambda>w. Ju t w * Jv t w) =
+        set_lebesgue_integral M E (\<lambda>w. J (ito_stop (r n) t w) w * K (ito_stop (r n) t w) w)"
+      by (rule set_lebesgue_integral_cong_AE[OF EM mUt mt]) (use e_t in auto)
+    show "set_lebesgue_integral M E (\<lambda>w. J (ito_stop (r n) s w) w * K (ito_stop (r n) s w) w) =
+        set_lebesgue_integral M E (\<lambda>w. J (ito_stop (r n) t w) w * K (ito_stop (r n) t w) w)"
+      using c1 c2 c3 by simp
+  qed
+qed
+
+
+lemma (in filtered_probability_space) local_ito_integral_rep_product_martingale:
+  fixes X A H Y C G J K :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes brA: "ito_bracket M F A" and brC: "ito_bracket M F C"
+    and cont: "AE w in M. continuous_on {0..} (\<lambda>t. X t w)"
+      "AE w in M. continuous_on {0..} (\<lambda>t. Y t w)"
+    and J: "local_ito_integral_rep M F X A H J"
+    and K: "local_ito_integral_rep M F Y C G K"
+    and cross: "ito_raw_local_martingale_witness M F (\<lambda>t w. (X t w - X 0 w) * (Y t w - Y 0 w))"
+  obtains r U B V D where
+    "local_ito_integral_stages M F X A H r U B"
+    "local_ito_integral_stages M F Y C G r V D"
+    "\<And>n::nat. martingale M F 0
+      (\<lambda>t w. J (ito_stop (r n) t w) w * K (ito_stop (r n) t w) w)"
+    "ito_raw_local_martingale_witness M F (\<lambda>t w. J t w * K t w)"
+proof -
+  obtain r U B V D where
+    clock: "\<And>n::nat. ito_stopping_time M F (r n)"
+      "\<And>w. mono (\<lambda>n. r n w)"
+      "AE w in M. \<forall>t\<ge>0. \<exists>n::nat. ennreal t < r n w"
+    and stgA: "local_ito_integral_stages M F X A H r U B"
+    and stgB: "local_ito_integral_stages M F Y C G r V D"
+    and prod: "\<And>n::nat. martingale M F 0 (\<lambda>t w. U n t w * V n t w)"
+    by (rule local_ito_integral_stages_synchronized[OF cont(1) cont(2) J K cross]) blast
+  have mart: "\<And>n::nat. martingale M F 0
+      (\<lambda>t w. J (ito_stop (r n) t w) w * K (ito_stop (r n) t w) w)"
+    by (rule local_ito_integral_rep_stage_product_martingale
+        [OF brA brC clock(1) J K stgA stgB prod])
+  show ?thesis
+  proof (rule that[OF stgA stgB mart])
+    show "ito_raw_local_martingale_witness M F (\<lambda>t w. J t w * K t w)"
+      unfolding ito_raw_local_martingale_witness_def
+    proof (intro exI[of _ r]
+        exI[of _ "\<lambda>n t w. J (ito_stop (r n) t w) w * K (ito_stop (r n) t w) w"] conjI)
+      show "\<forall>n::nat. ito_stopping_time M F (r n)" by (intro allI clock(1))
+      show "\<forall>w. mono (\<lambda>n. r n w)" by (intro allI clock(2))
+      show "AE w in M. \<forall>t\<ge>0. \<exists>n::nat. ennreal t < r n w" by (rule clock(3))
+      show "\<forall>n::nat. martingale M F 0
+          ((\<lambda>n t w. J (ito_stop (r n) t w) w * K (ito_stop (r n) t w) w) n)"
+        by (intro allI mart)
+      show "\<forall>n::nat. AE w in M. \<forall>t\<ge>0.
+          (\<lambda>n t w. J (ito_stop (r n) t w) w * K (ito_stop (r n) t w) w) n t w =
+          (\<lambda>t w. J t w * K t w) (ito_stop (r n) t w) w"
+        by (intro allI AE_I2 allI impI) simp
+    qed
+  qed
+qed
+
 end

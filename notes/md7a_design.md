@@ -502,3 +502,29 @@ witnesses merely to implement the event-encoded stop.
   and zero admissions, and the printed signatures match the replayed statements.
 - [ ] Isabelle2026 release gate for these stage lemmas: pending for the same
   reason recorded above (safe host-memory window and no effective prover cap).
+
+## MD.7 §2 local product checkpoint
+
+- [x] Synchronised local stages and the local product witness, replayed in
+  `md7_local_prod_02` from a clean prefix and integrated verbatim after
+  `local_ito_integral_stages_shrink`:
+  `local_ito_integral_stages_synchronized` (min of the two exhaustion clocks and
+  of the raw-witness clock; returns the clock facts),
+  `local_ito_integral_rep_stage_product_martingale` (the sampled representatives
+  `J (ito_stop (r n) ·)` and `K (ito_stop (r n) ·)` multiply to a martingale via
+  the frozen `T = t` representatives and the MD.7a distinct-driver product
+  theorem) and the public
+  `local_ito_integral_rep_product_martingale`. The public conclusion is Sol §2's
+  signature verbatim: two separate scalar stage families `U, B` and `V, D` on the
+  same synchronised clock `r`, the per-stage martingales of the sampled
+  representatives, and the raw witness for `J * K` built from the exact centred
+  mixed increment `(X - X 0) * (Y - Y 0)`. No qvar material, no new imports, no
+  `ROOT` change. Attempting to keep only the endpoint public failed: marking the
+  two preparation lemmas `private` inside an anonymous `context begin ... end`
+  block is rejected at a `private lemma (in filtered_probability_space)` with
+  `Non-reinitializable local theory context`, so the three lemmas stay public as
+  replayed. Integrated source passed Isabelle2025-2 IC2 (`ok 2548ms`, terminal)
+  with zero diagnostics and zero admissions; the printed signatures match the
+  replay.
+- [ ] Isabelle2026 release gate for §2: pending with the rest (safe host-memory
+  window; no effective prover cap).
