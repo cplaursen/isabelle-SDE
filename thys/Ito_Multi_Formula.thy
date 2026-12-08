@@ -1467,6 +1467,355 @@ proof -
   show thesis by (rule that[OF q main])
 qed
 
+lemma uniform_limit_subseq:
+  fixes f :: "nat \<Rightarrow> 'x \<Rightarrow> real" and l :: "'x \<Rightarrow> real" and I :: "'x set"
+    and v :: "nat \<Rightarrow> nat"
+  assumes v: "strict_mono v" and lim: "uniform_limit I f l sequentially"
+  shows "uniform_limit I (\<lambda>k. f (v k)) l sequentially"
+proof (rule uniform_limitI)
+  fix e :: real assume e: "0 < e"
+  from uniform_limitD[OF lim e] show "\<forall>\<^sub>F k in sequentially. \<forall>x\<in>I. dist (f (v k) x) (l x) < e"
+    by (rule eventually_subseq[OF v])
+qed
+
+lemma uniform_limit_finite_sum:
+  fixes a :: "'i \<Rightarrow> nat \<Rightarrow> 'x \<Rightarrow> real" and b :: "'i \<Rightarrow> 'x \<Rightarrow> real"
+    and B :: "'i set" and I :: "'x set"
+  assumes B: "finite B"
+    and lim: "\<And>i. i \<in> B \<Longrightarrow> uniform_limit I (a i) (b i) sequentially"
+  shows "uniform_limit I (\<lambda>k x. \<Sum>i\<in>B. a i k x) (\<lambda>x. \<Sum>i\<in>B. b i x) sequentially"
+  using B lim
+proof (induction B rule: finite_induct)
+  case empty
+  show ?case by (rule uniform_limitI) simp
+next
+  case (insert x B)
+  then have hxB: "finite B" "x \<notin> B"
+    and Lx: "uniform_limit I (a x) (b x) sequentially"
+    and IH: "uniform_limit I (\<lambda>k y. \<Sum>j\<in>B. a j k y) (\<lambda>y. \<Sum>j\<in>B. b j y) sequentially"
+    by auto
+  have add: "uniform_limit I (\<lambda>k y. a x k y + (\<Sum>j\<in>B. a j k y))
+      (\<lambda>y. b x y + (\<Sum>j\<in>B. b j y)) sequentially"
+    by (rule uniform_limit_add[OF Lx IH])
+  show ?case using add hxB by simp
+qed
+lemma (in ito_orthogonal_drivers) ito_integral_sum_weighted_cross_qvar_AE_refine:
+  fixes S :: "'i set" and T :: real and r :: "nat \<Rightarrow> nat"
+    and H L J K :: "'i \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+    and G :: "real \<Rightarrow> 'a \<Rightarrow> real"
+  assumes S: "finite S" and T: "0 \<le> T" and r: "strict_mono r"
+    and predH: "\<And>i. i \<in> S \<Longrightarrow> predictable_process M F 0 (H i)"
+    and predL: "\<And>i. i \<in> S \<Longrightarrow> predictable_process M F 0 (L i)"
+    and engH: "\<And>i. i \<in> S \<Longrightarrow>
+      case_prod (H i) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    and engL: "\<And>i. i \<in> S \<Longrightarrow>
+      case_prod (L i) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    and clsJ: "\<And>i t. i \<in> S \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+      J i t \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (H i)) t"
+    and clsK: "\<And>i t. i \<in> S \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+      K i t \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (L i)) t"
+    and contJ: "\<And>i. i \<in> S \<Longrightarrow> AE w in M. continuous_on {0..T} (\<lambda>s. J i s w)"
+    and contK: "\<And>i. i \<in> S \<Longrightarrow> AE w in M. continuous_on {0..T} (\<lambda>s. K i s w)"
+    and contG: "AE w in M. continuous_on {0..T} (\<lambda>s. G s w)"
+  obtains q where "strict_mono q"
+    and "AE w in M.
+      (\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+        (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+        (\<lambda>s. G s w * H i s w * L i s w)) \<and>
+      uniform_limit {0..T}
+        (\<lambda>k t. ito_weighted_cross_qvar
+          (\<lambda>s w. \<Sum>i\<in>S. J i s w) (\<lambda>s w. \<Sum>i\<in>S. K i s w) T G (r (q k)) t w)
+        (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+          G s w * H i s w * L i s w)) sequentially"
+proof -
+  let ?pairs = "S \<times> S"
+  let ?Rc = "\<lambda>a b u w. (b = a \<longrightarrow>
+      (\<forall>t\<in>{0..T}. set_integrable (ito_bracket_prefix.bracket_kernel M (A a) T w) {0<..t}
+        (\<lambda>s. G s w * H a s w * L a s w))) \<and>
+    uniform_limit {0..T}
+      (\<lambda>k t. ito_weighted_cross_qvar (J a) (K b) T G (r (u k)) t w)
+      (\<lambda>t. if b = a then
+        (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A a) T w.
+          G s w * H a s w * L a s w) else 0) sequentially"
+  let ?R = "\<lambda>p u w. ?Rc (fst p) (snd p) u w"
+  have fin: "finite ?pairs" using S by simp
+  have step: "\<exists>v::nat \<Rightarrow> nat. strict_mono v \<and> (AE w in M. ?R p (u \<circ> v) w)"
+    if p: "p \<in> ?pairs" and u: "strict_mono u" for p and u
+  proof -
+    obtain i j where pj: "p = (i, j)" by (cases p) blast
+    have i: "i \<in> S" and j: "j \<in> S" using p pj by auto
+    have ru: "strict_mono (\<lambda>k. r (u k))" using r u by (simp add: strict_mono_def)
+    show ?thesis
+    proof (cases "j = i")
+      case True
+      interpret I: ito_horizon M F "X i" "A i" T
+        by (intro ito_horizon.intro[OF driver[of i]] ito_horizon_axioms.intro T)
+      obtain v where v: "strict_mono v"
+        and ae: "AE w in M.
+          (\<forall>t\<in>{0..T}. set_integrable (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+            (\<lambda>s. G s w * H i s w * L i s w)) \<and>
+          uniform_limit {0..T} (\<lambda>k t. ito_weighted_cross_qvar (J i) (K i) T G (r (u (v k))) t w)
+            (\<lambda>t. LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+              G s w * H i s w * L i s w) sequentially"
+        by (rule I.ito_integral_weighted_cross_qvar_AE_refine
+          [OF ru predH[OF i] predL[OF i] engH[OF i] engL[OF i]
+            clsJ[OF i] clsK[OF i] contJ[OF i] contK[OF i] contG])
+      from v ae show ?thesis by (intro exI[of _ v]) (simp add: pj True comp_def)
+    next
+      case False
+      have ij: "i \<noteq> j" using False by blast
+      obtain v where v: "strict_mono v"
+        and ae: "AE w in M. uniform_limit {0..T}
+          (\<lambda>k t. ito_weighted_cross_qvar (J i) (K j) T G (r (u (v k))) t w)
+          (\<lambda>_. (0::real)) sequentially"
+        by (rule ito_integral_weighted_cross_qvar_distinct_AE_refine
+          [OF T ru ij predH[OF i] predL[OF j] engH[OF i] engL[OF j]
+            clsJ[OF i] clsK[OF j] contJ[OF i] contK[OF j] contG])
+      from v ae show ?thesis by (intro exI[of _ v]) (simp add: pj False comp_def)
+    qed
+  qed
+  have sub: "AE w in M. ?R p (u \<circ> v) w"
+    if "p \<in> ?pairs" and P: "AE w in M. ?R p u w" and v: "strict_mono v" for p u v
+    using P
+  proof eventually_elim
+    fix w assume h: "?R p u w"
+    have lim_sub: "uniform_limit {0..T}
+      (\<lambda>k t. ito_weighted_cross_qvar (J (fst p)) (K (snd p)) T G (r (u (v k))) t w)
+      (\<lambda>t. if snd p = fst p then
+        (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A (fst p)) T w.
+          G s w * H (fst p) s w * L (fst p) s w) else 0) sequentially"
+      by (rule uniform_limit_subseq[OF v conjunct2[OF h]])
+    from conjunct1[OF h] lim_sub show "?R p (u \<circ> v) w"
+      unfolding comp_def by (rule conjI)
+  qed
+  have ex_refine: "\<exists>q. strict_mono q \<and> (\<forall>p\<in>?pairs. AE w in M. ?R p q w)"
+  proof (cases "S = {}")
+    case True
+    show ?thesis by (intro exI[of _ id]) (simp add: True strict_mono_def)
+  next
+    case False
+    show ?thesis
+    proof (rule finite_subseq_refine[of ?pairs "\<lambda>p u. AE w in M. ?R p u w"])
+      show "finite ?pairs" by (rule fin)
+    next
+      show "\<And>p u. p \<in> ?pairs \<Longrightarrow> strict_mono (u :: nat \<Rightarrow> nat) \<Longrightarrow>
+          (\<exists>v::nat \<Rightarrow> nat. strict_mono v \<and> (AE w in M. ?R p (u \<circ> v) w))"
+        by (rule step, assumption+)
+    next
+      show "\<And>p u v. p \<in> ?pairs \<Longrightarrow> (AE w in M. ?R p (u :: nat \<Rightarrow> nat) w) \<Longrightarrow>
+          strict_mono (v :: nat \<Rightarrow> nat) \<Longrightarrow> (AE w in M. ?R p (u \<circ> v) w)"
+        by (rule sub, assumption+)
+    next
+      fix rr assume rr: "strict_mono rr" and rp: "\<And>p. p \<in> ?pairs \<Longrightarrow> AE w in M. ?R p rr w"
+      show ?thesis
+      proof (intro exI[of _ rr] conjI)
+        show "strict_mono rr" by (rule rr)
+        show "\<forall>p\<in>?pairs. AE w in M. ?R p rr w"
+          by (rule ballI, rule rp)
+      qed
+    qed
+  qed
+  from ex_refine obtain q where q: "strict_mono q"
+    and q_pair: "\<And>p. p \<in> ?pairs \<Longrightarrow> AE w in M. ?R p q w" by blast
+  have ae_pairs: "AE w in M. \<forall>p\<in>?pairs. ?R p q w"
+    by (rule AE_finite_allI[OF fin]) (rule q_pair)
+  have result: "AE w in M. (\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+        (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+        (\<lambda>s. G s w * H i s w * L i s w)) \<and>
+      uniform_limit {0..T}
+        (\<lambda>k t. ito_weighted_cross_qvar
+          (\<lambda>s w. \<Sum>i\<in>S. J i s w) (\<lambda>s w. \<Sum>i\<in>S. K i s w) T G (r (q k)) t w)
+        (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+          G s w * H i s w * L i s w)) sequentially"
+    using ae_pairs
+  proof eventually_elim
+    fix w
+    assume path: "\<forall>p\<in>?pairs. ?R p q w"
+    have pair: "?Rc i j q w" if i: "i \<in> S" and j: "j \<in> S" for i j
+    proof -
+      have mem: "(i, j) \<in> ?pairs" using i j by simp
+      have h: "?R (i, j) q w" by (rule path[rule_format, OF mem])
+      have limfun: "(\<lambda>t. if j = i then (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A (fst (i, j))) T w.
+            G s w * H (fst (i, j)) s w * L (fst (i, j)) s w) else 0) =
+          (\<lambda>t. if j = i then (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            G s w * H i s w * L i s w) else 0)"
+        by (rule ext, simp)
+      have cross: "?Rc (fst (i, j)) (snd (i, j)) q w = ?Rc i j q w"
+        using limfun by simp
+      show ?thesis by (subst cross[symmetric], rule h)
+    qed
+    have diag: "\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+        (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+        (\<lambda>s. G s w * H i s w * L i s w)"
+    proof (rule ballI)
+      fix i assume i: "i \<in> S"
+      from conjunct1[OF pair[OF i i]] show "\<forall>t\<in>{0..T}. set_integrable
+          (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+          (\<lambda>s. G s w * H i s w * L i s w)" by simp
+    qed
+    have inner: "uniform_limit {0..T}
+        (\<lambda>k t. \<Sum>j\<in>S. ito_weighted_cross_qvar (J i) (K j) T G (r (q k)) t w)
+        (\<lambda>t. \<Sum>j\<in>S. (if j = i then
+          (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            G s w * H i s w * L i s w) else 0)) sequentially" if i: "i \<in> S" for i
+    proof (rule uniform_limit_finite_sum[OF S])
+      fix j assume j: "j \<in> S"
+      show "uniform_limit {0..T}
+          (\<lambda>k t. ito_weighted_cross_qvar (J i) (K j) T G (r (q k)) t w)
+          (\<lambda>t. if j = i then (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            G s w * H i s w * L i s w) else 0) sequentially"
+        by (rule conjunct2[OF pair[OF i j]])
+    qed
+    have summed: "uniform_limit {0..T}
+        (\<lambda>k t. \<Sum>i\<in>S. \<Sum>j\<in>S. ito_weighted_cross_qvar (J i) (K j) T G (r (q k)) t w)
+        (\<lambda>t. \<Sum>i\<in>S. \<Sum>j\<in>S. (if j = i then
+          (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            G s w * H i s w * L i s w) else 0)) sequentially"
+    proof (rule uniform_limit_finite_sum[OF S])
+      fix i assume i: "i \<in> S"
+      show "uniform_limit {0..T}
+          (\<lambda>k t. \<Sum>j\<in>S. ito_weighted_cross_qvar (J i) (K j) T G (r (q k)) t w)
+          (\<lambda>t. \<Sum>j\<in>S. (if j = i then
+            (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+              G s w * H i s w * L i s w) else 0)) sequentially"
+        by (rule inner[OF i])
+    qed
+    have expand: "(\<lambda>k t. ito_weighted_cross_qvar
+          (\<lambda>s w. \<Sum>i\<in>S. J i s w) (\<lambda>s w. \<Sum>i\<in>S. K i s w) T G (r (q k)) t w) =
+        (\<lambda>k t. \<Sum>i\<in>S. \<Sum>j\<in>S. ito_weighted_cross_qvar (J i) (K j) T G (r (q k)) t w)"
+      by (rule ext)+ (rule ito_weighted_cross_qvar_sum[OF S])
+    have collapse: "(\<lambda>t. \<Sum>i\<in>S. \<Sum>j\<in>S. (if j = i then
+          (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            G s w * H i s w * L i s w) else 0)) =
+        (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+          G s w * H i s w * L i s w))"
+    proof (rule ext)
+      fix t
+      show "(\<Sum>i\<in>S. \<Sum>j\<in>S. (if j = i then
+            (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+              G s w * H i s w * L i s w) else 0)) =
+          (\<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+            G s w * H i s w * L i s w))"
+      proof (rule sum.cong[OF refl])
+        fix i assume i: "i \<in> S"
+        show "(\<Sum>j\<in>S. (if j = i then
+              (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+                G s w * H i s w * L i s w) else 0)) =
+            (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+              G s w * H i s w * L i s w)"
+          by (subst sum.delta[OF S], simp add: i)
+      qed
+    qed
+    have limit: "uniform_limit {0..T}
+        (\<lambda>k t. ito_weighted_cross_qvar
+          (\<lambda>s w. \<Sum>i\<in>S. J i s w) (\<lambda>s w. \<Sum>i\<in>S. K i s w) T G (r (q k)) t w)
+        (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+          G s w * H i s w * L i s w)) sequentially"
+      using summed by (simp only: expand collapse)
+    show "(\<forall>i\<in>S. \<forall>t\<in>{0..T}. set_integrable
+        (ito_bracket_prefix.bracket_kernel M (A i) T w) {0<..t}
+        (\<lambda>s. G s w * H i s w * L i s w)) \<and>
+      uniform_limit {0..T}
+        (\<lambda>k t. ito_weighted_cross_qvar
+          (\<lambda>s w. \<Sum>i\<in>S. J i s w) (\<lambda>s w. \<Sum>i\<in>S. K i s w) T G (r (q k)) t w)
+        (\<lambda>t. \<Sum>i\<in>S. (LINT s:{0<..t}|ito_bracket_prefix.bracket_kernel M (A i) T w.
+          G s w * H i s w * L i s w)) sequentially"
+      by (rule conjI[OF diag limit])
+  qed
+  show thesis by (rule that[OF q result])
+qed
+
+lemma ito_weighted_cross_qvar_finite_variation_error:
+  fixes U W V Z G :: "real \<Rightarrow> 'a \<Rightarrow> real"
+    and a b :: "'a \<Rightarrow> real"
+  assumes T: "0 \<le> T"
+    and U: "continuous_on {0..T} (\<lambda>s. U s w)"
+    and W: "continuous_on {0..T} (\<lambda>s. W s w)"
+    and V: "continuous_on {0..T} (\<lambda>s. V s w)"
+           "ito_bounded_variation (\<lambda>s. V s w) T"
+    and Z: "continuous_on {0..T} (\<lambda>s. Z s w)"
+           "ito_bounded_variation (\<lambda>s. Z s w) T"
+    and G: "continuous_on {0..T} (\<lambda>s. G s w)"
+  shows "uniform_limit {0..T} (\<lambda>n t.
+    ito_weighted_cross_qvar (\<lambda>s w. a w + V s w + U s w)
+      (\<lambda>s w. b w + Z s w + W s w) T G n t w -
+    ito_weighted_cross_qvar U W T G n t w) (\<lambda>_. 0) sequentially"
+proof -
+  have bvP: "ito_bounded_variation (\<lambda>s. V s w + Z s w) T"
+  proof -
+    have "ito_bounded_variation (\<lambda>s. V s w + 1 * Z s w) T"
+      by (rule ito_bounded_variation_lincomb) (use V Z in auto)
+    then show ?thesis by simp
+  qed
+  have bvM: "ito_bounded_variation (\<lambda>s. V s w - Z s w) T"
+  proof -
+    have "ito_bounded_variation (\<lambda>s. V s w + (- 1) * Z s w) T"
+      by (rule ito_bounded_variation_lincomb) (use V Z in auto)
+    then show ?thesis by simp
+  qed
+  have cP: "continuous_on {0..T} (\<lambda>s. V s w + Z s w)"
+    using V Z by (intro continuous_on_add)
+  have cM: "continuous_on {0..T} (\<lambda>s. V s w - Z s w)"
+    using V Z by (intro continuous_on_diff)
+  have nP: "continuous_on {0..T} (\<lambda>s. U s w + W s w)"
+    using U W by (intro continuous_on_add)
+  have nM: "continuous_on {0..T} (\<lambda>s. U s w - W s w)"
+    using U W by (intro continuous_on_diff)
+  have plus: "uniform_limit {0..T} (\<lambda>n t.
+      capped_dyadic_weighted_qvar (\<lambda>s w. (a w + b w) + (V s w + Z s w) + (U s w + W s w)) T G n t w -
+      capped_dyadic_weighted_qvar (\<lambda>s w. U s w + W s w) T G n t w)
+      (\<lambda>_. 0) sequentially"
+    using T nP cP bvP G by (rule capped_dyadic_weighted_qvar_finite_variation_error)
+  have minus: "uniform_limit {0..T} (\<lambda>n t.
+      capped_dyadic_weighted_qvar (\<lambda>s w. (a w - b w) + (V s w - Z s w) + (U s w - W s w)) T G n t w -
+      capped_dyadic_weighted_qvar (\<lambda>s w. U s w - W s w) T G n t w)
+      (\<lambda>_. 0) sequentially"
+    using T nM cM bvM G by (rule capped_dyadic_weighted_qvar_finite_variation_error)
+  have e1: "\<And>n t. capped_dyadic_weighted_qvar (\<lambda>s w. a w + V s w + U s w + (b w + Z s w + W s w)) T G n t w =
+      capped_dyadic_weighted_qvar (\<lambda>s w. (a w + b w) + (V s w + Z s w) + (U s w + W s w)) T G n t w"
+  proof -
+    fix n :: nat and t :: real
+    show "capped_dyadic_weighted_qvar (\<lambda>s w. a w + V s w + U s w + (b w + Z s w + W s w)) T G n t w =
+        capped_dyadic_weighted_qvar (\<lambda>s w. (a w + b w) + (V s w + Z s w) + (U s w + W s w)) T G n t w"
+      unfolding capped_dyadic_weighted_qvar_def Let_def
+      by (rule sum.cong[OF refl]) algebra
+  qed
+  have e2: "\<And>n t. capped_dyadic_weighted_qvar (\<lambda>s w. a w + V s w + U s w - (b w + Z s w + W s w)) T G n t w =
+      capped_dyadic_weighted_qvar (\<lambda>s w. (a w - b w) + (V s w - Z s w) + (U s w - W s w)) T G n t w"
+  proof -
+    fix n :: nat and t :: real
+    show "capped_dyadic_weighted_qvar (\<lambda>s w. a w + V s w + U s w - (b w + Z s w + W s w)) T G n t w =
+        capped_dyadic_weighted_qvar (\<lambda>s w. (a w - b w) + (V s w - Z s w) + (U s w - W s w)) T G n t w"
+      unfolding capped_dyadic_weighted_qvar_def Let_def
+      by (rule sum.cong[OF refl]) algebra
+  qed
+  have lim: "uniform_limit {0..T} (\<lambda>n t.
+      ((capped_dyadic_weighted_qvar (\<lambda>s w. (a w + b w) + (V s w + Z s w) + (U s w + W s w)) T G n t w -
+        capped_dyadic_weighted_qvar (\<lambda>s w. U s w + W s w) T G n t w) -
+       (capped_dyadic_weighted_qvar (\<lambda>s w. (a w - b w) + (V s w - Z s w) + (U s w - W s w)) T G n t w -
+        capped_dyadic_weighted_qvar (\<lambda>s w. U s w - W s w) T G n t w)) / 4)
+      (\<lambda>_. 0) sequentially"
+    by (rule uniform_limit_diff_div4_zero[OF plus minus])
+  have feq: "(\<lambda>n t. ito_weighted_cross_qvar (\<lambda>s w. a w + V s w + U s w) (\<lambda>s w. b w + Z s w + W s w) T G n t w -
+        ito_weighted_cross_qvar U W T G n t w) =
+      (\<lambda>n t.
+      ((capped_dyadic_weighted_qvar (\<lambda>s w. (a w + b w) + (V s w + Z s w) + (U s w + W s w)) T G n t w -
+        capped_dyadic_weighted_qvar (\<lambda>s w. U s w + W s w) T G n t w) -
+       (capped_dyadic_weighted_qvar (\<lambda>s w. (a w - b w) + (V s w - Z s w) + (U s w - W s w)) T G n t w -
+        capped_dyadic_weighted_qvar (\<lambda>s w. U s w - W s w) T G n t w)) / 4)"
+  proof (rule ext)+
+    fix n :: nat and t :: real
+    show "ito_weighted_cross_qvar (\<lambda>s w. a w + V s w + U s w) (\<lambda>s w. b w + Z s w + W s w) T G n t w -
+        ito_weighted_cross_qvar U W T G n t w =
+      ((capped_dyadic_weighted_qvar (\<lambda>s w. (a w + b w) + (V s w + Z s w) + (U s w + W s w)) T G n t w -
+        capped_dyadic_weighted_qvar (\<lambda>s w. U s w + W s w) T G n t w) -
+       (capped_dyadic_weighted_qvar (\<lambda>s w. (a w - b w) + (V s w - Z s w) + (U s w - W s w)) T G n t w -
+        capped_dyadic_weighted_qvar (\<lambda>s w. U s w - W s w) T G n t w)) / 4"
+      by (simp only: ito_weighted_cross_qvar_def e1 e2) (simp add: diff_divide_distrib ac_simps)
+  qed
+  show ?thesis using lim feq by simp
+qed
+
 subsection \<open>Finite-horizon multivariate Itô formula\<close>
 
 lemma continuous_path_cball:
