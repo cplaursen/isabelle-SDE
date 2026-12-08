@@ -305,4 +305,121 @@ sublocale relative_multi_brownian \<subseteq> orthogonal: ito_orthogonal_drivers
   by (intro ito_orthogonal_drivers.intro filtered_probability_space_axioms
       ito_orthogonal_drivers_axioms.intro component_driver cross_martingale)
 
+subsection \<open>The joint raw natural filtration\<close>
+
+definition multi_natural_filtration ::
+  "'a measure \<Rightarrow> ('i \<Rightarrow> (real, 'a, real) stochastic_process)
+    \<Rightarrow> real \<Rightarrow> 'a measure"
+where
+  "multi_natural_filtration M W t =
+    sigma (space M) {process (W i) u -` A \<inter> space M | i u A.
+      u \<in> {0..t} \<and> A \<in> sets borel}"
+
+lemma space_multi_natural_filtration [simp]:
+  "space (multi_natural_filtration M W t) = space M"
+  by (simp add: multi_natural_filtration_def space_measure_of_conv)
+
+lemma sets_multi_natural_filtration:
+  "sets (multi_natural_filtration M W t) =
+    sigma_sets (space M) {process (W i) u -` A \<inter> space M | i u A.
+      u \<in> {0..t} \<and> A \<in> sets borel}"
+  unfolding multi_natural_filtration_def by (rule sets_measure_of) auto
+
+context relative_multi_brownian
+begin
+
+abbreviation "multi_past \<equiv> multi_natural_filtration M W"
+
+lemma multi_past_coordinate_measurable:
+  assumes u: "u \<in> {0..t}"
+  shows "X i u \<in> borel_measurable (multi_past t)"
+proof (rule measurableI)
+  fix A assume A: "A \<in> sets (borel :: real measure)"
+  show "X i u -` A \<inter> space (multi_past t) \<in> sets (multi_past t)"
+    unfolding space_multi_natural_filtration sets_multi_natural_filtration
+    by (rule sigma_sets.Basic) (use u A in blast)
+qed simp
+
+lemma multi_past_sets_subset:
+  "sets (multi_past t) \<subseteq> sets (F t)"
+  unfolding sets_multi_natural_filtration
+proof (rule sets.sigma_sets_subset')
+  show "{X i u -` A \<inter> space M | i u A.
+      u \<in> {0..t} \<and> A \<in> sets borel} \<subseteq> sets (F t)"
+  proof safe
+    fix i u A
+    assume u: "u \<in> {0..t}" and A: "A \<in> sets (borel :: real measure)"
+    have u0: "0 \<le> u" and ut: "u \<le> t" using u by simp_all
+    have "X i u -` A \<inter> space (F u) \<in> sets (F u)"
+      by (rule measurable_sets[OF X_adapted_at[OF u0] A])
+    thus "X i u -` A \<inter> space M \<in> sets (F t)"
+      using sets_F_mono[OF ut] by (auto simp: space_F)
+  qed
+qed (metis sets.top space_F)
+
+lemma multi_past_subalgebra:
+  "subalgebra (F t) (multi_past t)"
+  using multi_past_sets_subset by (simp add: subalgebra_def space_F)
+
+lemma multi_past_filtered_probability_space:
+  "filtered_probability_space M multi_past"
+proof (intro filtered_probability_space.intro filtered_probability_space_axioms.intro
+    filtration.intro prob_space_axioms)
+  show "space (multi_past t) = space M" for t by simp
+  show "sets (multi_past s) \<subseteq> sets (multi_past t)" if st: "s \<le> t" for s t
+    unfolding sets_multi_natural_filtration
+    by (intro sigma_sets_subseteq) (use st in \<open>fastforce intro: order_trans\<close>)
+  show "subalgebra M (multi_past t)" for t
+    using multi_past_sets_subset[of t] subalgebra_F[of t]
+    by (auto simp: subalgebra_def)
+qed
+
+lemma multi_past_component:
+  "relative_brownian_motion (W i) multi_past"
+proof -
+  interpret Wi: relative_brownian_motion "W i" F by (rule component)
+  have filt: "filtered_probability_space (proc_source (W i)) multi_past"
+    using multi_past_filtered_probability_space by (simp only: source)
+  show ?thesis
+  proof (intro relative_brownian_motion.intro Wi.borel_brownian_motion_axioms
+      filt relative_brownian_motion_axioms.intro)
+    show "adapted multi_past (X i) borel"
+      unfolding adapted_def adapted_on_def
+      by (auto intro: multi_past_coordinate_measurable)
+    fix s t :: real
+    assume st: "0 \<le> s" "s \<le> t"
+    let ?D = "\<lambda>w. X i t w - X i s w"
+    let ?V = "vimage_algebra (space M) ?D borel"
+    have ind: "indep_set (sets (F s)) (sets ?V)"
+      using Wi.independent_future[OF st] by (simp only: source)
+    have "indep_set (sets (multi_past s)) (sets ?V)"
+      using ind unfolding indep_set_def
+      by (rule indep_sets_mono_sets)
+         (auto split: bool.split intro: subsetD[OF multi_past_sets_subset])
+    thus "prob_space.indep_set (proc_source (W i)) (sets (multi_past s))
+      (sets (vimage_algebra (space (proc_source (W i))) ?D borel))"
+      by (simp only: source)
+  qed
+qed
+
+lemma relative_multi_brownian_multi_past:
+  "relative_multi_brownian M multi_past W"
+proof (rule relative_multi_brownian.intro[OF multi_past_filtered_probability_space],
+    rule relative_multi_brownian_axioms.intro)
+  show "\<And>i. proc_source (W i) = M" by (rule source)
+  show "\<And>i. relative_brownian_motion (W i) multi_past" by (rule multi_past_component)
+  fix s t :: real
+  assume st: "0 \<le> s" "s \<le> t"
+  show "indep_set (sets (multi_past s))
+      (sets (vimage_algebra (space M) (\<lambda>w i. X i t w - X i s w)
+        (PiM UNIV (\<lambda>_. borel))))"
+    using joint_future[OF st] unfolding indep_set_def
+    by (rule indep_sets_mono_sets)
+       (auto split: bool.split intro: subsetD[OF multi_past_sets_subset])
+  show "indep_vars (\<lambda>_. borel) (\<lambda>i w. X i t w - X i s w) UNIV"
+    by (rule indep_components[OF st])
+qed
+
+end
+
 end

@@ -167,7 +167,7 @@ thys/
   Ito_Param_Flow_Regular.thy  # regularise Euclidean paths using rational times, with jointly measurable lifetime and left limit
   Ito_Natural_Freeze.thy      # an outcome algebra for natural paths independent of the ambient initial information
   Shift_Strong_Markov.thy     # strong Markov property of a measure-preserving shift at optional times; null-set augmentation keeps independence and measurability
-  Ito_Multi_Brownian.thy      # Brownian motion in several dimensions: scalar relative components coupled by joint independent increments
+  Ito_Multi_Brownian.thy      # Brownian motion in several dimensions: relative components, joint independent increments, and joint natural filtration
   Ito_Vector_Integral.thy     # vector Itô integrals: Euclidean-space-valued integrands against a finite family of scalar drivers, as sums of scalar integrals
   Ito_Multi_Formula.thy       # multivariate Itô formula (vector state, one scalar driver, Fréchet C², time-dependent); scalar formula as the real instance
   Ito_Multi_Formula_Local.thy # local multivariate Itô formula (stages, one driver), dt-form drift, vector generator ito_generator_md, Brownian Dynkin formula
