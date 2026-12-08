@@ -2890,6 +2890,485 @@ proof -
   show ?thesis by (rule ito_S2v_limit_unique[OF T0 S U2 Z limU limZ])
 qed
 
+subsection \<open>Strong solutions on a finite horizon\<close>
+
+lemma brownian_multi_picard_md_rep_equation:
+  assumes Y: "Y \<in> ito_S2v_space T" and U: "brownian_multi_picard_md_rep Y U"
+  obtains P J where
+    "\<And>i c. c \<in> Basis \<Longrightarrow> ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)"
+    "AE w in M. set_integrable lborel {0<..T} (\<lambda>s. b s (Y s w))"
+    "AE w in M. \<forall>t\<in>{0..T}. U t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) +
+      (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c)"
+proof -
+  obtain B P J where Bp: "\<And>c. c \<in> Basis \<Longrightarrow> predictable_process M F 0 (B c)"
+    and Beq: "\<And>c. c \<in> Basis \<Longrightarrow> AE w in M. \<forall>t\<in>{0..T}. B c t w = b t (Y t w) \<bullet> c"
+    and J: "\<And>i c. c \<in> Basis \<Longrightarrow> ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)"
+    and Ueq: "U = (\<lambda>t w. \<xi> w + (\<Sum>c\<in>Basis. ito_drift_prefix T (B c) t w *\<^sub>R c) +
+      (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c))"
+    by (rule brownian_multi_picard_md_repE[OF U]) blast
+  have bd: "AE w in M. \<forall>t\<in>{0..T}. \<bar>B c t w\<bar> \<le> Kb * (1 + ito_S2v_sup T Y w)" if c: "c \<in> Basis" for c
+    by (rule multi_input_bound[OF Y Beq[OF c] constants_nonnegative(2) multi_drift_coordinate_growth[OF _ c]])
+  have bi: "AE w in M. set_integrable lborel {0<..T} (\<lambda>s. B c s w)" if c: "c \<in> Basis" for c
+    using ito_predictable_drift_prefix[OF horizon_nonnegative Bp[OF c] bd[OF c]] by eventually_elim blast
+  have ae: "AE w in M. \<forall>c\<in>Basis. set_integrable lborel {0<..T} (\<lambda>s. B c s w) \<and>
+      (\<forall>t\<in>{0..T}. B c t w = b t (Y t w) \<bullet> c)"
+  proof (rule AE_finite_allI[OF finite_Basis])
+    fix c :: 'v assume c: "c \<in> Basis"
+    show "AE w in M. set_integrable lborel {0<..T} (\<lambda>s. B c s w) \<and> (\<forall>t\<in>{0..T}. B c t w = b t (Y t w) \<bullet> c)"
+      using bi[OF c] Beq[OF c] by eventually_elim auto
+  qed
+  have coord: "set_integrable lborel {0<..t} (\<lambda>s. b s (Y s w) \<bullet> c) \<and>
+      (LINT s:{0<..t}|lborel. b s (Y s w) \<bullet> c) = ito_drift_prefix T (B c) t w"
+    if h: "\<forall>c\<in>Basis. set_integrable lborel {0<..T} (\<lambda>s. B c s w) \<and> (\<forall>t\<in>{0..T}. B c t w = b t (Y t w) \<bullet> c)"
+      and c: "c \<in> Basis" and t: "t \<in> {0..T}" for w c t
+  proof
+    have bi: "set_integrable lborel {0<..t} (\<lambda>s. B c s w)"
+      by (rule set_integrable_subset[of _ "{0<..T}"]) (use h c t in auto)
+    have e: "\<And>s. s \<in> {0<..t} \<Longrightarrow> b s (Y s w) \<bullet> c = B c s w" using h c t by auto
+    show "set_integrable lborel {0<..t} (\<lambda>s. b s (Y s w) \<bullet> c)"
+      using bi set_integrable_cong[of lborel lborel "{0<..t}" "{0<..t}" "\<lambda>s. b s (Y s w) \<bullet> c" "\<lambda>s. B c s w"] e
+      by simp
+    have "(LINT s:{0<..t}|lborel. b s (Y s w) \<bullet> c) = (LINT s:{0<..t}|lborel. B c s w)"
+      by (rule set_lebesgue_integral_cong) (use e in auto)
+    then show "(LINT s:{0<..t}|lborel. b s (Y s w) \<bullet> c) = ito_drift_prefix T (B c) t w"
+      using t by (simp add: ito_drift_prefix_def min.absorb1)
+  qed
+  show thesis
+  proof (rule that[OF J])
+    show "AE w in M. set_integrable lborel {0<..T} (\<lambda>s. b s (Y s w))"
+      using ae by eventually_elim
+        (rule set_integrable_Basis_coordinates, use coord horizon_nonnegative in auto)
+    show "AE w in M. \<forall>t\<in>{0..T}. U t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) +
+      (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c)"
+      using ae
+    proof eventually_elim
+      fix w assume h: "\<forall>c\<in>Basis. set_integrable lborel {0<..T} (\<lambda>s. B c s w) \<and> (\<forall>t\<in>{0..T}. B c t w = b t (Y t w) \<bullet> c)"
+      show "\<forall>t\<in>{0..T}. U t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) +
+        (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c)"
+      proof
+        fix t assume t: "t \<in> {0..T}"
+        have i: "set_integrable lborel {0<..t} (\<lambda>s. b s (Y s w))"
+          by (rule set_integrable_Basis_coordinates) (use coord[OF h _ t] in blast)
+        have "(LINT s:{0<..t}|lborel. b s (Y s w)) = (\<Sum>c\<in>Basis. ((LINT s:{0<..t}|lborel. b s (Y s w)) \<bullet> c) *\<^sub>R c)"
+          by (rule euclidean_representation[symmetric])
+        also have "\<dots> = (\<Sum>c\<in>Basis. ito_drift_prefix T (B c) t w *\<^sub>R c)"
+          by (intro sum.cong refl) (simp add: set_integral_inner_Basis[OF i] coord[OF h _ t])
+        finally show "U t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) +
+          (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c)"
+          by (simp add: Ueq)
+      qed
+    qed
+  qed
+qed
+
+lemma brownian_multi_picard_md_rep_compare:
+  assumes P: "\<And>i c. c \<in> Basis \<Longrightarrow> ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)"
+    and Q: "\<And>i c. c \<in> Basis \<Longrightarrow> ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Z (Q i c) (I i c)"
+    and eq: "AE w in M. \<forall>t\<in>{0..T}. Y t w = Z t w"
+    and U: "AE w in M. \<forall>t\<in>{0..T}. U t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) +
+      (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c)"
+    and V: "AE w in M. \<forall>t\<in>{0..T}. V t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Z s w)) +
+      (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. I i c t w) *\<^sub>R c)"
+  shows "AE w in M. \<forall>t\<in>{0..T}. U t w = V t w"
+proof -
+  have fin_UNIV: "finite (UNIV::'i set)" by simp
+  have j: "AE w in M. \<forall>i\<in>UNIV. \<forall>c\<in>Basis. \<forall>t\<in>{0..T}. J i c t w = I i c t w"
+  proof (rule AE_finite_allI[OF fin_UNIV])
+    fix i :: 'i
+    show "AE w in M. \<forall>c\<in>Basis. \<forall>t\<in>{0..T}. J i c t w = I i c t w"
+    proof (rule AE_finite_allI[OF finite_Basis])
+      fix c :: 'v assume c: "c \<in> Basis"
+      interpret Hi: ito_horizon M F "X i" "\<lambda>t _. t" T
+        by (intro ito_horizon.intro[OF component_driver[of i]] ito_horizon_axioms.intro horizon_nonnegative)
+      show "AE w in M. \<forall>t\<in>{0..T}. J i c t w = I i c t w"
+        by (rule Hi.ito_sde_integral_witness_unique[OF P[OF c] Q[OF c]]) (use eq in \<open>eventually_elim, simp\<close>)
+    qed
+  qed
+  from eq U V j show ?thesis
+  proof eventually_elim
+    fix w assume eq: "\<forall>t\<in>{0..T}. Y t w = Z t w"
+      and U: "\<forall>t\<in>{0..T}. U t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) +
+        (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c)"
+      and V: "\<forall>t\<in>{0..T}. V t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Z s w)) +
+        (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. I i c t w) *\<^sub>R c)"
+      and j: "\<forall>i\<in>UNIV. \<forall>c\<in>Basis. \<forall>t\<in>{0..T}. J i c t w = I i c t w"
+    show "\<forall>t\<in>{0..T}. U t w = V t w"
+    proof
+      fix t assume t: "t \<in> {0..T}"
+      have "(LINT s:{0<..t}|lborel. b s (Y s w)) = (LINT s:{0<..t}|lborel. b s (Z s w))"
+        by (rule set_lebesgue_integral_cong) (use eq t in auto)
+      moreover have "(\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c) = (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. I i c t w) *\<^sub>R c)"
+        using j t by (intro sum.cong) auto
+      ultimately show "U t w = V t w" using bspec[OF U t] bspec[OF V t] by simp
+    qed
+  qed
+qed
+
+lemma brownian_multi_picard_md_fixed_iff:
+  assumes Y: "Y \<in> ito_S2v_space T" and U: "brownian_multi_picard_md_rep Y U"
+  shows "(AE w in M. \<forall>t\<in>{0..T}. U t w = Y t w) \<longleftrightarrow> ito_strong_solution_md_on M F X (\<lambda>_ t _. t) T \<xi> b \<sigma> Y"
+proof -
+  obtain P J where J: "\<And>i c. c \<in> Basis \<Longrightarrow> ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)"
+    and drift: "AE w in M. set_integrable lborel {0<..T} (\<lambda>s. b s (Y s w))"
+    and Ueq: "AE w in M. \<forall>t\<in>{0..T}. U t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) +
+      (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c)"
+    by (rule brownian_multi_picard_md_rep_equation[OF Y U]) blast
+  have hor: "\<forall>i. ito_horizon M F (X i) (\<lambda>t _. t) T"
+  proof
+    fix i :: 'i
+    show "ito_horizon M F (X i) (\<lambda>t _. t) T"
+      by (intro ito_horizon.intro[OF component_driver[of i]] ito_horizon_axioms.intro horizon_nonnegative)
+  qed
+  show ?thesis unfolding ito_strong_solution_md_on_def
+  proof
+    assume eq: "AE w in M. \<forall>t\<in>{0..T}. U t w = Y t w"
+    have "AE w in M. \<forall>t\<in>{0..T}. Y t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) +
+        (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c)"
+      using eq Ueq by eventually_elim auto
+    then show "(\<forall>i. ito_horizon M F (X i) (\<lambda>t _. t) T) \<and> \<xi> \<in> borel_measurable (F 0) \<and>
+      adapted_on {0..T} F Y borel \<and> (AE w in M. continuous_on {0..T} (\<lambda>t. Y t w)) \<and>
+      (AE w in M. set_integrable lborel {0<..T} (\<lambda>s. b s (Y s w))) \<and>
+      (\<exists>P J. (\<forall>i. \<forall>c\<in>Basis.
+          ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)) \<and>
+        (AE w in M. \<forall>t\<in>{0..T}. Y t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) +
+          (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c)))"
+      using hor initial_measurable ito_S2v_adapted[OF Y] ito_S2v_continuous[OF Y] drift J
+      by blast
+  next
+    assume "(\<forall>i. ito_horizon M F (X i) (\<lambda>t _. t) T) \<and> \<xi> \<in> borel_measurable (F 0) \<and>
+      adapted_on {0..T} F Y borel \<and> (AE w in M. continuous_on {0..T} (\<lambda>t. Y t w)) \<and>
+      (AE w in M. set_integrable lborel {0<..T} (\<lambda>s. b s (Y s w))) \<and>
+      (\<exists>P J. (\<forall>i. \<forall>c\<in>Basis.
+          ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)) \<and>
+        (AE w in M. \<forall>t\<in>{0..T}. Y t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) +
+          (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c)))"
+    then obtain Q I where I: "\<forall>i. \<forall>c\<in>Basis. ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (Q i c) (I i c)"
+      and Yeq: "AE w in M. \<forall>t\<in>{0..T}. Y t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) +
+        (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. I i c t w) *\<^sub>R c)"
+      by blast
+    show "AE w in M. \<forall>t\<in>{0..T}. U t w = Y t w"
+      by (rule brownian_multi_picard_md_rep_compare[OF J _ _ Ueq Yeq]) (use I in auto)
+  qed
+qed
+
+lemma brownian_multi_strong_solution_md_on_S2_exists:
+  obtains Y where "Y \<in> ito_S2v_space T" "ito_strong_solution_md_on M F X (\<lambda>_ t _. t) T \<xi> b \<sigma> Y"
+proof -
+  obtain Z where Z: "Z \<in> ito_S2v_space T"
+    and lim: "(\<lambda>n. ito_S2v_moment M T (\<lambda>t w. brownian_multi_picard_md_iterate n t w - Z t w))
+      \<longlonglongrightarrow> 0"
+    by (rule brownian_multi_picard_md_iterate_limit)
+  have fixed: "AE w in M. \<forall>t\<in>{0..T}. brownian_multi_picard_md_step Z t w = Z t w"
+    by (rule brownian_multi_picard_md_iterate_limit_fixed[OF Z lim])
+  show thesis
+    by (rule that[OF Z brownian_multi_picard_md_fixed_iff[OF Z brownian_multi_picard_md_step(1)[OF Z], THEN iffD1, OF fixed]])
+qed
+
+lemma brownian_multi_strong_solution_md_on_S2_unique:
+  assumes Y: "Y \<in> ito_S2v_space T" "ito_strong_solution_md_on M F X (\<lambda>_ t _. t) T \<xi> b \<sigma> Y"
+    and Z: "Z \<in> ito_S2v_space T" "ito_strong_solution_md_on M F X (\<lambda>_ t _. t) T \<xi> b \<sigma> Z"
+  shows "AE w in M. \<forall>t\<in>{0..T}. Y t w = Z t w"
+proof -
+  note T0 = horizon_nonnegative
+  have T: "T \<in> {0..T}" using T0 by simp
+  obtain U where U: "brownian_multi_picard_md_rep Y U" by (rule brownian_multi_picard_md_rep_exists[OF Y(1)])
+  obtain V where V: "brownian_multi_picard_md_rep Z V" by (rule brownian_multi_picard_md_rep_exists[OF Z(1)])
+  have UY: "AE w in M. \<forall>t\<in>{0..T}. U t w = Y t w"
+    using brownian_multi_picard_md_fixed_iff[OF Y(1) U] Y(2) by blast
+  have VZ: "AE w in M. \<forall>t\<in>{0..T}. V t w = Z t w"
+    using brownian_multi_picard_md_fixed_iff[OF Z(1) V] Z(2) by blast
+  let ?C = "2 * (T * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2))"
+  let ?m = "\<lambda>u. ito_S2v_moment M u (\<lambda>t w. Y t w - Z t w)"
+  note YZ = ito_S2v_diff[OF T0 Y(1) Z(1)]
+  note UV = ito_S2v_diff[OF T0 brownian_multi_picard_md_rep_S2[OF Y(1) U] brownian_multi_picard_md_rep_S2[OF Z(1) V]]
+  have sum0: "0 \<le> (\<Sum>i\<in>UNIV. (Lc i)^2)" by (rule sum_nonneg) simp
+  have C: "0 \<le> ?C" using T0 sum0 by (intro mult_nonneg_nonneg) (auto simp: zero_le_power2)
+  have "?m T \<le> 0"
+  proof (rule ito_volterra_zero[where f="?m", OF C _ _ _ T])
+    show "set_integrable lborel {0..u} ?m" if "u \<in> {0..T}" for u
+      by (rule ito_S2v_moment_integrable[OF YZ that])
+    show "?m u \<le> ?m T" if "u \<in> {0..T}" for u
+      by (rule ito_S2v_moment_mono[OF YZ that T]) (use that in simp)
+    fix u assume u: "u \<in> {0..T}"
+    have nn: "0 \<le> (LINT s:{0..u}|lborel. ?m s)"
+      unfolding set_lebesgue_integral_def
+      by (rule Bochner_Integration.integral_nonneg) (simp add: indicator_def)
+    have "?m u = ito_S2v_moment M u (\<lambda>t w. U t w - V t w)"
+      by (rule ito_S2v_moment_cong_AE[OF YZ UV u]) (use UY VZ in \<open>eventually_elim, use u in auto\<close>)
+    also have "\<dots> \<le> 2 * (u * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)) * (LINT s:{0..u}|lborel. ?m s)"
+      by (rule brownian_multi_picard_md_rep_diff_prefix_volterra(2)[OF Y(1) Z(1) U V u])
+    also have "\<dots> \<le> ?C * (LINT s:{0..u}|lborel. ?m s)"
+      by (intro mult_right_mono[OF _ nn] mult_left_mono add_right_mono mult_right_mono) (use u in auto)
+    finally show "?m u \<le> ?C * (LINT s:{0..u}|lborel. ?m s)" .
+  qed
+  then have "?m T = 0" using ito_S2v_moment_nonneg[of M T] by (meson antisym)
+  then show ?thesis by (rule ito_S2v_moment_zero_iff[OF T0 Y(1) Z(1)])
+qed
+
+lemma brownian_multi_strong_solution_md_on_imp_S2:
+  assumes sol: "ito_strong_solution_md_on M F X (\<lambda>_ t _. t) T \<xi> b \<sigma> Y"
+  shows "Y \<in> ito_S2v_space T"
+proof -
+  obtain P J where ya: "adapted_on {0..T} F Y borel"
+    and yc: "AE w in M. continuous_on {0..T} (\<lambda>t. Y t w)"
+    and drift: "AE w in M. set_integrable lborel {0<..T} (\<lambda>s. b s (Y s w))"
+    and J: "\<forall>i. \<forall>c\<in>Basis. ito_sde_integral_witness M F (X i) (\<lambda>t _. t) T (\<lambda>s x. \<sigma> i s x \<bullet> c) Y (P i c) (J i c)"
+    and eq: "AE w in M. \<forall>t\<in>{0..T}. Y t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) +
+      (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c)"
+    using sol unfolding ito_strong_solution_md_on_def by blast
+  note T0 = horizon_nonnegative
+  have fin_UNIV: "finite (UNIV::'i set)" by simp
+  have jcont: "AE w in M. continuous_on {0..T} (\<lambda>t. J i c t w)" if c: "c \<in> Basis" for i c
+  proof -
+    interpret Hi: ito_horizon M F "X i" "\<lambda>t _. t" T
+      by (intro ito_horizon.intro[OF component_driver[of i]] ito_horizon_axioms.intro horizon_nonnegative)
+    show ?thesis
+      using Hi.ito_sde_integral_witnessD(6)[OF J[rule_format, OF c]]
+      by eventually_elim (auto intro: continuous_on_subset)
+  qed
+  have j2: "J i c \<in> filtered_probability_space.ito_S2_space M F T" if c: "c \<in> Basis" for i c
+  proof -
+    interpret Hi: ito_horizon M F "X i" "\<lambda>t _. t" T
+      by (intro ito_horizon.intro[OF component_driver[of i]] ito_horizon_axioms.intro horizon_nonnegative)
+    note Jd = Hi.ito_sde_integral_witnessD[OF J[rule_format, OF c]]
+    interpret Jc: progressive_process M F 0 "J i c" by (rule Jd(5))
+    have ja: "adapted F (J i c) borel" using Jc.adapted_process_axioms by (simp add: adapted_iff_afp_adapted_process)
+    show ?thesis by (rule Hi.ito_integral_process_S2(1)[OF Jd(2) ja Jd(4) Jd(7) jcont[OF c]])
+  qed
+  have jc: "AE w in M. \<forall>i\<in>UNIV. \<forall>c\<in>Basis. continuous_on {0..T} (\<lambda>t. J i c t w)"
+    by (rule AE_finite_allI[OF fin_UNIV], rule AE_finite_allI[OF finite_Basis]) (rule jcont)
+  let ?c = "\<lambda>w. 1 + norm (\<xi> w) + (\<Sum>c\<in>Basis. \<Sum>i\<in>UNIV. ito_S2_sup T (J i c) w)"
+  have c0: "0 \<le> ?c w" for w by (intro add_nonneg_nonneg sum_nonneg) simp_all
+  have path: "AE w in M. \<forall>t\<in>{0..T}. norm (Y t w) \<le> exp (Kb * T) * ?c w"
+    using yc jc eq drift
+  proof eventually_elim
+    fix w assume y: "continuous_on {0..T} (\<lambda>t. Y t w)"
+      and j: "\<forall>i\<in>UNIV. \<forall>c\<in>Basis. continuous_on {0..T} (\<lambda>t. J i c t w)"
+      and e: "\<forall>t\<in>{0..T}. Y t w = \<xi> w + (LINT s:{0<..t}|lborel. b s (Y s w)) +
+        (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c t w) *\<^sub>R c)"
+      and dr: "set_integrable lborel {0<..T} (\<lambda>s. b s (Y s w))"
+    show "\<forall>t\<in>{0..T}. norm (Y t w) \<le> exp (Kb * T) * ?c w"
+    proof
+      fix t assume t: "t \<in> {0..T}"
+      have "1 + norm (Y t w) \<le> ?c w * exp (Kb * t)"
+      proof (rule ito_prefix_gronwall[OF T0 constants_nonnegative(2) _ _ _ _ t])
+        show "continuous_on {0..T} (\<lambda>s. 1 + norm (Y s w))" by (intro continuous_intros y)
+        show "\<And>s. s \<in> {0..T} \<Longrightarrow> \<bar>norm (b s (Y s w))\<bar> \<le> Kb * (1 + norm (Y s w))"
+          using drift_growth by simp
+        show "\<And>s. s \<in> {0..T} \<Longrightarrow> set_integrable lborel {0<..s} (\<lambda>u. norm (b u (Y u w)))"
+          by (rule set_integrable_norm, rule set_integrable_subset[OF dr]) auto
+        fix s assume s: "s \<in> {0..T}"
+        let ?D = "LINT u:{0<..s}|lborel. b u (Y u w)"
+        have di: "set_integrable lborel {0<..s} (\<lambda>u. b u (Y u w))"
+          by (rule set_integrable_subset[OF dr]) (use s in auto)
+        have y1: "norm (Y s w) \<le> norm (\<xi> w) + norm ?D + norm (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c s w) *\<^sub>R c)"
+          unfolding bspec[OF e s] by (rule order_trans[OF norm_triangle_ineq add_right_mono[OF norm_triangle_ineq]])
+        have y2: "norm ?D \<le> \<bar>LINT u:{0<..s}|lborel. norm (b u (Y u w))\<bar>"
+          using set_integral_norm_bound[OF di] by simp
+        have y3: "norm (\<Sum>c\<in>Basis. (\<Sum>i\<in>UNIV. J i c s w) *\<^sub>R c) \<le> (\<Sum>c\<in>Basis. \<Sum>i\<in>UNIV. ito_S2_sup T (J i c) w)"
+        proof (rule order_trans[OF norm_sum sum_mono])
+          fix c :: 'v assume c: "c \<in> Basis"
+          have "norm ((\<Sum>i\<in>UNIV. J i c s w) *\<^sub>R c) = \<bar>\<Sum>i\<in>UNIV. J i c s w\<bar>" using c by simp
+          also have "\<dots> \<le> (\<Sum>i\<in>UNIV. \<bar>J i c s w\<bar>)" by (rule sum_abs)
+          also have "\<dots> \<le> (\<Sum>i\<in>UNIV. ito_S2_sup T (J i c) w)"
+          proof (rule sum_mono)
+            fix i :: 'i
+            show "\<bar>J i c s w\<bar> \<le> ito_S2_sup T (J i c) w"
+              using ito_S2_value_le[where Y="J i c" and w=w, OF T0 j[rule_format, OF UNIV_I c] s] by simp
+          qed
+          finally show "norm ((\<Sum>i\<in>UNIV. J i c s w) *\<^sub>R c) \<le> (\<Sum>i\<in>UNIV. ito_S2_sup T (J i c) w)" .
+        qed
+        show "1 + norm (Y s w) \<le> ?c w + \<bar>LINT u:{0<..s}|lborel. norm (b u (Y u w))\<bar>"
+          using y1 y2 y3 by linarith
+      qed
+      also have "\<dots> \<le> ?c w * exp (Kb * T)"
+        by (intro mult_left_mono exp_le_cancel_iff[THEN iffD2] c0 mult_left_mono constants_nonnegative(2)) (use t in simp)
+      finally show "norm (Y t w) \<le> exp (Kb * T) * ?c w" by (simp add: mult.commute)
+    qed
+  qed
+  have one: "(\<lambda>_::'a. 1) \<in> ito_L2_space M" by (simp add: ito_L2_space_iff)
+  have xm: "\<xi> \<in> borel_measurable M" by (rule measurable_F_imp_M[OF initial_measurable])
+  have xa: "(\<lambda>w. norm (\<xi> w)) \<in> ito_L2_space M"
+  proof -
+    have "(\<lambda>w. norm (\<xi> w)) \<in> borel_measurable M" using xm by measurable
+    then show ?thesis using initial_L2 by (simp add: ito_L2_space_iff)
+  qed
+  have "exp (Kb * T) *\<^sub>R ((\<lambda>_::'a. 1) + (\<lambda>w. norm (\<xi> w)) + (\<Sum>c\<in>Basis. \<Sum>i\<in>UNIV. ito_S2_sup T (J i c))) \<in> ito_L2_space M"
+    by (intro spaceN_cmult spaceN_add one xa spaceN_sum ito_S2_spaceD(3)[OF j2]) 
+  then have g: "(\<lambda>w. exp (Kb * T) * ?c w) \<in> ito_L2_space M"
+    by (simp add: scaleR_fun_def plus_fun_def fun_sum_apply)
+  show ?thesis by (rule ito_S2v_spaceI_bound[OF T0 ya yc g path])
+qed
+
+corollary brownian_multi_strong_solution_md_on_unique:
+  assumes Y: "ito_strong_solution_md_on M F X (\<lambda>_ t _. t) T \<xi> b \<sigma> Y" and Z: "ito_strong_solution_md_on M F X (\<lambda>_ t _. t) T \<xi> b \<sigma> Z"
+  shows "AE w in M. \<forall>t\<in>{0..T}. Y t w = Z t w"
+  by (rule brownian_multi_strong_solution_md_on_S2_unique[OF brownian_multi_strong_solution_md_on_imp_S2[OF Y] Y
+        brownian_multi_strong_solution_md_on_imp_S2[OF Z] Z])
+
+end
+
+subsection \<open>Strong solutions for several Brownian drivers on all nonnegative times\<close>
+
+lemma ito_strong_solution_md_paste:
+  fixes X A :: "'i::finite \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and Y :: "nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+  assumes sol: "\<And>n::nat. ito_strong_solution_md_on M F X A (real n) \<xi> b \<sigma> (Y n)"
+    and cons: "AE w in M. \<forall>m n::nat. m \<le> n \<longrightarrow> (\<forall>t\<in>{0..real m}. Y m t w = Y n t w)"
+  obtains U where "ito_strong_solution_md M F X A \<xi> b \<sigma> U"
+    "AE w in M. \<forall>n::nat. \<forall>t\<in>{0..real n}. U t w = Y n t w"
+proof -
+  let ?k = "\<lambda>t::real. SOME n::nat. t \<le> real n"
+  let ?U = "\<lambda>t. Y (?k t) t"
+  have cover: "t \<le> real (?k t)" for t by (rule someI_ex) (use real_arch_simple in blast)
+  have ad: "adapted F ?U borel"
+    unfolding adapted_def adapted_on_def
+  proof (intro ballI)
+    fix t :: real assume t: "t \<in> {0..}"
+    have "adapted_on {0..real (?k t)} F (Y (?k t)) borel"
+      using sol[of "?k t"] unfolding ito_strong_solution_md_on_def by blast
+    then show "?U t \<in> borel_measurable (F t)"
+      by (rule adapted_onD) (use t cover[of t] in auto)
+  qed
+  have eq: "AE w in M. \<forall>n::nat. \<forall>t\<in>{0..real n}. ?U t w = Y n t w"
+    using cons
+  proof eventually_elim
+    fix w assume pairs: "\<forall>m n::nat. m \<le> n \<longrightarrow> (\<forall>t\<in>{0..real m}. Y m t w = Y n t w)"
+    show "\<forall>n::nat. \<forall>t\<in>{0..real n}. ?U t w = Y n t w"
+    proof (intro allI ballI)
+      fix n :: nat and t assume t: "t \<in> {0..real n}"
+      have k: "t \<in> {0..real (?k t)}" using t cover[of t] by auto
+      show "?U t w = Y n t w"
+      proof (cases "?k t \<le> n")
+        case True
+        from pairs[rule_format, OF True k] show ?thesis .
+      next
+        case False
+        then have "n \<le> ?k t" by simp
+        from pairs[rule_format, OF this t] show ?thesis by (rule sym)
+      qed
+    qed
+  qed
+  have "ito_strong_solution_md M F X A \<xi> b \<sigma> ?U"
+    unfolding ito_strong_solution_md_iff_integer_horizons
+  proof (intro allI)
+    fix n :: nat
+    show "ito_strong_solution_md_on M F X A (real n) \<xi> b \<sigma> ?U"
+    proof (rule ito_strong_solution_md_on_cong[OF sol])
+      show "adapted_on {0..real n} F ?U borel"
+        using ad unfolding adapted_def by (rule adapted_on_mono) auto
+      show "AE w in M. \<forall>t\<in>{0..real n}. Y n t w = ?U t w"
+        using eq by eventually_elim auto
+    qed
+  qed
+  then show thesis by (rule that[OF _ eq])
+qed
+
+context relative_multi_brownian
+begin
+
+lemma brownian_multi_picard_md_on_nonnegative:
+  fixes \<xi> :: "'a \<Rightarrow> 'v::euclidean_space" and b :: "real \<Rightarrow> 'v \<Rightarrow> 'v"
+    and \<sigma> :: "'i \<Rightarrow> real \<Rightarrow> 'v \<Rightarrow> 'v" and Lc :: "'i \<Rightarrow> real"
+  assumes T: "0 \<le> T"
+    and init: "\<xi> \<in> borel_measurable (F 0)" "integrable M (\<lambda>w. (norm (\<xi> w))^2)"
+    and borel: "\<And>x. (\<lambda>t. b t x) \<in> borel_measurable borel"
+      "\<And>i x. (\<lambda>t. \<sigma> i t x) \<in> borel_measurable borel"
+    and lipschitz: "\<And>t x y. 0 \<le> t \<Longrightarrow> norm (b t x - b t y) \<le> Lb * norm (x - y)"
+      "\<And>i t x y. 0 \<le> t \<Longrightarrow> norm (\<sigma> i t x - \<sigma> i t y) \<le> Lc i * norm (x - y)"
+    and growth: "\<And>t x. 0 \<le> t \<Longrightarrow> norm (b t x) \<le> Kb * (1 + norm x)"
+      "\<And>t x. 0 \<le> t \<Longrightarrow> (\<Sum>i\<in>UNIV. (norm (\<sigma> i t x))^2) \<le> K\<sigma>^2 * (1 + norm x)^2"
+    and constants: "0 \<le> Lb" "0 \<le> Kb" "0 \<le> K\<sigma>" "\<And>i. 0 \<le> Lc i"
+  shows "brownian_multi_picard_md M F W T \<xi> b \<sigma> Lb Kb K\<sigma> Lc"
+proof -
+  interpret H: brownian_horizon "W (SOME i. True)" F T
+    by (intro brownian_horizon.intro[OF component[of "SOME i. True"]] brownian_horizon_axioms.intro T)
+  show ?thesis
+    by (intro brownian_multi_picard_md.intro[OF relative_multi_brownian_axioms]
+        brownian_multi_picard_md_axioms.intro T init constants borel lipschitz growth) auto
+qed
+
+theorem brownian_multi_strong_solution_md_exists:
+  fixes \<xi> :: "'a \<Rightarrow> 'v::euclidean_space" and b :: "real \<Rightarrow> 'v \<Rightarrow> 'v"
+    and \<sigma> :: "'i \<Rightarrow> real \<Rightarrow> 'v \<Rightarrow> 'v" and Lc :: "'i \<Rightarrow> real"
+  assumes pic: "\<And>n::nat. brownian_multi_picard_md M F W (real n) \<xi> b \<sigma> Lb Kb K\<sigma> Lc"
+  obtains Y where "ito_strong_solution_md M F X (\<lambda>_ t _. t) \<xi> b \<sigma> Y"
+proof -
+  have "\<exists>Y. ito_strong_solution_md_on M F X (\<lambda>_ t _. t) (real n) \<xi> b \<sigma> Y" for n :: nat
+  proof -
+    interpret n: brownian_multi_picard_md M F W "real n" \<xi> b \<sigma> Lb Kb K\<sigma> Lc by (rule pic)
+    show ?thesis using n.brownian_multi_strong_solution_md_on_S2_exists by blast
+  qed
+  then have "\<forall>n. \<exists>Y. ito_strong_solution_md_on M F X (\<lambda>_ t _. t) (real n) \<xi> b \<sigma> Y" by blast
+  from choice[OF this] obtain Y where
+    Y: "\<And>n::nat. ito_strong_solution_md_on M F X (\<lambda>_ t _. t) (real n) \<xi> b \<sigma> (Y n)"
+    by blast
+  have pair: "AE w in M. \<forall>t\<in>{0..real m}. Y m t w = Y n t w" if mn: "m \<le> n" for m n :: nat
+  proof -
+    interpret m: brownian_multi_picard_md M F W "real m" \<xi> b \<sigma> Lb Kb K\<sigma> Lc by (rule pic)
+    have "ito_strong_solution_md_on M F X (\<lambda>_ t _. t) (real m) \<xi> b \<sigma> (Y n)"
+      by (rule ito_strong_solution_md_on_restrict[OF Y]) (use mn in auto)
+    then show ?thesis by (rule m.brownian_multi_strong_solution_md_on_unique[OF Y])
+  qed
+  have cons: "AE w in M. \<forall>m n::nat. m \<le> n \<longrightarrow> (\<forall>t\<in>{0..real m}. Y m t w = Y n t w)"
+    unfolding AE_all_countable by (intro allI impI) (auto intro: pair AE_I2)
+  show thesis using ito_strong_solution_md_paste[OF Y cons] that by blast
+qed
+
+theorem brownian_multi_strong_solution_md_unique:
+  fixes \<xi> :: "'a \<Rightarrow> 'v::euclidean_space" and b :: "real \<Rightarrow> 'v \<Rightarrow> 'v"
+    and \<sigma> :: "'i \<Rightarrow> real \<Rightarrow> 'v \<Rightarrow> 'v" and Lc :: "'i \<Rightarrow> real"
+  assumes pic: "\<And>n::nat. brownian_multi_picard_md M F W (real n) \<xi> b \<sigma> Lb Kb K\<sigma> Lc"
+    and Y: "ito_strong_solution_md M F X (\<lambda>_ t _. t) \<xi> b \<sigma> Y"
+    and Z: "ito_strong_solution_md M F X (\<lambda>_ t _. t) \<xi> b \<sigma> Z"
+  shows "AE w in M. \<forall>t\<ge>0. Y t w = Z t w"
+proof -
+  have prefix: "AE w in M. \<forall>t\<in>{0..real n}. Y t w = Z t w" for n :: nat
+  proof -
+    interpret n: brownian_multi_picard_md M F W "real n" \<xi> b \<sigma> Lb Kb K\<sigma> Lc by (rule pic)
+    show ?thesis by (rule n.brownian_multi_strong_solution_md_on_unique[OF ito_strong_solution_mdD[OF Y]
+          ito_strong_solution_mdD[OF Z]]) simp_all
+  qed
+  have "AE w in M. \<forall>n::nat. \<forall>t\<in>{0..real n}. Y t w = Z t w"
+    unfolding AE_all_countable by (rule allI prefix)+
+  then show ?thesis
+  proof eventually_elim
+    fix w assume w: "\<forall>n::nat. \<forall>t\<in>{0..real n}. Y t w = Z t w"
+    show "\<forall>t\<ge>0. Y t w = Z t w"
+    proof (intro allI impI)
+      fix t :: real assume t: "0 \<le> t"
+      obtain n :: nat where "t \<le> real n" using real_arch_simple by blast
+      then have "t \<in> {0..real n}" using t by simp
+      from w[rule_format, OF this] show "Y t w = Z t w" .
+    qed
+  qed
+qed
+
+theorem brownian_multi_strong_solution_md_exists_unique:
+  fixes \<xi> :: "'a \<Rightarrow> 'v::euclidean_space" and b :: "real \<Rightarrow> 'v \<Rightarrow> 'v"
+    and \<sigma> :: "'i \<Rightarrow> real \<Rightarrow> 'v \<Rightarrow> 'v" and Lc :: "'i \<Rightarrow> real"
+  assumes init: "\<xi> \<in> borel_measurable (F 0)" "integrable M (\<lambda>w. (norm (\<xi> w))^2)"
+    and borel: "\<And>x. (\<lambda>t. b t x) \<in> borel_measurable borel"
+      "\<And>i x. (\<lambda>t. \<sigma> i t x) \<in> borel_measurable borel"
+    and lipschitz: "\<And>t x y. 0 \<le> t \<Longrightarrow> norm (b t x - b t y) \<le> Lb * norm (x - y)"
+      "\<And>i t x y. 0 \<le> t \<Longrightarrow> norm (\<sigma> i t x - \<sigma> i t y) \<le> Lc i * norm (x - y)"
+    and growth: "\<And>t x. 0 \<le> t \<Longrightarrow> norm (b t x) \<le> Kb * (1 + norm x)"
+      "\<And>t x. 0 \<le> t \<Longrightarrow> (\<Sum>i\<in>UNIV. (norm (\<sigma> i t x))^2) \<le> K\<sigma>^2 * (1 + norm x)^2"
+    and constants: "0 \<le> Lb" "0 \<le> Kb" "0 \<le> K\<sigma>" "\<And>i. 0 \<le> Lc i"
+  shows "\<exists>Y. ito_strong_solution_md M F X (\<lambda>_ t _. t) \<xi> b \<sigma> Y"
+    and "ito_strong_solution_md M F X (\<lambda>_ t _. t) \<xi> b \<sigma> Y \<Longrightarrow>
+      ito_strong_solution_md M F X (\<lambda>_ t _. t) \<xi> b \<sigma> Z \<Longrightarrow>
+      AE w in M. \<forall>t\<ge>0. Y t w = Z t w"
+proof -
+  have pic: "brownian_multi_picard_md M F W (real n) \<xi> b \<sigma> Lb Kb K\<sigma> Lc" for n :: nat
+    by (rule brownian_multi_picard_md_on_nonnegative[OF _ init borel lipschitz growth constants]) simp_all
+  show "\<exists>Y. ito_strong_solution_md M F X (\<lambda>_ t _. t) \<xi> b \<sigma> Y"
+    by (rule brownian_multi_strong_solution_md_exists[OF pic]) blast
+  show "ito_strong_solution_md M F X (\<lambda>_ t _. t) \<xi> b \<sigma> Y \<Longrightarrow>
+      ito_strong_solution_md M F X (\<lambda>_ t _. t) \<xi> b \<sigma> Z \<Longrightarrow>
+      AE w in M. \<forall>t\<ge>0. Y t w = Z t w"
+    by (rule brownian_multi_strong_solution_md_unique[OF pic])
+qed
+
 end
 
 end
