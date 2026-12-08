@@ -2779,6 +2779,117 @@ next
   qed
 qed
 
+(* MD.5 unit 2: actual S2v limit and compact-AE fixedness *)
+lemma brownian_multi_picard_md_iterate_limit:
+  obtains Z where
+    "Z \<in> ito_S2v_space T"
+    "(\<lambda>n. ito_S2v_moment M T
+      (\<lambda>t w. brownian_multi_picard_md_iterate n t w - Z t w))
+      \<longlonglongrightarrow> 0"
+proof -
+  let ?Y = "brownian_multi_picard_md_iterate"
+  let ?C = "2 * (T * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2))"
+  let ?f = "\<lambda>n u. ito_S2v_moment M u (\<lambda>t w. ?Y (Suc n) t w - ?Y n t w)"
+  note S = brownian_multi_picard_md_iterate_S2
+  have T0: "0 \<le> T" by (rule horizon_nonnegative)
+  have T: "T \<in> {0..T}" using T0 by simp
+  have sum0: "0 \<le> (\<Sum>i\<in>UNIV. (Lc i)^2)" by (rule sum_nonneg) simp
+  have C: "0 \<le> ?C" using T0 sum0
+    by (intro mult_nonneg_nonneg) (auto simp: zero_le_power2)
+  have summ: "summable (\<lambda>n. sqrt (?f n T))"
+  proof (rule summable_comparison_test'[OF summable_sqrt_exp_series[of "?C * T" "?f 0 T"]])
+    show "0 \<le> ?C * T" using C T0 by simp
+    show "0 \<le> ?f 0 T" by simp
+    fix n :: nat
+    show "norm (sqrt (?f n T)) \<le> sqrt (?f 0 T * (?C * T)^n / fact n)"
+      using brownian_multi_picard_md_iterate_factorial[OF T, of n]
+      by (simp add: real_sqrt_le_mono)
+  qed
+  obtain Z where Zin: "Z \<in> ito_S2v_space T"
+    and lim: "(\<lambda>n. ito_S2v_moment M T
+      (\<lambda>t w. brownian_multi_picard_md_iterate n t w - Z t w)) \<longlonglongrightarrow> 0"
+    by (rule ito_S2v_summable_limit[OF T0 S summ]) blast
+  show ?thesis by (rule that[OF Zin lim])
+qed
+
+lemma brownian_multi_picard_md_step_diff_prefix_sup:
+  assumes Y: "Y \<in> ito_S2v_space T" and Z: "Z \<in> ito_S2v_space T"
+  shows "ito_S2v_moment M T
+      (\<lambda>t w. brownian_multi_picard_md_step Y t w - brownian_multi_picard_md_step Z t w)
+    \<le> 2 * (T * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)) * T *
+      ito_S2v_moment M T (\<lambda>t w. Y t w - Z t w)"
+proof -
+  let ?m = "\<lambda>s. ito_S2v_moment M s (\<lambda>t w. Y t w - Z t w)"
+  let ?k = "2 * (T * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2))"
+  note g2 = ito_S2v_diff[OF horizon_nonnegative Y Z]
+  have T: "T \<in> {0..T}" using horizon_nonnegative by simp
+  have sum0: "0 \<le> (\<Sum>i\<in>UNIV. (Lc i)^2)" by (rule sum_nonneg) simp
+  interpret R: finite_measure "restrict_space lborel {0..T}"
+    by (rule finite_measureI) (simp add: space_restrict_space emeasure_restrict_space horizon_nonnegative)
+  have c: "set_integrable lborel {0..T} (\<lambda>_. ?m T)"
+    by (simp add: set_integrable_eq R.integrable_const)
+  have "(LINT s:{0..T}|lborel. ?m s) \<le> (LINT s:{0..T}|lborel. ?m T)"
+  proof (rule set_integral_mono[OF ito_S2v_moment_integrable[OF g2 T] c])
+    fix s assume "s \<in> {0..T}"
+    then show "?m s \<le> ?m T" by (intro ito_S2v_moment_mono[OF g2 _ T]) auto
+  qed
+  then have le: "(LINT s:{0..T}|lborel. ?m s) \<le> T * ?m T"
+    by (simp add: set_integral_const horizon_nonnegative mult.commute)
+  have k: "0 \<le> ?k" using horizon_nonnegative sum0
+    by (intro mult_nonneg_nonneg) (auto simp: zero_le_power2)
+  from order_trans[OF brownian_multi_picard_md_step_diff_prefix_volterra(2)[OF Y Z T]
+    mult_left_mono[OF le k]]
+  show ?thesis by (simp add: algebra_simps)
+qed
+
+lemma brownian_multi_picard_md_iterate_limit_fixed:
+  assumes Z: "Z \<in> ito_S2v_space T"
+    and lim: "(\<lambda>n. ito_S2v_moment M T
+      (\<lambda>t w. brownian_multi_picard_md_iterate n t w - Z t w))
+      \<longlonglongrightarrow> 0"
+  shows "AE w in M. \<forall>t\<in>{0..T}. brownian_multi_picard_md_step Z t w = Z t w"
+proof -
+  let ?Y = "brownian_multi_picard_md_iterate"
+  let ?k = "2 * (T * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)) * T"
+  note S = brownian_multi_picard_md_iterate_S2
+  have T0: "0 \<le> T" by (rule horizon_nonnegative)
+  have U2: "brownian_multi_picard_md_step Z \<in> ito_S2v_space T"
+    by (rule brownian_multi_picard_md_step(2)[OF Z])
+  have limU: "(\<lambda>n. ito_S2v_moment M T
+      (\<lambda>t w. ?Y (Suc n) t w - brownian_multi_picard_md_step Z t w))
+      \<longlonglongrightarrow> 0"
+  proof (rule tendsto_sandwich[where f="\<lambda>_. 0"
+      and h="\<lambda>n. ?k * ito_S2v_moment M T (\<lambda>t w. ?Y n t w - Z t w)"])
+    show "\<forall>\<^sub>F n in sequentially. 0 \<le> ito_S2v_moment M T
+        (\<lambda>t w. ?Y (Suc n) t w - brownian_multi_picard_md_step Z t w)"
+      by simp
+    show "\<forall>\<^sub>F n in sequentially. ito_S2v_moment M T
+        (\<lambda>t w. ?Y (Suc n) t w - brownian_multi_picard_md_step Z t w)
+        \<le> ?k * ito_S2v_moment M T (\<lambda>t w. ?Y n t w - Z t w)"
+    proof (rule always_eventually, rule allI)
+      fix n
+      have eq: "?Y (Suc n) = brownian_multi_picard_md_step (?Y n)"
+        by (simp add: brownian_multi_picard_md_iterate_def)
+      have step: "ito_S2v_moment M T
+            (\<lambda>t w. brownian_multi_picard_md_step (?Y n) t w - brownian_multi_picard_md_step Z t w)
+          \<le> ?k * ito_S2v_moment M T (\<lambda>t w. ?Y n t w - Z t w)"
+        by (rule brownian_multi_picard_md_step_diff_prefix_sup[OF S Z])
+      show "ito_S2v_moment M T
+          (\<lambda>t w. ?Y (Suc n) t w - brownian_multi_picard_md_step Z t w)
+          \<le> ?k * ito_S2v_moment M T (\<lambda>t w. ?Y n t w - Z t w)"
+        using step eq by simp
+    qed
+    show "(\<lambda>_. 0) \<longlonglongrightarrow> (0::real)" by simp
+    show "(\<lambda>n. ?k * ito_S2v_moment M T (\<lambda>t w. ?Y n t w - Z t w))
+        \<longlonglongrightarrow> 0"
+      using tendsto_mult_right_zero[OF lim, of ?k] by simp
+  qed
+  have limZ: "(\<lambda>n. ito_S2v_moment M T (\<lambda>t w. ?Y (Suc n) t w - Z t w))
+      \<longlonglongrightarrow> 0"
+    using LIMSEQ_Suc[OF lim] by simp
+  show ?thesis by (rule ito_S2v_limit_unique[OF T0 S U2 Z limU limZ])
+qed
+
 end
 
 end

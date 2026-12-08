@@ -1056,6 +1056,50 @@ witnesses merely to implement the event-encoded stop.
 - [ ] Isabelle2026 release gate for the rep-difference bound: pending; the
   closed gate covers source through `fdc6ce0` only.
 
+## MD.5 iterate limit and compact-AE fixedness checkpoint
+
+- [x] The accepted proof text from lane `402e8df9` is integrated inside
+  `brownian_multi_picard_md` in `thys/Ito_Picard_Vector.thy`, after the
+  `_iterate_zero_horizon` `qed` and before the locale `end`:
+  `brownian_multi_picard_md_iterate_limit` at line 2783,
+  `brownian_multi_picard_md_step_diff_prefix_sup` at line 2815 and
+  `brownian_multi_picard_md_iterate_limit_fixed` at line 2845. The diff over
+  `3de79cc` is 111 additions and 0 deletions in one hunk at line 2782, byte
+  identical (md5 `df1b7bf3...58a3d5`) to the accepted checkpoint
+  `/tmp/md5_unit2_accepted.txt` (sha256 `93dde79d...719b6a`), ASCII only, with
+  no `sorry`/`oops`/`axiomatization`/`sledgehammer`, no new definitions, and no
+  other theory, import or `ROOT` entry touched.
+- [x] Statement audit. The first lemma has no premises and `obtains Z` with
+  `Z \<in> ito_S2v_space T` and
+  `(\<lambda>n. ito_S2v_moment M T (\<lambda>t w. iterate n t w - Z t w)) \<longlonglongrightarrow> 0`,
+  i.e. actual S\<^sup>2v convergence in the `ito_S2v_moment` at `T` and not a
+  per-time limit. The second takes exactly `Y, Z \<in> ito_S2v_space T` and
+  concludes
+  `ito_S2v_moment M T (\<lambda>t w. step Y t w - step Z t w) \<le>
+  2 * (T * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)) * T *
+  ito_S2v_moment M T (\<lambda>t w. Y t w - Z t w)`,
+  the terminal `C*T` form of the committed prefix estimate with the same exact
+  coefficient and no smallness side condition. The third takes only
+  `Z \<in> ito_S2v_space T` plus that S\<^sup>2v limit and concludes
+  `AE w in M. \<forall>t\<in>{0..T}. step Z t w = Z t w`, the compact-AE fixed-point
+  equation, established by `tendsto_sandwich` on `?Y (Suc n) = step (?Y n)`,
+  `LIMSEQ_Suc` and `ito_S2v_limit_unique` with `step Z` membership from
+  `brownian_multi_picard_md_step(2)`. No lemma asserts a literal equality of
+  `Z` with a constructed process, a representative or that equation at a
+  single time, and none introduces a contraction, uniqueness, iterate
+  existence or public solution packaging.
+- [x] One Isabelle2025-2 IC2 check of the actual on-disk source on the guarded
+  server `ito_md7` (`--command-timeout 10`, `threads=2`, parent
+  `Brownian_Motion`): terminal `ok 1486ms`, `error (file): 0 found`,
+  `0 sorry/oops`, and entities list the three lemmas at 2783/2815/2845, so the
+  loaded document carries the new commands. Windows host memory was 7.7-8.0 GiB
+  available throughout (`/tmp/ito-md7-guard.log`), never near the 3.5 GiB pause
+  level; the server was left `state=ready`.
+- [ ] Still open in this unit: the public forward packaging
+  (`brownian_multi_strong_solution_md_on_S2_exists` with `U = step Z` and
+  `brownian_multi_picard_md_repE`), S\<^sup>2v uniqueness, and the Isabelle2026
+  release gate, which stays closed only for source through `fdc6ce0`.
+
 ## Isabelle2026 release gate: closed
 
 One real Isabelle2026 session build (never `-n`, which in Isabelle means "take
