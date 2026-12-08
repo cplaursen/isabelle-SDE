@@ -3369,6 +3369,107 @@ proof -
     by (rule brownian_multi_strong_solution_md_unique[OF pic])
 qed
 
+lemma brownian_multi_picard_md_lipschitz:
+  fixes \<xi> :: "'a \<Rightarrow> 'v::euclidean_space"
+    and b :: "'v \<Rightarrow> 'v" and \<sigma> :: "'i \<Rightarrow> 'v \<Rightarrow> 'v"
+  assumes T: "0 \<le> T"
+    and init: "\<xi> \<in> borel_measurable (F 0)"
+      "integrable M (\<lambda>w. (norm (\<xi> w))^2)"
+    and b: "L-lipschitz_on UNIV b"
+    and s: "\<And>i. L-lipschitz_on UNIV (\<sigma> i)"
+  shows "brownian_multi_picard_md M F W T \<xi>
+    (\<lambda>_. b) (\<lambda>i _. \<sigma> i) L (L + norm (b 0))
+    (sqrt (\<Sum>i\<in>UNIV. (L + norm (\<sigma> i 0))^2)) (\<lambda>_. L)"
+proof -
+  have L0: "0 \<le> L" using b by (rule lipschitz_on_nonneg)
+  let ?Kb = "L + norm (b 0)"
+  let ?Kc = "\<lambda>i. L + norm (\<sigma> i 0)"
+  let ?K\<sigma> = "sqrt (\<Sum>i\<in>UNIV. (?Kc i)^2)"
+  have lip: "norm (f x - f y) \<le> L * norm (x - y)"
+    if "L-lipschitz_on UNIV f" for f :: "'v \<Rightarrow> 'v" and x y
+    using lipschitz_onD[OF that, of x y] by (simp add: dist_norm)
+  have growth: "norm (f x) \<le> (L + norm (f 0)) * (1 + norm x)"
+    if f: "L-lipschitz_on UNIV f" for f :: "'v \<Rightarrow> 'v" and x
+  proof -
+    have "norm (f x) \<le> norm (f 0) + L * norm x"
+      using lip[OF f, of x 0] norm_triangle_ineq2[of "f x" "f 0"] by simp
+    also have "\<dots> \<le> (L + norm (f 0)) * (1 + norm x)"
+      using L0 by (simp add: algebra_simps)
+    finally show ?thesis .
+  qed
+  have gc: "(\<Sum>i\<in>UNIV. (norm (\<sigma> i x))^2) \<le> ?K\<sigma>^2 * (1 + norm x)^2" for x
+  proof -
+    have "(\<Sum>i\<in>UNIV. (norm (\<sigma> i x))^2) \<le>
+        (\<Sum>i\<in>UNIV. (?Kc i * (1 + norm x))^2)"
+      by (intro sum_mono power_mono norm_ge_zero growth[OF s])
+    also have "\<dots> = (\<Sum>i\<in>UNIV. (?Kc i)^2) * (1 + norm x)^2"
+      by (simp add: power_mult_distrib sum_distrib_right)
+    also have "\<dots> = ?K\<sigma>^2 * (1 + norm x)^2"
+      by (simp add: real_sqrt_pow2 sum_nonneg)
+    finally show ?thesis .
+  qed
+  have bor1: "\<And>x. (\<lambda>t::real. b x) \<in> borel_measurable borel" by simp
+  have bor2: "\<And>i x. (\<lambda>t::real. \<sigma> i x) \<in> borel_measurable borel" by simp
+  have lipb: "\<And>t x y. 0 \<le> t \<Longrightarrow> norm (b x - b y) \<le> L * norm (x - y)"
+    by (rule lip[OF b])
+  have lips: "\<And>i t x y. 0 \<le> t \<Longrightarrow> norm (\<sigma> i x - \<sigma> i y) \<le> L * norm (x - y)"
+    by (rule lip[OF s])
+  have grb: "\<And>t x. 0 \<le> t \<Longrightarrow> norm (b x) \<le> ?Kb * (1 + norm x)"
+    by (rule growth[OF b])
+  have grc: "\<And>t x. 0 \<le> t \<Longrightarrow>
+      (\<Sum>i\<in>UNIV. (norm (\<sigma> i x))^2) \<le> ?K\<sigma>^2 * (1 + norm x)^2"
+    by (rule gc)
+  have c1: "0 \<le> ?Kb" using L0 by simp
+  have c2: "0 \<le> ?K\<sigma>" by (rule real_sqrt_ge_zero) (intro sum_nonneg, simp)
+  show ?thesis
+    by (rule brownian_multi_picard_md_on_nonnegative[where b="\<lambda>_. b"
+          and \<sigma>="\<lambda>i _. \<sigma> i" and Lb=L and Kb="?Kb" and K\<sigma>="?K\<sigma>"
+          and Lc="\<lambda>_. L", OF T init bor1 bor2 lipb lips grb grc L0 c1 c2 L0])
+qed
+
 end
+
+lemma (in brownian_multi_picard_md) multi_column_nn_integral_finite:
+  assumes Y: "Y \<in> ito_S2v_space T" and c: "c \<in> Basis"
+  shows "(\<integral>\<^sup>+s. (\<integral>\<^sup>+w.
+    ennreal ((\<sigma> i s (Y s w) \<bullet> c)^2) \<partial>M)
+    \<partial>restrict_space lborel {0<..T}) < \<infinity>"
+proof -
+  let ?H = "\<lambda>s w. \<sigma> i s (Y s w) \<bullet> c"
+  let ?g = "\<lambda>w. K\<sigma> * (1 + ito_S2v_sup T Y w)"
+  have eq: "AE w in M. \<forall>s\<in>{0..T}. ?H s w = \<sigma> i s (Y s w) \<bullet> c" by simp
+  have bd: "AE w in M. \<forall>s\<in>{0..T}. \<bar>?H s w\<bar> \<le> ?g w"
+    by (rule multi_input_bound[OF Y eq constants_nonnegative(3)
+          multi_column_coordinate_growth[OF _ c]])
+  have gi: "integrable M (\<lambda>w. (?g w)^2)"
+    using multi_growth_dominator[OF Y, of "K\<sigma>"] by (simp add: ito_L2_space_iff)
+  let ?C = "\<integral>\<^sup>+w. ennreal ((?g w)^2) \<partial>M"
+  have fin: "?C < \<infinity>" using nn_integral_eq_integral[OF gi] by simp
+  have "(\<integral>\<^sup>+s. (\<integral>\<^sup>+w. ennreal ((?H s w)^2) \<partial>M)
+      \<partial>restrict_space lborel {0<..T}) \<le>
+      (\<integral>\<^sup>+s. ?C \<partial>restrict_space lborel {0<..T})"
+  proof (rule nn_integral_mono)
+    fix s assume "s \<in> space (restrict_space lborel {0<..T})"
+    then have s: "s \<in> {0..T}" by (auto simp: space_restrict_space)
+    show "(\<integral>\<^sup>+w. ennreal ((?H s w)^2) \<partial>M) \<le> ?C"
+    proof (rule nn_integral_mono_AE)
+      show "AE w in M. ennreal ((?H s w)^2) \<le> ennreal ((?g w)^2)"
+        using bd
+      proof eventually_elim
+        fix w assume "\<forall>s\<in>{0..T}. \<bar>?H s w\<bar> \<le> ?g w"
+        then have "\<bar>?H s w\<bar> \<le> ?g w" using s by blast
+        then have "(?H s w)^2 \<le> (?g w)^2"
+          by (metis abs_ge_zero abs_le_square_iff abs_of_nonneg order_trans)
+        then show "ennreal ((?H s w)^2) \<le> ennreal ((?g w)^2)"
+          by (rule ennreal_leI)
+      qed
+    qed
+  qed
+  also have "\<dots> = ?C * ennreal T"
+    using horizon_nonnegative
+    by (simp add: nn_integral_const emeasure_restrict_space space_restrict_space)
+  also have "\<dots> < \<infinity>" using fin by (simp add: ennreal_mult_less_top)
+  finally show ?thesis .
+qed
 
 end

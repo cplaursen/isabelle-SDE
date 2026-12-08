@@ -2352,46 +2352,16 @@ lemma multi_lipschitz_solution:
       ito_strong_solution_md M F X (\<lambda>_ t _. t) \<xi> (\<lambda>_. b) (\<lambda>i _. \<sigma> i) Z \<Longrightarrow>
       AE w in M. \<forall>t\<ge>0. Y t w = Z t w"
 proof -
-  have L0: "0 \<le> L" using b by (rule lipschitz_on_nonneg)
-  let ?Kb = "L + norm (b 0)"
-  let ?Kc = "\<lambda>i. L + norm (\<sigma> i 0)"
-  let ?K\<sigma> = "sqrt (\<Sum>i\<in>UNIV. (?Kc i)^2)"
-  have lip: "norm (f x - f y) \<le> L * norm (x - y)" if "L-lipschitz_on UNIV f" for f :: "'v \<Rightarrow> 'v" and x y
-    using lipschitz_onD[OF that, of x y] by (simp add: dist_norm)
-  have growth: "norm (f x) \<le> (L + norm (f 0)) * (1 + norm x)" if f: "L-lipschitz_on UNIV f" for f :: "'v \<Rightarrow> 'v" and x
-  proof -
-    have "norm (f x) \<le> norm (f 0) + L * norm x"
-      using lip[OF f, of x 0] norm_triangle_ineq2[of "f x" "f 0"] by simp
-    also have "\<dots> \<le> (L + norm (f 0)) * (1 + norm x)"
-      using L0 by (simp add: algebra_simps)
-    finally show ?thesis .
-  qed
-  have gc: "(\<Sum>i\<in>UNIV. (norm (\<sigma> i x))^2) \<le> ?K\<sigma>^2 * (1 + norm x)^2" for x
-  proof -
-    have "(\<Sum>i\<in>UNIV. (norm (\<sigma> i x))^2) \<le> (\<Sum>i\<in>UNIV. (?Kc i * (1 + norm x))^2)"
-      by (intro sum_mono power_mono norm_ge_zero growth[OF s]) 
-    also have "\<dots> = (\<Sum>i\<in>UNIV. (?Kc i)^2) * (1 + norm x)^2"
-      by (simp add: power_mult_distrib sum_distrib_right)
-    also have "\<dots> = ?K\<sigma>^2 * (1 + norm x)^2"
-      by (simp add: real_sqrt_pow2 sum_nonneg)
-    finally show ?thesis .
-  qed
-  have bor1: "\<And>x. (\<lambda>t::real. b x) \<in> borel_measurable borel" by simp
-  have bor2: "\<And>i x. (\<lambda>t::real. \<sigma> i x) \<in> borel_measurable borel" by simp
-  have lipb: "\<And>t x y. 0 \<le> t \<Longrightarrow> norm (b x - b y) \<le> L * norm (x - y)" by (rule lip[OF b])
-  have lips: "\<And>i t x y. 0 \<le> t \<Longrightarrow> norm (\<sigma> i x - \<sigma> i y) \<le> L * norm (x - y)" by (rule lip[OF s])
-  have grb: "\<And>t x. 0 \<le> t \<Longrightarrow> norm (b x) \<le> ?Kb * (1 + norm x)" by (rule growth[OF b])
-  have grc: "\<And>t x. 0 \<le> t \<Longrightarrow> (\<Sum>i\<in>UNIV. (norm (\<sigma> i x))^2) \<le> ?K\<sigma>^2 * (1 + norm x)^2" by (rule gc)
-  have c1: "0 \<le> ?Kb" using L0 by simp
-  have c2: "0 \<le> ?K\<sigma>" by (rule real_sqrt_ge_zero) (intro sum_nonneg, simp)
+  have pic: "brownian_multi_picard_md M F W (real n) \<xi>
+    (\<lambda>_. b) (\<lambda>i _. \<sigma> i) L (L + norm (b 0))
+    (sqrt (\<Sum>i\<in>UNIV. (L + norm (\<sigma> i 0))^2)) (\<lambda>_. L)" for n :: nat
+    by (rule brownian_multi_picard_md_lipschitz[OF _ \<xi> b s]) simp
   show "\<exists>Y. ito_strong_solution_md M F X (\<lambda>_ t _. t) \<xi> (\<lambda>_. b) (\<lambda>i _. \<sigma> i) Y"
-    by (rule brownian_multi_strong_solution_md_exists_unique(1)[where b="\<lambda>_. b" and \<sigma>="\<lambda>i _. \<sigma> i" and Lb=L
-          and Kb="?Kb" and K\<sigma>="?K\<sigma>" and Lc="\<lambda>_. L", OF \<xi> bor1 bor2 lipb lips grb grc L0 c1 c2 L0])
+    by (rule brownian_multi_strong_solution_md_exists[OF pic]) blast
   show "AE w in M. \<forall>t\<ge>0. Y t w = Z t w"
     if "ito_strong_solution_md M F X (\<lambda>_ t _. t) \<xi> (\<lambda>_. b) (\<lambda>i _. \<sigma> i) Y"
       "ito_strong_solution_md M F X (\<lambda>_ t _. t) \<xi> (\<lambda>_. b) (\<lambda>i _. \<sigma> i) Z"
-    by (rule brownian_multi_strong_solution_md_exists_unique(2)[where b="\<lambda>_. b" and \<sigma>="\<lambda>i _. \<sigma> i" and Lb=L
-          and Kb="?Kb" and K\<sigma>="?K\<sigma>" and Lc="\<lambda>_. L", OF \<xi> bor1 bor2 lipb lips grb grc L0 c1 c2 L0 that])
+    by (rule brownian_multi_strong_solution_md_unique[OF pic that])
 qed
 
 text \<open>Continuous versions of the strong solutions of globally Lipschitz equations on the
