@@ -1598,4 +1598,285 @@ qed
 
 end
 
+lemma (in brownian_multi_picard_md) brownian_multi_picard_md_iterates_domination:
+  fixes it :: "nat \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v"
+  assumes Z: "ito_strong_solution_md_on M F X (\<lambda>_ t _. t) T \<xi> b \<sigma> Z"
+    and S: "\<And>n. it n \<in> ito_S2v_space T"
+    and next_rep: "\<And>n. \<exists>U. brownian_multi_picard_md_rep (it n) U \<and>
+      (AE w in M. \<forall>t\<in>{0..T}. it (Suc n) t w = U t w)"
+  obtains D :: "nat \<Rightarrow> 'a \<Rightarrow> ennreal" where
+    "\<And>n. D n \<in> borel_measurable M"
+    "\<And>n. AE w in M. \<forall>t\<in>{0..T}. ennreal (norm (it n t w - Z t w)) \<le> D n w"
+    "(\<lambda>n. \<integral>\<^sup>+w. D n w \<partial>M) \<longlonglongrightarrow> 0"
+proof -
+  note T0 = horizon_nonnegative
+  have TT: "T \<in> {0..T}" using T0 by simp
+  have ZS: "Z \<in> ito_S2v_space T"
+    by (rule brownian_multi_strong_solution_md_on_imp_S2[OF Z])
+  obtain V where V: "brownian_multi_picard_md_rep Z V"
+    by (rule brownian_multi_picard_md_rep_exists[OF ZS])
+  have VZ: "AE w in M. \<forall>t\<in>{0..T}. V t w = Z t w"
+    using brownian_multi_picard_md_fixed_iff[OF ZS V] Z by blast
+  have VS: "V \<in> ito_S2v_space T"
+    by (rule brownian_multi_picard_md_rep_S2[OF ZS V])
+  let ?d = "\<lambda>n t w. it n t w - Z t w"
+  let ?m = "\<lambda>n u. ito_S2v_moment M u (?d n)"
+  let ?C = "2 * (T * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2))"
+  have sum0: "0 \<le> (\<Sum>i\<in>UNIV. (Lc i)^2)"
+    by (rule sum_nonneg) simp
+  have C0: "0 \<le> ?C" using T0 sum0
+    by (intro mult_nonneg_nonneg) (auto simp: zero_le_power2)
+  have dS: "?d n \<in> ito_S2v_space T" for n
+    by (rule ito_S2v_diff[OF T0 S ZS])
+  have rec: "?m (Suc n) u \<le> ?C * (LINT s:{0..u}|lborel. ?m n s)"
+    if u: "u \<in> {0..T}" for n u
+  proof -
+    obtain U where U: "brownian_multi_picard_md_rep (it n) U"
+      and iU: "AE w in M. \<forall>t\<in>{0..T}. it (Suc n) t w = U t w"
+      using next_rep[of n] by blast
+    have US: "U \<in> ito_S2v_space T"
+      by (rule brownian_multi_picard_md_rep_S2[OF S U])
+    have eq: "AE w in M. \<forall>t\<in>{0..u}. ?d (Suc n) t w = U t w - V t w"
+      using iU VZ by eventually_elim (use u in auto)
+    have nn: "0 \<le> (LINT s:{0..u}|lborel. ?m n s)"
+      unfolding set_lebesgue_integral_def
+      by (rule Bochner_Integration.integral_nonneg) (simp add: indicator_def)
+    have "?m (Suc n) u = ito_S2v_moment M u (\<lambda>t w. U t w - V t w)"
+      by (rule ito_S2v_moment_cong_AE[OF dS ito_S2v_diff[OF T0 US VS] u eq])
+    also have "\<dots> \<le> 2 * (u * Lb^2 + 4 * (\<Sum>i\<in>UNIV. (Lc i)^2)) *
+        (LINT s:{0..u}|lborel. ?m n s)"
+      by (rule brownian_multi_picard_md_rep_diff_prefix_volterra(2)[OF S ZS U V u])
+    also have "\<dots> \<le> ?C * (LINT s:{0..u}|lborel. ?m n s)"
+      by (intro mult_right_mono[OF _ nn] mult_left_mono add_right_mono mult_right_mono)
+        (use u in auto)
+    finally show ?thesis .
+  qed
+  have mi: "set_integrable lborel {0..u} (?m n)" if "u \<in> {0..T}" for n u
+    by (rule ito_S2v_moment_integrable[OF dS that])
+  have m0: "?m 0 u \<le> ?m 0 T" if "u \<in> {0..T}" for u
+    by (rule ito_S2v_moment_mono[OF dS that TT]) (use that in simp)
+  have mb: "?m n T \<le> ?m 0 T * (?C * T)^n / fact n" for n
+    by (rule ito_volterra_iterate[where f="?m", OF C0 mi m0 rec TT])
+  let ?s = "\<lambda>n. ito_S2v_sup T (?d n)"
+  let ?e = "\<lambda>n. \<integral>w. ?s n w \<partial>M"
+  let ?D = "\<lambda>n w. ennreal (?s n w)"
+  have sL: "?s n \<in> ito_L2_space M" for n
+    by (rule ito_S2v_sup_L2[OF dS])
+  have Dm: "?D n \<in> borel_measurable M" for n
+    using sL[of n] by (simp add: ito_L2_space_iff)
+  have Db: "AE w in M. \<forall>t\<in>{0..T}. ennreal (norm (?d n t w)) \<le> ?D n w" for n
+    using ito_S2v_value_le[OF dS[of n] TT]
+    by eventually_elim (auto intro!: ennreal_leI)
+  have ie: "(\<integral>\<^sup>+w. ?D n w \<partial>M) = ennreal (?e n)" for n
+    by (rule nn_integral_eq_integral)
+      (use sL[of n] in \<open>auto simp: ito_L2_space_iff intro: square_integrable_imp_integrable\<close>)
+  let ?b = "\<lambda>n. ((?C * T)^n / fact n) * ?m 0 T"
+  have eb: "?e n \<le> sqrt (?b n)" for n
+  proof -
+    have "(?e n)^2 \<le> ?m n T"
+      using expectation_abs_square_le[OF sL[of n]]
+      by (simp add: ito_S2v_moment_sup[OF dS TT])
+    also have "\<dots> \<le> ?b n"
+      using mb[of n] by (simp add: divide_inverse mult_ac)
+    finally show ?thesis by (rule real_le_rsqrt)
+  qed
+  have "(\<lambda>n. sqrt (?b n)) \<longlonglongrightarrow> sqrt (0 * ?m 0 T)"
+    by (intro tendsto_real_sqrt tendsto_mult power_div_fact_tendsto_zero tendsto_const)
+  then have blim: "(\<lambda>n. sqrt (?b n)) \<longlonglongrightarrow> 0" by simp
+  have elim: "?e \<longlonglongrightarrow> 0"
+  proof (rule tendsto_sandwich[OF _ _ tendsto_const blim])
+    show "\<forall>\<^sub>F n in sequentially. 0 \<le> ?e n"
+      by (intro always_eventually) simp
+    show "\<forall>\<^sub>F n in sequentially. ?e n \<le> sqrt (?b n)"
+      by (intro always_eventually allI) (rule eb)
+  qed
+  have Dlim: "(\<lambda>n. \<integral>\<^sup>+w. ?D n w \<partial>M) \<longlonglongrightarrow> 0"
+    unfolding ie using tendsto_ennrealI[OF elim] by simp
+  show thesis using Dm Db Dlim by (rule that[of ?D])
+qed
+
+context relative_multi_brownian
+begin
+
+theorem ito_lipschitz_solution_param_multi_md:
+  fixes P :: "'p measure" and b :: "'p \<Rightarrow> 'v::euclidean_space \<Rightarrow> 'v"
+    and \<sigma> :: "'p \<Rightarrow> 'i \<Rightarrow> 'v \<Rightarrow> 'v"
+    and \<xi> :: "'p \<Rightarrow> 'a \<Rightarrow> 'v"
+  assumes lip: "\<And>p. p \<in> space P \<Longrightarrow>
+      (L p)-lipschitz_on UNIV (b p) \<and> (\<forall>i. (L p)-lipschitz_on UNIV (\<sigma> p i))"
+    and bm: "(\<lambda>(p, x). b p x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    and sm: "\<And>i. (\<lambda>(p, x). \<sigma> p i x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    and xm: "(\<lambda>(p, w). \<xi> p w) \<in> borel_measurable (P \<Otimes>\<^sub>M ito_augment M F 0)"
+    and x2: "\<And>p. p \<in> space P \<Longrightarrow> integrable M (\<lambda>w. (norm (\<xi> p w))\<^sup>2)"
+  obtains Y where "multi_param_progressive P Y"
+    "\<And>p. p \<in> space P \<Longrightarrow> AE w in M. continuous_on {0..} (\<lambda>t. Y p t w)"
+    "\<And>p. p \<in> space P \<Longrightarrow>
+      ito_strong_solution_md M (ito_augment M F) X (\<lambda>_ t _. t)
+        (\<xi> p) (\<lambda>_. b p) (\<lambda>i _. \<sigma> p i) (Y p)"
+    "\<And>p w. p \<in> space P \<Longrightarrow> Y p 0 w = \<xi> p w"
+proof -
+  let ?A = "ito_augment M F"
+  let ?i = "undefined::'i"
+  interpret B: relative_brownian_motion "W ?i" F by (rule component)
+  note src = source[of ?i]
+  interpret A: relative_multi_brownian M ?A W
+    by (rule relative_multi_brownian_ito_augment) unfold_locales
+  have xA: "\<xi> p \<in> borel_measurable (?A 0)" if "p \<in> space P" for p
+    using measurable_Pair2[OF xm that] by simp
+  have bl: "(L p)-lipschitz_on UNIV (b p)" if "p \<in> space P" for p
+    using lip[OF that] by blast
+  have sl: "(L p)-lipschitz_on UNIV (\<sigma> p i)" if "p \<in> space P" for p i
+    using lip[OF that] by blast
+  let ?ref = "\<lambda>p Z. ito_strong_solution_md M ?A X (\<lambda>_ t _. t)
+        (\<xi> p) (\<lambda>_. b p) (\<lambda>i _. \<sigma> p i) Z \<and>
+      (\<forall>w. continuous_on {0..} (\<lambda>t. Z t w))"
+  have "\<forall>p\<in>space P. \<exists>Z. ?ref p Z"
+  proof
+    fix p assume p: "p \<in> space P"
+    show "\<exists>Z. ?ref p Z"
+      by (rule brownian_multi_md_lipschitz_solution_continuous[
+            where \<sigma>="\<sigma> p", OF xA[OF p] x2[OF p] bl[OF p] sl[OF p]]) blast+
+  qed
+  from bchoice[OF this] obtain Z where ref: "\<forall>p\<in>space P. ?ref p (Z p)" by blast
+  have Zsol: "ito_strong_solution_md M ?A X (\<lambda>_ t _. t)
+        (\<xi> p) (\<lambda>_. b p) (\<lambda>i _. \<sigma> p i) (Z p)"
+    and Zc: "continuous_on {0..} (\<lambda>t. Z p t w)"
+    if "p \<in> space P" for p w
+    using ref that by blast+
+
+  obtain it where itP: "\<And>n. multi_param_progressive P (it n)"
+    and itS: "\<And>n p T. p \<in> space P \<Longrightarrow> 0 \<le> T \<Longrightarrow>
+      it n p \<in> A.ito_S2v_space T"
+    and it0: "\<And>n p w. p \<in> space P \<Longrightarrow> it n p 0 w = \<xi> p w"
+    and itrep: "\<And>n p T. p \<in> space P \<Longrightarrow> 0 \<le> T \<Longrightarrow>
+      \<exists>U. brownian_multi_picard_md.brownian_multi_picard_md_rep M ?A W T
+        (\<xi> p) (\<lambda>_. b p) (\<lambda>i _. \<sigma> p i) (it n p) U \<and>
+        (AE w in M. \<forall>t\<in>{0..T}. it (Suc n) p t w = U t w)"
+    by (rule ito_param_picard_iterates_multi_md[OF lip bm sm xm x2]) auto
+  have conv: "\<exists>D :: nat \<Rightarrow> 'a \<Rightarrow> ennreal.
+      (\<forall>n. D n \<in> borel_measurable M) \<and>
+      (\<forall>n. AE w in M. \<forall>t\<in>{0..T}. ennreal (norm (it n p t w - Z p t w)) \<le> D n w) \<and>
+      (\<lambda>n. \<integral>\<^sup>+w. D n w \<partial>M) \<longlonglongrightarrow> 0"
+    if p: "p \<in> space P" and T: "0 \<le> T" for p T
+  proof -
+    interpret pc: brownian_multi_picard_md M ?A W T "\<xi> p"
+      "\<lambda>_. b p" "\<lambda>i _. \<sigma> p i" "L p" "L p + norm (b p 0)"
+      "sqrt (\<Sum>i\<in>UNIV. (L p + norm (\<sigma> p i 0))^2)" "\<lambda>_. L p"
+      by (rule A.brownian_multi_picard_md_lipschitz[OF T xA[OF p] x2[OF p] bl[OF p] sl[OF p]])
+    have solon: "ito_strong_solution_md_on M ?A X (\<lambda>_ t _. t) T
+        (\<xi> p) (\<lambda>_. b p) (\<lambda>i _. \<sigma> p i) (Z p)"
+      by (rule ito_strong_solution_mdD[OF Zsol[OF p] T])
+    show ?thesis
+      by (rule pc.brownian_multi_picard_md_iterates_domination[OF solon, where it="\<lambda>n. it n p"])
+         (use itS[OF p T] itrep[OF p T] in \<open>blast+\<close>)
+  qed
+  let ?good = "\<lambda>c J. multi_param_progressive P J \<and>
+      (\<forall>p\<in>space P. AE w in M. continuous_on {0..} (\<lambda>t. J p t w)) \<and>
+      (\<forall>p T t. p \<in> space P \<longrightarrow> t \<in> {0..T} \<longrightarrow>
+        (AE w in M. J p t w = Z p t w \<bullet> c)) \<and>
+      (\<forall>p w. p \<in> space P \<longrightarrow> J p 0 w = \<xi> p w \<bullet> c)"
+  have lim: "\<exists>J. ?good c J" if c: "c \<in> Basis" for c
+  proof -
+    have itm: "\<And>n t. 0 \<le> t \<Longrightarrow> (\<lambda>(p, s, w). it n p s w \<bullet> c) \<in>
+        borel_measurable (P \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t)"
+    proof -
+      fix n :: nat and t :: real assume t: "0 \<le> t"
+      have "multi_param_progressive P (\<lambda>p s w. it n p s w \<bullet> c)"
+        by (rule B.ito_param_progressive_inner[OF itP])
+      then show "(\<lambda>(p, s, w). it n p s w \<bullet> c) \<in>
+          borel_measurable (P \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t)"
+        using t unfolding B.ito_param_progressive_def src by blast
+    qed
+    have itc: "AE w in M. continuous_on {0..} (\<lambda>t. it n p t w \<bullet> c)"
+      if p: "p \<in> space P" for n p
+    proof -
+      have "AE w in M. continuous_on {0..} (\<lambda>t. it n p t w)"
+        by (rule B.ito_param_S2v_continuous[unfolded src]) (rule itS[OF p])
+      then show ?thesis by eventually_elim (intro continuous_intros)
+    qed
+    have convc: "\<exists>D :: nat \<Rightarrow> 'a \<Rightarrow> ennreal.
+        (\<forall>n. D n \<in> borel_measurable M) \<and>
+        (\<forall>n. AE w in M. \<forall>t\<in>{0..T}.
+          ennreal \<bar>it n p t w \<bullet> c - Z p t w \<bullet> c\<bar> \<le> D n w) \<and>
+        (\<lambda>n. \<integral>\<^sup>+w. D n w \<partial>M) \<longlonglongrightarrow> 0"
+      if p: "p \<in> space P" and T: "0 \<le> T" for p T
+    proof -
+      obtain D where Dm: "\<forall>n. D n \<in> borel_measurable M"
+        and Db: "\<forall>n. AE w in M. \<forall>t\<in>{0..T}. ennreal (norm (it n p t w - Z p t w)) \<le> D n w"
+        and Dl: "(\<lambda>n. \<integral>\<^sup>+w. D n w \<partial>M) \<longlonglongrightarrow> 0"
+        using conv[OF p T] by blast
+      have cn: "\<bar>it n p t w \<bullet> c - Z p t w \<bullet> c\<bar> \<le> norm (it n p t w - Z p t w)"
+        for n t w
+        using Basis_le_norm[OF c, of "it n p t w - Z p t w"] by (simp add: inner_diff_left)
+      have "AE w in M. \<forall>t\<in>{0..T}. ennreal \<bar>it n p t w \<bullet> c - Z p t w \<bullet> c\<bar> \<le> D n w"
+        for n
+        using Db[rule_format, of n] by eventually_elim (meson cn ennreal_leI order_trans)
+      then show ?thesis using Dm Dl by blast
+    qed
+    obtain J where Jm: "\<And>t. 0 \<le> t \<Longrightarrow> (\<lambda>(p, s, w). J p s w) \<in>
+        borel_measurable (P \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t)"
+      and Jc: "\<And>p. p \<in> space P \<Longrightarrow> AE w in M. continuous_on {0..} (\<lambda>t. J p t w)"
+      and Je: "\<And>p T t. p \<in> space P \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+        AE w in M. J p t w = Z p t w \<bullet> c"
+      and Ja: "\<And>p s w x. (\<And>n. it n p s w \<bullet> c = x) \<Longrightarrow> J p s w = x"
+      by (rule param_limit_version[where G="?A"
+            and Z="\<lambda>n p t w. it n p t w \<bullet> c" and I="\<lambda>p T t w. Z p t w \<bullet> c",
+            OF A.subalgebra_F itm itc convc]) blast+
+    have Jp: "multi_param_progressive P J"
+      unfolding B.ito_param_progressive_def src using Jm by blast
+    have J0: "J p 0 w = \<xi> p w \<bullet> c" if "p \<in> space P" for p w
+      by (rule Ja) (simp only: it0[OF that])
+    show ?thesis using Jp Jc Je J0 by blast
+  qed
+  have "\<forall>c\<in>Basis. \<exists>J. ?good c J" using lim by blast
+  from bchoice[OF this] obtain J where Js: "\<forall>c\<in>Basis. ?good c (J c)" by blast
+  define Y where "Y p t w = (\<Sum>c\<in>Basis. J c p t w *\<^sub>R c)" for p t w
+  have Yp: "multi_param_progressive P Y"
+    unfolding Y_def by (rule B.ito_param_progressive_Basis) (use Js in blast)
+  have Yc: "AE w in M. continuous_on {0..} (\<lambda>t. Y p t w)" if p: "p \<in> space P" for p
+  proof -
+    have "AE w in M. \<forall>c\<in>Basis. continuous_on {0..} (\<lambda>t. J c p t w)"
+      by (rule AE_finite_allI[OF finite_Basis]) (use Js p in blast)
+    then show ?thesis unfolding Y_def by eventually_elim (intro continuous_intros, blast)
+  qed
+  have YZ: "AE w in M. Y p t w = Z p t w" if p: "p \<in> space P" and t: "0 \<le> t" for p t
+  proof -
+    have "AE w in M. \<forall>c\<in>Basis. J c p t w = Z p t w \<bullet> c"
+      by (rule AE_finite_allI[OF finite_Basis]) (use Js p t in \<open>meson atLeastAtMost_iff order_refl\<close>)
+    then show ?thesis by eventually_elim (simp add: Y_def euclidean_representation)
+  qed
+  show thesis
+  proof (rule that[OF Yp Yc])
+    fix p assume p: "p \<in> space P"
+    have "AE w in M. \<forall>q\<in>{0..} \<inter> \<rat>. Y p q w = Z p q w"
+      by (rule AE_ball_countable[THEN iffD2]) (auto intro: YZ[OF p] simp: countable_rat)
+    then have eq: "AE w in M. \<forall>t\<ge>0. Z p t w = Y p t w"
+      using Yc[OF p]
+    proof eventually_elim
+      fix w assume e: "\<forall>q\<in>{0..} \<inter> \<rat>. Y p q w = Z p q w"
+        and yc: "continuous_on {0..} (\<lambda>t. Y p t w)"
+      show "\<forall>t\<ge>0. Z p t w = Y p t w"
+      proof (intro allI impI)
+        fix t :: real assume t: "0 \<le> t"
+        have "Y p t w = Z p t w"
+          by (rule B.ito_eq_on_rat_vec[where T=t, OF continuous_on_subset[OF yc]
+                continuous_on_subset[OF Zc[OF p]]]) (use e t in auto)
+        then show "Z p t w = Y p t w" by simp
+      qed
+    qed
+    have ad: "adapted ?A (Y p) borel"
+      by (rule B.ito_param_progressive_section(2)[unfolded src, OF Yp p])
+    show "ito_strong_solution_md M ?A X (\<lambda>_ t _. t)
+          (\<xi> p) (\<lambda>_. b p) (\<lambda>i _. \<sigma> p i) (Y p)"
+      by (rule ito_strong_solution_md_AE_cong[OF Zsol[OF p] ad eq])
+  next
+    fix p w assume p: "p \<in> space P"
+    have "J c p 0 w = \<xi> p w \<bullet> c" if "c \<in> Basis" for c
+      using Js p that by blast
+    then show "Y p 0 w = \<xi> p w" by (simp add: Y_def euclidean_representation)
+  qed
+qed
+
+end
+
 end

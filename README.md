@@ -176,12 +176,17 @@ thys/
   Ito_Local_Lipschitz_SDE_Vector.thy # vector locally Lipschitz SDEs (one driver): stopped-difference agreement, agree-until-exit, coordinatewise McShane cut-off, ito_lsde_solution_md existence/uniqueness, ito_lsde_props_md; scalar = 1-d vector equation
   Ito_Dynkin_Vector.thy       # vector C² calculus (sums, products, compositions, bumps, compactly supported extensions), Itô formula along vector strong solutions, locale ito_lsde_process_md (a sublocale of ito_lsde_paths), vector Dynkin martingale, supermartingale and Ville inequalities
   Ito_Vector_Filtration_Transfer.thy # transfer vector strong and local solutions to a larger Brownian filtration; scalar-driver natural-filtration corollary
-  Ito_Param_Flow_Vector.thy   # jointly progressive Euclidean local flows with jointly stopping lifetimes (one Brownian driver)
+  Ito_Param_Flow_Vector.thy   # jointly progressive Lipschitz solutions for several drivers; local flows with jointly stopping lifetimes for one driver
 scripts/build.sh
 ```
 
+`ito_lipschitz_solution_param_multi_md` gives one jointly progressive solution
+family for several Brownian drivers and jointly measurable globally Lipschitz
+coefficients. Each parameter has almost surely continuous solution paths, and
+its time-zero value is pointwise the initial value.
+
 `ito_lsde_param_flow_md_exists_natural` selects one total pair (flow and
-lifetime) with both natural joint measurability and the ambient solution
+lifetime) for one driver with both natural joint measurability and the ambient solution
 contract. For each fixed admissible start, `ito_lsde_param_flow_md_good_AE`
 identifies the pair with a local solution almost surely. The exceptional set
 may depend on the start; continuity in the initial value is not asserted.
