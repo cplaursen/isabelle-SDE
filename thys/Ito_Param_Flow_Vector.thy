@@ -1879,4 +1879,195 @@ qed
 
 end
 
+context relative_brownian_motion
+begin
+
+lemma ito_lsde_param_multi_cutoffs_md:
+  fixes G :: "'p \<Rightarrow> 'v::euclidean_space set"
+    and b :: "'p \<Rightarrow> 'v \<Rightarrow> 'v"
+    and \<sigma> :: "'p \<Rightarrow> 'i::finite \<Rightarrow> 'v \<Rightarrow> 'v"
+  assumes coeffs: "\<And>i. ito_lsde_param_coeffs P G b (\<lambda>p. \<sigma> p i)"
+  obtains bh sh L where
+    "\<And>n. (\<lambda>(p, x). bh n p x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    "\<And>n i. (\<lambda>(p, x). sh n p i x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    "\<And>n p. p \<in> space P \<Longrightarrow>
+      (L n p)-lipschitz_on UNIV (bh n p) \<and>
+      (\<forall>i. (L n p)-lipschitz_on UNIV (sh n p i))"
+    "\<And>n p x. p \<in> space P \<Longrightarrow> x \<in> ito_lsde_exhaust (G p) n \<Longrightarrow>
+      bh n p x = b p x \<and> (\<forall>i. sh n p i x = \<sigma> p i x)"
+proof -
+  let ?i = "undefined::'i"
+  let ?PB = "P \<Otimes>\<^sub>M (borel :: 'v measure)"
+  let ?Gs = "{(p, x). p \<in> space P \<and> x \<in> G p}"
+  let ?Q = "restrict_space ?PB ?Gs"
+  let ?U = "\<lambda>n p. ito_lsde_exhaust (G p) n"
+  have op: "\<And>p. p \<in> space P \<Longrightarrow> open (G p)"
+    and Gm: "?Gs \<in> sets ?PB"
+    and bm: "(\<lambda>(p, x). b p x) \<in> borel_measurable ?Q"
+    using coeffs unfolding ito_lsde_param_coeffs_def by blast+
+  have lc: "\<And>p i. p \<in> space P \<Longrightarrow> ito_lsde_coeffs (G p) (b p) (\<sigma> p i)"
+    and sm: "\<And>i. (\<lambda>(p, x). \<sigma> p i x) \<in> borel_measurable ?Q"
+    using coeffs unfolding ito_lsde_param_coeffs_def by blast+
+  have GPB: "?Gs \<inter> space ?PB \<in> sets ?PB"
+    using Gm by (simp add: Int_absorb2 sets.sets_into_space)
+  have zero_m: "(\<lambda>(p, x). if x \<in> G p then f p x else 0) \<in> borel_measurable ?PB"
+    if fm: "(\<lambda>(p, x). f p x) \<in> borel_measurable ?Q"
+    for f :: "'p \<Rightarrow> 'v \<Rightarrow> 'v"
+  proof -
+    have "(\<lambda>z. indicator ?Gs z *\<^sub>R (\<lambda>(p, x). f p x) z) \<in> borel_measurable ?PB"
+      using fm borel_measurable_restrict_space_iff[OF GPB] by blast
+    then show ?thesis
+      by (rule measurable_cong[THEN iffD1, rotated])
+        (auto simp: space_pair_measure indicator_def split: if_split_asm)
+  qed
+  let ?b0 = "\<lambda>p x. if x \<in> G p then b p x else 0"
+  let ?s0 = "\<lambda>p i x. if x \<in> G p then \<sigma> p i x else 0"
+  have b0m: "(\<lambda>(p, x). ?b0 p x) \<in> borel_measurable ?PB"
+    by (rule zero_m[OF bm])
+  have s0m: "(\<lambda>(p, x). ?s0 p i x) \<in> borel_measurable ?PB" for i
+    by (rule zero_m[OF sm])
+  let ?B = "\<lambda>n p i. ito_lsde_param_cut_md (?U n p) (?b0 p) (?s0 p i) (?b0 p)"
+  let ?S = "\<lambda>n p i. ito_lsde_param_cut_md (?U n p) (?b0 p) (?s0 p i) (?s0 p i)"
+  let ?L0 = "\<lambda>n p i. ito_lsde_param_const_md (?U n p) (?b0 p) (?s0 p i)"
+  let ?C = "\<lambda>n p i. real DIM('v) * ?L0 n p i"
+  have cut:
+    "(?L0 n p i)-lipschitz_on (param_dense \<inter> ?U n p) (?b0 p)"
+    "(?L0 n p i)-lipschitz_on (param_dense \<inter> ?U n p) (?s0 p i)"
+    "(?C n p i)-lipschitz_on UNIV (?B n p i)"
+    "(?C n p i)-lipschitz_on UNIV (?S n p i)"
+    "\<And>x. x \<in> ?U n p \<Longrightarrow> ?B n p i x = b p x"
+    "\<And>x. x \<in> ?U n p \<Longrightarrow> ?S n p i x = \<sigma> p i x"
+    if p: "p \<in> space P" for n p i
+  proof -
+    have cc: "compact (closure (?U n p))" "closure (?U n p) \<subseteq> G p"
+      using ito_lsde_exhaust_closure_subset[OF op[OF p]] by blast+
+    obtain K where K: "K-lipschitz_on (closure (?U n p)) (b p)"
+      "K-lipschitz_on (closure (?U n p)) (\<sigma> p i)"
+      using lc[OF p] cc unfolding ito_lsde_coeffs_def by blast
+    have UG: "?U n p \<subseteq> G p" using cc(2) closure_subset by blast
+    have "K-lipschitz_on (?U n p) (b p)" "K-lipschitz_on (?U n p) (\<sigma> p i)"
+      by (rule lipschitz_on_subset[OF K(1) closure_subset],
+          rule lipschitz_on_subset[OF K(2) closure_subset])
+    moreover have "K-lipschitz_on (?U n p) (b p) = K-lipschitz_on (?U n p) (?b0 p)"
+      by (rule lipschitz_on_cong; use UG in force)
+    moreover have "K-lipschitz_on (?U n p) (\<sigma> p i) = K-lipschitz_on (?U n p) (?s0 p i)"
+      by (rule lipschitz_on_cong; use UG in force)
+    ultimately have l: "K-lipschitz_on (?U n p) (?b0 p)"
+      "K-lipschitz_on (?U n p) (?s0 p i)" by simp_all
+    note c = ito_lsde_param_cut_md[OF open_ito_lsde_exhaust l]
+    show "(?L0 n p i)-lipschitz_on (param_dense \<inter> ?U n p) (?b0 p)"
+      "(?L0 n p i)-lipschitz_on (param_dense \<inter> ?U n p) (?s0 p i)"
+      "(?C n p i)-lipschitz_on UNIV (?B n p i)"
+      "(?C n p i)-lipschitz_on UNIV (?S n p i)"
+      by (rule c(1), rule c(2), rule c(3), rule c(4))
+    show "?B n p i x = b p x" "?S n p i x = \<sigma> p i x" if x: "x \<in> ?U n p" for x
+      using c(5,6)[OF x] subsetD[OF UG x] by simp_all
+  qed
+  have Um: "{(p, x). p \<in> space P \<and> x \<in> ?U n p} \<in> sets ?PB" for n
+    by (rule ito_lsde_param_exhaust_measurable[OF coeffs[of ?i]])
+  have Bm: "(\<lambda>(p, x). ?B n p ?i x) \<in> borel_measurable ?PB" for n
+    by (rule ito_lsde_param_cut_md_measurable[OF Um b0m s0m b0m cut(1)])
+  have Sm: "(\<lambda>(p, x). ?S n p i x) \<in> borel_measurable ?PB" for n i
+    by (rule ito_lsde_param_cut_md_measurable[OF Um b0m s0m s0m cut(2)])
+  let ?L = "\<lambda>n p. \<Sum>i\<in>UNIV. ?C n p i"
+  have L: "(?C n p i) \<le> ?L n p" if p: "p \<in> space P" for n p i
+  proof (rule member_le_sum)
+    show "finite (UNIV :: 'i set)" "i \<in> (UNIV :: 'i set)" by simp_all
+    fix j assume "j \<in> (UNIV :: 'i set) - {i}"
+    have "(?C n p j)-lipschitz_on UNIV (?S n p j)" using cut(4)[OF p] .
+    then show "0 \<le> ?C n p j" by (rule lipschitz_on_nonneg)
+  qed
+  show thesis
+  proof (rule that[of "\<lambda>n p. ?B n p ?i" ?S ?L, OF Bm Sm])
+    fix n p assume p: "p \<in> space P"
+    show "(?L n p)-lipschitz_on UNIV (?B n p ?i) \<and>
+        (\<forall>i. (?L n p)-lipschitz_on UNIV (?S n p i))"
+      by (intro conjI allI lipschitz_on_le[OF cut(3)[OF p] L[OF p]]
+        lipschitz_on_le[OF cut(4)[OF p] L[OF p]])
+  next
+    fix n p x assume p: "p \<in> space P" and x: "x \<in> ?U n p"
+    show "?B n p ?i x = b p x \<and> (\<forall>i. ?S n p i x = \<sigma> p i x)"
+      by (intro conjI allI cut(5,6)[OF p x])
+  qed
+qed
+
+end
+
+context relative_multi_brownian
+begin
+
+lemma ito_lsde_param_multi_stages_md:
+  fixes P :: "'p measure"
+    and bh :: "nat \<Rightarrow> 'p \<Rightarrow> 'v::euclidean_space \<Rightarrow> 'v"
+    and sh :: "nat \<Rightarrow> 'p \<Rightarrow> 'i \<Rightarrow> 'v \<Rightarrow> 'v"
+    and L :: "nat \<Rightarrow> 'p \<Rightarrow> real"
+  assumes bm: "\<And>n. (\<lambda>(p, x). bh n p x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    and sm: "\<And>n i. (\<lambda>(p, x). sh n p i x) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    and lip: "\<And>n p. p \<in> space P \<Longrightarrow>
+      (L n p)-lipschitz_on UNIV (bh n p) \<and>
+      (\<forall>i. (L n p)-lipschitz_on UNIV (sh n p i))"
+  obtains V where
+    "\<And>n. multi_param_progressive (P \<Otimes>\<^sub>M (borel :: 'v measure)) (V n)"
+    "\<And>n z. z \<in> space (P \<Otimes>\<^sub>M (borel :: 'v measure)) \<Longrightarrow>
+      AE w in M. continuous_on {0..} (\<lambda>t. V n z t w)"
+    "\<And>n z. z \<in> space (P \<Otimes>\<^sub>M (borel :: 'v measure)) \<Longrightarrow>
+      ito_strong_solution_md M (ito_augment M F) X (\<lambda>_ t _. t)
+        (\<lambda>_. snd z) (\<lambda>_. bh n (fst z)) (\<lambda>i _. sh n (fst z) i) (V n z)"
+    "\<And>n z w. z \<in> space (P \<Otimes>\<^sub>M (borel :: 'v measure)) \<Longrightarrow>
+      V n z 0 w = snd z"
+proof -
+  let ?Q = "P \<Otimes>\<^sub>M (borel :: 'v measure)"
+  let ?A = "ito_augment M F"
+  let ?x = "\<lambda>z (_::'a). snd z"
+  have pr: "(\<lambda>zy. (fst (fst zy), snd zy)) \<in> ?Q \<Otimes>\<^sub>M borel \<rightarrow>\<^sub>M ?Q"
+    by measurable
+  have bsp: "fst z \<in> space P" if "z \<in> space ?Q" for z
+    using that by (cases z) (simp add: space_pair_measure)
+  have bm': "(\<lambda>(z, y). bh n (fst z) y) \<in> borel_measurable (?Q \<Otimes>\<^sub>M borel)" for n
+    using measurable_compose[OF pr bm[of n]] by (simp add: case_prod_unfold)
+  have sm': "(\<lambda>(z, y). sh n (fst z) i y) \<in> borel_measurable (?Q \<Otimes>\<^sub>M borel)" for n i
+    using measurable_compose[OF pr sm[of n i]] by (simp add: case_prod_unfold)
+  have lip': "(L n (fst z))-lipschitz_on UNIV (bh n (fst z)) \<and>
+      (\<forall>i. (L n (fst z))-lipschitz_on UNIV (sh n (fst z) i))"
+    if z: "z \<in> space ?Q" for n z
+    by (rule lip[OF bsp[OF z]])
+  have xm: "(\<lambda>(z, w). ?x z w) \<in> borel_measurable (?Q \<Otimes>\<^sub>M ?A 0)"
+    by measurable
+  have x2: "integrable M (\<lambda>w. (norm (?x z w))\<^sup>2)"
+    if "z \<in> space ?Q" for z :: "'p \<times> 'v"
+    by simp
+  let ?good = "\<lambda>n Y. multi_param_progressive ?Q Y \<and>
+    (\<forall>z\<in>space ?Q.
+      (AE w in M. continuous_on {0..} (\<lambda>t. Y z t w)) \<and>
+      ito_strong_solution_md M ?A X (\<lambda>_ t _. t)
+        (?x z) (\<lambda>_. bh n (fst z)) (\<lambda>i _. sh n (fst z) i) (Y z) \<and>
+      (\<forall>w. Y z 0 w = snd z))"
+  have ex: "\<forall>n. \<exists>Y. ?good n Y"
+  proof
+    fix n :: nat
+    show "\<exists>Y. ?good n Y"
+      by (rule ito_lipschitz_solution_param_multi_md[where P="?Q" and L="\<lambda>z. L n (fst z)"
+            and b="\<lambda>z. bh n (fst z)" and \<sigma>="\<lambda>z i. sh n (fst z) i" and \<xi>="?x",
+            OF lip' bm' sm' xm x2]) blast+
+  qed
+  from choice[OF ex] obtain V where V: "\<forall>n. ?good n (V n)" by blast
+  show thesis
+  proof (rule that[of V])
+    show "multi_param_progressive ?Q (V n)" for n using V by blast
+    fix n z assume z: "z \<in> space ?Q"
+    show "AE w in M. continuous_on {0..} (\<lambda>t. V n z t w)"
+      using V z by blast
+  next
+    fix n z assume z: "z \<in> space ?Q"
+    show "ito_strong_solution_md M ?A X (\<lambda>_ t _. t)
+        (?x z) (\<lambda>_. bh n (fst z)) (\<lambda>i _. sh n (fst z) i) (V n z)"
+      using V z by blast
+  next
+    fix n z w assume z: "z \<in> space ?Q"
+    show "V n z 0 w = snd z" using V z by blast
+  qed
+qed
+
+end
+
 end
