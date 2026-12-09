@@ -633,6 +633,155 @@ proof -
   qed
 qed
 
+text \<open>The same with the increments replaced by any maps into a measurable space that are
+  measurable for later filtration stages.\<close>
+
+lemma indep_sets_increments_filtration_gen:
+  fixes D :: "nat \<Rightarrow> 'a \<Rightarrow> 'b" and N :: "'b measure"
+  assumes l: "set l \<subseteq> {0..}" "sorted l"
+    and DF: "\<And>k j. 1 \<le> k \<Longrightarrow> k \<le> j \<Longrightarrow> j < length l \<Longrightarrow> D k \<in> F (l ! j) \<rightarrow>\<^sub>M N"
+    and indep: "\<And>k. 1 \<le> k \<Longrightarrow> k < length l \<Longrightarrow>
+      indep_set (sets (F (l ! (k - 1)))) (sets (vimage_algebra (space M) (D k) N))"
+  shows "indep_sets (\<lambda>k. if k = 0 then sets (F (l ! 0))
+      else sets (vimage_algebra (space M) (D k) N)) {0..<length l}"
+proof -
+  define L where "L = length l"
+  have l0: "0 \<le> l ! k" if "k < L" for k
+    using subsetD[OF l(1) nth_mem[of k l]] that by (simp add: L_def)
+  have lmono: "l ! i \<le> l ! j" if "i \<le> j" "j < L" for i j
+    using l(2) that by (simp add: sorted_nth_mono L_def)
+  have DFs: "D k -` V \<inter> space M \<in> sets (F (l ! j))"
+    if k: "1 \<le> k" "k \<le> j" "j < L" and V: "V \<in> sets N" for k j V
+    using measurable_sets[OF DF[OF k(1,2) k(3)[unfolded L_def]] V] by (simp add: space_F)
+  have FM: "sets (F t) \<subseteq> events" for t using subalgebra_F by (auto simp: subalgebra_def)
+  have DM: "D k -` V \<inter> space M \<in> events" if "1 \<le> k" "k < L" "V \<in> sets N" for k V
+    using DFs[OF that(1) order_refl that(2,3)] FM by auto
+  have Dsp: "D k -` space N \<inter> space M = space M" if "1 \<le> k" "k < L" for k
+    using measurable_space[OF DF[OF that(1) order_refl that(2)[unfolded L_def]]] by (auto simp: space_F)
+  have Dfun: "D k \<in> space M \<rightarrow> space N" if "1 \<le> k" "k < L" for k
+    using measurable_space[OF DF[OF that(1) order_refl that(2)[unfolded L_def]]] by (auto simp: space_F)
+  have fin_int: "E \<inter> (\<Inter>k\<in>I. S k) \<in> sets Q"
+    if "finite I" "E \<in> sets Q" "\<And>k. k \<in> I \<Longrightarrow> S k \<in> sets Q" for E I S and Q :: "'a measure"
+    using that by (cases "I = {}") (auto intro!: sets.Int sets.finite_INT)
+  have main: "prob (E \<inter> (\<Inter>k\<in>{1..<n}. D k -` U k \<inter> space M)) =
+      prob E * (\<Prod>k\<in>{1..<n}. prob (D k -` U k \<inter> space M))"
+    if nL: "n \<le> L" and E: "E \<in> sets (F (l ! 0))" and U: "\<And>k. U k \<in> sets N" for n E U
+    using nL
+  proof (induction n)
+    case 0 then show ?case by simp
+  next
+    case (Suc n)
+    show ?case
+    proof (cases "n = 0")
+      case True then show ?thesis by simp
+    next
+      case False
+      let ?B = "E \<inter> (\<Inter>k\<in>{1..<n}. D k -` U k \<inter> space M)"
+      have n: "n < L" "1 \<le> n" using Suc.prems False by auto
+      have B: "?B \<in> sets (F (l ! (n - 1)))"
+      proof (rule fin_int)
+        show "E \<in> sets (F (l ! (n - 1)))"
+          using sets_F_mono[OF lmono[of 0 "n - 1"]] E n by (meson diff_le_self le_less_trans subsetD zero_le)
+        show "D k -` U k \<inter> space M \<in> sets (F (l ! (n - 1)))" if "k \<in> {1..<n}" for k
+          using that n by (intro DFs U) auto
+      qed simp
+      have b: "D n -` U n \<inter> space M \<in> sets (vimage_algebra (space M) (D n) N)"
+        by (rule in_vimage_algebra[OF U])
+      have ind: "indep_set (sets (F (l ! (n - 1)))) (sets (vimage_algebra (space M) (D n) N))"
+        using n by (intro indep) (auto simp: L_def)
+      have "prob (?B \<inter> (D n -` U n \<inter> space M)) = prob ?B * prob (D n -` U n \<inter> space M)"
+        by (rule indep_setD[OF ind B b])
+      moreover have "E \<inter> (\<Inter>k\<in>{1..<Suc n}. D k -` U k \<inter> space M) = ?B \<inter> (D n -` U n \<inter> space M)"
+        using n by (auto simp: atLeastLessThanSuc)
+      moreover have "(\<Prod>k\<in>{1..<Suc n}. prob (D k -` U k \<inter> space M)) =
+          prob (D n -` U n \<inter> space M) * (\<Prod>k\<in>{1..<n}. prob (D k -` U k \<inter> space M))"
+        using n by (simp add: atLeastLessThanSuc)
+      ultimately show ?thesis using Suc.IH n by simp
+    qed
+  qed
+  show ?thesis
+  proof (rule indep_setsI)
+    fix i assume i: "i \<in> {0..<length l}"
+    show "(if i = 0 then sets (F (l ! 0)) else sets (vimage_algebra (space M) (D i) N)) \<subseteq> events"
+    proof (cases "i = 0")
+      case False
+      then have i1: "1 \<le> i" "i < L" using i by (auto simp: L_def)
+      show ?thesis using False DM[OF i1] by (auto simp: sets_vimage_algebra2[OF Dfun[OF i1]])
+    qed (use FM in simp)
+  next
+    fix A J assume J: "J \<noteq> {}" "J \<subseteq> {0..<length l}" "finite J"
+      and A: "\<forall>j\<in>J. A j \<in> (if j = 0 then sets (F (l ! 0)) else sets (vimage_algebra (space M) (D j) N))"
+    have "\<forall>j\<in>J - {0}. \<exists>V. V \<in> sets N \<and> A j = D j -` V \<inter> space M"
+    proof
+      fix j assume j: "j \<in> J - {0}"
+      then have "A j \<in> sets (vimage_algebra (space M) (D j) N)" using A by auto
+      moreover have j1: "1 \<le> j" "j < L" using j J(2) by (auto simp: L_def)
+      ultimately show "\<exists>V. V \<in> sets N \<and> A j = D j -` V \<inter> space M"
+        by (subst (asm) sets_vimage_algebra2[OF Dfun[OF j1]]) auto
+    qed
+    then obtain U' where U': "\<And>j. j \<in> J - {0} \<Longrightarrow> U' j \<in> sets N \<and> A j = D j -` U' j \<inter> space M"
+      by metis
+    define U where "U k = (if k \<in> J - {0} then U' k else space N)" for k
+    define E where "E = (if 0 \<in> J then A 0 else space M)"
+    have U: "U k \<in> sets N" for k using U' by (simp add: U_def)
+    have A0: "A 0 \<in> sets (F (l ! 0))" if "0 \<in> J" using A that by auto
+    have E: "E \<in> sets (F (l ! 0))" using A0 sets.top[of "F (l ! 0)"] by (auto simp: E_def space_F)
+    have Esp: "E \<subseteq> space M" using E sets.sets_into_space[of _ "F (l ! 0)"] by (auto simp: space_F)
+    have Asp: "A j \<subseteq> space M" if "j \<in> J" for j
+      using that U'[of j] A0 sets.sets_into_space[of _ "F (l ! 0)"] by (cases "j = 0") (auto simp: space_F)
+    have inter: "(\<Inter>j\<in>J. A j) = E \<inter> (\<Inter>k\<in>{1..<L}. D k -` U k \<inter> space M)"
+    proof (intro set_eqI iffI)
+      fix w assume w: "w \<in> (\<Inter>j\<in>J. A j)"
+      from J(1) obtain j0 where "j0 \<in> J" by blast
+      with w Asp have ws: "w \<in> space M" by auto
+      have "w \<in> D k -` U k \<inter> space M" if k: "k \<in> {1..<L}" for k
+      proof (cases "k \<in> J - {0}")
+        case True then show ?thesis using w ws U'[OF True] by (auto simp: U_def)
+      next
+        case False
+        then show ?thesis using Dsp[of k] k ws by (auto simp: U_def)
+      qed
+      then show "w \<in> E \<inter> (\<Inter>k\<in>{1..<L}. D k -` U k \<inter> space M)"
+        using w ws by (auto simp: E_def)
+    next
+      fix w assume w: "w \<in> E \<inter> (\<Inter>k\<in>{1..<L}. D k -` U k \<inter> space M)"
+      then have ws: "w \<in> space M" using Esp by auto
+      show "w \<in> (\<Inter>j\<in>J. A j)"
+      proof
+        fix j assume j: "j \<in> J"
+        show "w \<in> A j"
+        proof (cases "j = 0")
+          case True then show ?thesis using w j by (simp add: E_def)
+        next
+          case False
+          then have "j \<in> {1..<L}" using j J(2) by (auto simp: L_def)
+          with w have "w \<in> D j -` U j \<inter> space M" by blast
+          then show ?thesis using U'[of j] j False by (simp add: U_def)
+        qed
+      qed
+    qed
+    have "prob (\<Inter>j\<in>J. A j) = prob E * (\<Prod>k\<in>{1..<L}. prob (D k -` U k \<inter> space M))"
+      unfolding inter by (rule main[OF order_refl E U])
+    also have "(\<Prod>k\<in>{1..<L}. prob (D k -` U k \<inter> space M)) = (\<Prod>j\<in>J - {0}. prob (A j))"
+    proof -
+      have "(\<Prod>k\<in>{1..<L}. prob (D k -` U k \<inter> space M)) =
+          (\<Prod>k\<in>{1..<L}. if k \<in> J - {0} then prob (A k) else 1)"
+        using U' Dsp by (intro prod.cong refl) (auto simp: U_def prob_space)
+      also have "\<dots> = (\<Prod>k\<in>{1..<L} \<inter> (J - {0}). prob (A k))"
+        by (rule prod.inter_restrict[symmetric]) simp
+      also have "{1..<L} \<inter> (J - {0}) = J - {0}" using J(2) by (auto simp: L_def)
+      finally show ?thesis .
+    qed
+    also have "prob E * (\<Prod>j\<in>J - {0}. prob (A j)) = (\<Prod>j\<in>J. prob (A j))"
+    proof (cases "0 \<in> J")
+      case True then show ?thesis using J(3) by (simp add: E_def prod.remove)
+    next
+      case False then show ?thesis by (simp add: E_def prob_space)
+    qed
+    finally show "prob (\<Inter>j\<in>J. A j) = (\<Prod>j\<in>J. prob (A j))" .
+  qed
+qed
+
 lemma indep_vars_increments_filtration:
   fixes Y :: "real \<Rightarrow> 'a \<Rightarrow> real"
   assumes adapted: "adapted F Y borel"
