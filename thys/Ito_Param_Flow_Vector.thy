@@ -1991,6 +1991,104 @@ proof -
   qed
 qed
 
+
+text \<open>Jointly stopping exits from the compact exhaustion of a parametric family of open
+  domains. The exit is certified by a scalar score on rational times, so no continuity of
+  the stage paths is needed for measurability; on every continuous path it is the actual
+  exit time.\<close>
+
+lemma ito_lsde_param_exhaust_exits_md:
+  fixes P :: "'p measure" and G :: "'p \<Rightarrow> 'v::euclidean_space set"
+    and V :: "nat \<Rightarrow> 'p \<times> 'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v"
+  assumes op: "\<And>p. p \<in> space P \<Longrightarrow> open (G p)"
+    and Gm: "{(p, x). p \<in> space P \<and> x \<in> G p} \<in> sets (P \<Otimes>\<^sub>M borel)"
+    and dm: "(\<lambda>(p, x). infdist x (- G p)) \<in> borel_measurable (P \<Otimes>\<^sub>M borel)"
+    and Vp: "\<And>n. ito_param_progressive (P \<Otimes>\<^sub>M borel) (V n)"
+  obtains \<tau> where
+    "\<And>n t. 0 \<le> t \<Longrightarrow>
+      Measurable.pred ((P \<Otimes>\<^sub>M borel) \<Otimes>\<^sub>M ito_augment M F t) (\<lambda>(z, w). \<tau> n z w \<le> ennreal t)"
+    "\<And>n p x w. p \<in> space P \<Longrightarrow> continuous_on {0..} (\<lambda>t. V n (p, x) t w) \<Longrightarrow>
+      \<tau> n (p, x) w = ito_exit_time (V n (p, x)) (ito_lsde_exhaust (G p) n) w"
+proof -
+  let ?A = "ito_augment M F"
+  interpret A: relative_brownian_motion W ?A by (rule relative_brownian_motion_ito_augment)
+  let ?PB = "P \<Otimes>\<^sub>M (borel :: 'v measure)"
+  let ?U = "\<lambda>n p. ito_lsde_exhaust (G p) n"
+  have Gp: "Measurable.pred ?PB (\<lambda>z. snd z \<in> G (fst z))"
+  proof -
+    have "{z \<in> space ?PB. snd z \<in> G (fst z)} = {(p, x). p \<in> space P \<and> x \<in> G p}"
+      by (auto simp: space_pair_measure)
+    then show ?thesis using Gm by (simp add: pred_def)
+  qed
+  have pr: "(\<lambda>zy. (fst (fst zy), snd zy)) \<in> ?PB \<Otimes>\<^sub>M borel \<rightarrow>\<^sub>M ?PB" by measurable
+  let ?isU = "\<lambda>p. 0 \<in> G p \<and> infdist 0 (- G p) = 0"
+  define score where "score n p y = min (real n - norm y)
+    (if ?isU p then 1 else infdist y (- G p) - inverse (real (Suc n)))" for n p y
+  let ?H = "\<lambda>n z s w. score n (fst z) (V n z s w)"
+  let ?cert = "\<lambda>n z s w. time_certified (\<lambda>r. ?H n z r w) s"
+  let ?ext = "\<lambda>n z s w. time_ext (\<lambda>r. ?H n z r w) s"
+  define \<tau> where "\<tau> n z w = regular_hitting_time (\<lambda>s. ?cert n z s w) (\<lambda>s. ?ext n z s w)" for n z w
+  have scoreU: "score n p y \<le> 0 \<longleftrightarrow> y \<notin> ?U n p" if "p \<in> space P" for n p y
+    using open_UNIV_iff_infdist_zero[OF op[OF that]]
+    by (auto simp: score_def ito_lsde_exhaust_def min_le_iff_disj not_less)
+  have scorec: "continuous_on UNIV (score n p)" for n p
+    unfolding score_def by (cases "?isU p") (auto intro!: continuous_intros continuous_on_infdist)
+  have isUm: "Measurable.pred P ?isU"
+  proof -
+    have sec: "(\<lambda>p. (p, 0)) \<in> P \<rightarrow>\<^sub>M ?PB" by measurable
+    have "Measurable.pred P (\<lambda>p. (\<lambda>z. snd z \<in> G (fst z)) (p, 0))"
+      by (rule measurable_compose[OF sec Gp])
+    moreover have "(\<lambda>p. (\<lambda>(p, x). infdist x (- G p)) (p, 0)) \<in> borel_measurable P"
+      by (rule measurable_compose[OF sec dm])
+    ultimately show ?thesis by simp
+  qed
+  have scorem: "(\<lambda>(z, y). score n (fst z) y) \<in> borel_measurable (?PB \<Otimes>\<^sub>M borel)" for n
+  proof -
+    have [measurable]: "(\<lambda>zy. infdist (snd zy) (- G (fst (fst zy)))) \<in> borel_measurable (?PB \<Otimes>\<^sub>M borel)"
+      using measurable_compose[OF pr dm] by (simp add: case_prod_unfold)
+    have [measurable]: "Measurable.pred (?PB \<Otimes>\<^sub>M borel) (\<lambda>zy. ?isU (fst (fst zy)))"
+      using isUm by measurable
+    show ?thesis unfolding score_def case_prod_unfold by measurable
+  qed
+  have Hp: "ito_param_progressive ?PB (?H n)" for n
+    by (rule ito_param_compose_progressive[OF Vp scorem])
+  have Hm: "(\<lambda>(z, s, w). ?H n z s w) \<in> borel_measurable (?PB \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t)"
+    if "0 \<le> t" for n t using Hp[of n] that unfolding ito_param_progressive_def by blast
+  show thesis
+  proof (rule that[of \<tau>])
+    fix n :: nat and t :: real assume t: "0 \<le> t"
+    show "Measurable.pred (?PB \<Otimes>\<^sub>M ?A t) (\<lambda>(z, w). \<tau> n z w \<le> ennreal t)"
+      unfolding \<tau>_def
+    proof (rule A.regular_hitting_time_stopping[where g = "\<lambda>_ y. y" and V = "?ext n" and N = "?cert n"])
+      show "(\<lambda>(z, s, w). ?ext n z s w) \<in> borel_measurable (?PB \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t)"
+        by (rule time_ext_param_measurable[OF Hm[OF t]])
+      show "Measurable.pred (?PB \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t) (\<lambda>(z, s, w). ?cert n z s w)"
+        by (rule time_certified_param_measurable[OF Hm[OF t]])
+      show "(\<lambda>(z, y). y) \<in> borel_measurable (?PB \<Otimes>\<^sub>M borel :: (('p \<times> 'v) \<times> real) measure)" by measurable
+      show "?cert n z s w" if "?cert n z u w" "0 \<le> s" "s \<le> u" for z w u s
+        by (rule time_certified_down[OF that])
+      show "continuous_on {0..u} (\<lambda>s. ?ext n z s w)" if "?cert n z u w" for z w u
+        by (rule time_ext_cert(1)[OF that])
+      show "0 \<le> t" by (rule t)
+    qed
+  next
+    fix n p x w assume p: "p \<in> space P" and c0: "continuous_on {0..} (\<lambda>t. V n (p, x) t w)"
+    let ?z = "(p, x)"
+    have c: "continuous_on {0..u} (\<lambda>s. score n p (V n ?z s w))" if "0 \<le> u" for u
+      by (rule continuous_on_compose2[OF scorec continuous_on_subset[OF c0]]) auto
+    have cert: "?cert n ?z u w" if "0 \<le> u" for u
+      by (rule time_certified_of_continuous(1)[OF that c[OF that]]) simp
+    have ext: "?ext n ?z s w = score n p (V n ?z s w)" if "0 \<le> s" for s
+      by (rule time_certified_of_continuous(2)[OF that c[OF that] _ that order_refl]) simp
+    have hitset: "{s. 0 \<le> s \<and> ?ext n ?z s w \<le> 0} = {s. 0 \<le> s \<and> V n ?z s w \<notin> ?U n p}"
+      by (auto simp: ext[unfolded fst_conv] scoreU[OF p])
+    have "\<tau> n ?z w = (\<Sqinter>s\<in>{s. 0 \<le> s \<and> ?ext n ?z s w \<le> 0}. ennreal s)"
+      unfolding \<tau>_def by (rule regular_hitting_time_all[OF cert])
+    also have "\<dots> = ito_exit_time (V n ?z) (?U n p) w" unfolding hitset ito_exit_time_INF ..
+    finally show "\<tau> n ?z w = ito_exit_time (V n ?z) (?U n p) w" .
+  qed
+qed
+
 end
 
 context relative_multi_brownian
@@ -2065,6 +2163,303 @@ proof -
   next
     fix n z w assume z: "z \<in> space ?Q"
     show "V n z 0 w = snd z" using V z by blast
+  qed
+qed
+
+text \<open>Parametric local vector flows driven by all components. The solution property is for
+  each fixed parameter and initial value; joint progressivity and the joint stopping property
+  hold on the entire parameter product.\<close>
+
+definition ito_lsde_param_flow_multi_md ::
+  "'p measure \<Rightarrow> ('p \<Rightarrow> 'v::euclidean_space set) \<Rightarrow> ('p \<Rightarrow> 'v \<Rightarrow> 'v) \<Rightarrow> ('p \<Rightarrow> 'i \<Rightarrow> 'v \<Rightarrow> 'v) \<Rightarrow>
+    ('p \<Rightarrow> 'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v) \<Rightarrow> ('p \<Rightarrow> 'v \<Rightarrow> 'a \<Rightarrow> ennreal) \<Rightarrow> bool" where
+  "ito_lsde_param_flow_multi_md P G b \<sigma> \<Phi> \<zeta> \<longleftrightarrow>
+    multi_param_progressive (P \<Otimes>\<^sub>M borel) (\<lambda>z. \<Phi> (fst z) (snd z)) \<and>
+    (\<forall>t\<ge>0. {((p, x), w). p \<in> space P \<and> w \<in> space M \<and> \<zeta> p x w \<le> ennreal t} \<in>
+      sets ((P \<Otimes>\<^sub>M borel) \<Otimes>\<^sub>M ito_augment M F t)) \<and>
+    (\<forall>p x. x \<notin> G p \<longrightarrow> (\<forall>t w. \<Phi> p x t w = x) \<and> (\<forall>w. \<zeta> p x w = 0)) \<and>
+    (\<forall>p\<in>space P. \<forall>x\<in>G p. \<exists>Y Z. ito_lsde_props_multi_md (G p) (b p) (\<sigma> p) (\<lambda>_. x) Y Z \<and>
+      (AE w in M. \<zeta> p x w = Z w \<and> (\<forall>t\<ge>0. \<Phi> p x t w = Y t w)))"
+
+theorem ito_lsde_param_flow_multi_md_exists:
+  fixes P :: "'p measure" and G :: "'p \<Rightarrow> 'v::euclidean_space set"
+    and b :: "'p \<Rightarrow> 'v \<Rightarrow> 'v" and \<sigma> :: "'p \<Rightarrow> 'i \<Rightarrow> 'v \<Rightarrow> 'v"
+  assumes coeffs: "\<And>i. relative_brownian_motion.ito_lsde_param_coeffs P G b (\<lambda>p. \<sigma> p i)"
+  obtains \<Phi> \<zeta> where "ito_lsde_param_flow_multi_md P G b \<sigma> \<Phi> \<zeta>"
+proof -
+  let ?i = "undefined :: 'i"
+  let ?A = "ito_augment M F"
+  interpret B: relative_brownian_motion "W ?i" F by (rule component)
+  interpret A: filtered_probability_space M ?A by (rule ito_augment_filtered_probability_space)
+  let ?PB = "P \<Otimes>\<^sub>M (borel :: 'v measure)"
+  let ?Gs = "{(p, x). p \<in> space P \<and> x \<in> G p}"
+  have op: "\<And>p. p \<in> space P \<Longrightarrow> open (G p)"
+    and Gm: "?Gs \<in> sets ?PB" and dm: "(\<lambda>(p, x). infdist x (- G p)) \<in> borel_measurable ?PB"
+    using coeffs[of ?i] unfolding B.ito_lsde_param_coeffs_def by blast+
+  have Gp: "Measurable.pred ?PB (\<lambda>z. snd z \<in> G (fst z))"
+  proof -
+    have "{z \<in> space ?PB. snd z \<in> G (fst z)} = ?Gs" by (auto simp: space_pair_measure)
+    then show ?thesis using Gm by (simp add: pred_def)
+  qed
+  obtain bh sh L where bhm: "\<And>n. (\<lambda>(p, x). bh n p x) \<in> borel_measurable ?PB"
+    and shm: "\<And>n i. (\<lambda>(p, x). sh n p i x) \<in> borel_measurable ?PB"
+    and lip: "\<And>n p. p \<in> space P \<Longrightarrow>
+      (L n p)-lipschitz_on UNIV (bh n p) \<and> (\<forall>i. (L n p)-lipschitz_on UNIV (sh n p i))"
+    and agree: "\<And>n p x. p \<in> space P \<Longrightarrow> x \<in> ito_lsde_exhaust (G p) n \<Longrightarrow>
+      bh n p x = b p x \<and> (\<forall>i. sh n p i x = \<sigma> p i x)"
+    by (rule B.ito_lsde_param_multi_cutoffs_md[where \<sigma> = \<sigma>, OF coeffs]) blast
+  obtain V where Vp: "\<And>n. multi_param_progressive ?PB (V n)"
+    and Vc: "\<And>n z. z \<in> space ?PB \<Longrightarrow> AE w in M. continuous_on {0..} (\<lambda>t. V n z t w)"
+    and Vsol: "\<And>n z. z \<in> space ?PB \<Longrightarrow> ito_strong_solution_md M ?A X (\<lambda>_ t _. t)
+      (\<lambda>_. snd z) (\<lambda>_. bh n (fst z)) (\<lambda>i _. sh n (fst z) i) (V n z)"
+    and V0: "\<And>n z w. z \<in> space ?PB \<Longrightarrow> V n z 0 w = snd z"
+    by (rule ito_lsde_param_multi_stages_md[where bh = bh and sh = sh and L = L, OF bhm shm lip])
+      (assumption, rule that, assumption+)
+  obtain \<tau> where \<tau>m: "\<And>n t. 0 \<le> t \<Longrightarrow> Measurable.pred (?PB \<Otimes>\<^sub>M ?A t) (\<lambda>(z, w). \<tau> n z w \<le> ennreal t)"
+    and \<tau>e: "\<And>n p x w. p \<in> space P \<Longrightarrow> continuous_on {0..} (\<lambda>t. V n (p, x) t w) \<Longrightarrow>
+      \<tau> n (p, x) w = ito_exit_time (V n (p, x)) (ito_lsde_exhaust (G p) n) w"
+    by (rule B.ito_lsde_param_exhaust_exits_md[where V = V, OF op Gm dm Vp, unfolded source])
+      (assumption, rule that, assumption+)
+
+  let ?\<xi> = "\<lambda>z (_::'a). snd z"
+  let ?glue = "\<lambda>z. ito_lsde_glue (\<lambda>n. V n z) (\<lambda>n. \<tau> n z) (?\<xi> z)"
+  define \<Phi> where "\<Phi> p x t w = (if x \<in> G p then ?glue (p, x) t w else x)" for p x t w
+  define \<zeta> where "\<zeta> p x w = (if x \<in> G p then (\<Squnion>n. \<tau> n (p, x) w) else 0)" for p x w
+  have \<Phi>p: "multi_param_progressive ?PB (\<lambda>z. \<Phi> (fst z) (snd z))"
+    unfolding B.ito_param_progressive_def source
+  proof (intro allI impI)
+    fix t :: real assume t: "0 \<le> t"
+    let ?R = "?PB \<Otimes>\<^sub>M restrict_space borel {0..t} \<Otimes>\<^sub>M ?A t"
+    have Vm: "(\<lambda>(z, s, w). V n z s w) \<in> borel_measurable ?R" for n
+      using Vp[of n] t unfolding B.ito_param_progressive_def source by blast
+    have glue: "(\<lambda>(z, s, w). ?glue z s w) \<in> borel_measurable ?R"
+    proof (rule ito_lsde_glue_param_measurable[OF Vm _ _ t])
+      fix n r assume r: "0 \<le> r" "r \<le> t"
+      show "Measurable.pred (?PB \<Otimes>\<^sub>M ?A t) (\<lambda>(z, w). \<tau> n z w \<le> ennreal r)"
+        by (rule B.ito_augment_pair_mono[unfolded source, OF r \<tau>m[OF r(1)]])
+    next
+      show "(\<lambda>(z, w). ?\<xi> z w) \<in> borel_measurable (?PB \<Otimes>\<^sub>M ?A t)" by measurable
+    qed
+    have inG: "Measurable.pred ?R (\<lambda>v. snd (fst v) \<in> G (fst (fst v)))"
+      by (rule measurable_compose[OF measurable_fst Gp])
+    have xm: "(\<lambda>v. snd (fst v)) \<in> borel_measurable ?R"
+      by (rule measurable_compose[OF measurable_fst measurable_snd])
+    show "(\<lambda>(z, s, w). \<Phi> (fst z) (snd z) s w) \<in> borel_measurable ?R"
+      using inG xm glue unfolding \<Phi>_def case_prod_unfold prod.collapse by measurable
+  qed
+  have \<zeta>le: "{((p, x), w). p \<in> space P \<and> w \<in> space M \<and> \<zeta> p x w \<le> ennreal t} \<in> sets (?PB \<Otimes>\<^sub>M ?A t)"
+    if t: "0 \<le> t" for t
+  proof -
+    let ?R = "?PB \<Otimes>\<^sub>M ?A t"
+    have all: "Measurable.pred ?R (\<lambda>v. \<forall>n. \<tau> n (fst v) (snd v) \<le> ennreal t)"
+      by (rule pred_intros_countable(1)) (use \<tau>m[OF t] in \<open>simp add: case_prod_unfold\<close>)
+    have inG: "Measurable.pred ?R (\<lambda>v. snd (fst v) \<in> G (fst (fst v)))"
+      by (rule measurable_compose[OF measurable_fst Gp])
+    have "Measurable.pred ?R (\<lambda>v. snd (fst v) \<in> G (fst (fst v)) \<longrightarrow> (\<forall>n. \<tau> n (fst v) (snd v) \<le> ennreal t))"
+      using all inG by measurable
+    then have "Measurable.pred ?R (\<lambda>v. \<zeta> (fst (fst v)) (snd (fst v)) (snd v) \<le> ennreal t)"
+      by (simp add: \<zeta>_def SUP_le_iff)
+    moreover have "{v \<in> space ?R. \<zeta> (fst (fst v)) (snd (fst v)) (snd v) \<le> ennreal t} =
+        {((p, x), w). p \<in> space P \<and> w \<in> space M \<and> \<zeta> p x w \<le> ennreal t}"
+      by (auto simp: space_pair_measure B.space_F)
+    ultimately show ?thesis by (simp add: pred_def)
+  qed
+
+  \<comment> \<open>Only the fixed-start comparison uses versions with everywhere continuous paths.\<close>
+  have perp: "\<exists>Y Z. ito_lsde_props_multi_md (G p) (b p) (\<sigma> p) (\<lambda>_. x) Y Z \<and>
+      (AE w in M. \<zeta> p x w = Z w \<and> (\<forall>t\<ge>0. \<Phi> p x t w = Y t w))"
+    if p: "p \<in> space P" and x: "x \<in> G p" for p x
+  proof -
+    let ?z = "(p, x)"
+    have z: "?z \<in> space ?PB" using p by (simp add: space_pair_measure)
+    have start: "(\<lambda>w. x) \<in> borel_measurable (?A 0)" by simp
+    have ad_start: "adapted ?A (\<lambda>t w. x) borel" unfolding adapted_def adapted_on_def by simp
+    let ?patched = "\<lambda>n U. adapted ?A U borel \<and> (AE w in M. \<forall>t. U t w = V n ?z t w) \<and>
+      (\<forall>w. continuous_on {0..} (\<lambda>t. U t w) \<and> U 0 w = x)"
+    have "\<exists>U. ?patched n U" for n
+    proof (rule ito_augment_modification[OF B.ito_param_progressive_section(2)[OF Vp[of n] z, unfolded source] ad_start Vc[OF z, of n]])
+      fix U assume ad: "adapted ?A U borel" and ae: "AE w in M. \<forall>t. U t w = V n ?z t w"
+        and patch: "\<And>w. (continuous_on {0..} (\<lambda>t. V n ?z t w) \<and> (\<forall>t. U t w = V n ?z t w)) \<or> (\<forall>t. U t w = x)"
+      have "continuous_on {0..} (\<lambda>t. U t w) \<and> U 0 w = x" for w
+      proof -
+        consider (stage) "continuous_on {0..} (\<lambda>t. V n ?z t w)" "(\<lambda>t. U t w) = (\<lambda>t. V n ?z t w)"
+          | (initial) "(\<lambda>t. U t w) = (\<lambda>_. x)"
+          using patch[of w] by auto
+        then show ?thesis
+        proof cases
+          case stage
+          have c: "continuous_on {0..} (\<lambda>t. U t w)"
+            using arg_cong[OF stage(2), where f="continuous_on {0..}"] stage(1) by simp
+          show ?thesis using c fun_cong[OF stage(2), of 0] V0[OF z, of n w] by simp
+        next
+          case initial
+          have c: "continuous_on {0..} (\<lambda>t. U t w)"
+            using arg_cong[OF initial, where f="continuous_on {0..}"] by simp
+          show ?thesis using c fun_cong[OF initial, of 0] by simp
+        qed
+      qed
+      then show ?thesis using ad ae by blast
+    qed
+    then have "\<forall>n. \<exists>U. ?patched n U" by blast
+    from choice[OF this] obtain U where Uad: "\<And>n. adapted ?A (U n) borel"
+      and Ueq: "\<And>n. AE w in M. \<forall>t. U n t w = V n ?z t w"
+      and Uc: "\<And>n w. continuous_on {0..} (\<lambda>t. U n t w)" and U0: "\<And>n w. U n 0 w = x"
+      by blast
+    have Usol: "ito_strong_solution_md M ?A X (\<lambda>_ t _. t) (\<lambda>_. x)
+      (\<lambda>_. bh n p) (\<lambda>i _. sh n p i) (U n)" for n
+    proof -
+      have "AE w in M. \<forall>t\<ge>0. V n ?z t w = U n t w" using Ueq[of n] by eventually_elim auto
+      from ito_strong_solution_md_AE_cong[OF Vsol[OF z, of n] Uad this] show ?thesis by simp
+    qed
+    have K: "compact {x}" "{x} \<subseteq> G p" "\<And>w. (\<lambda>_. x) w \<in> {x}" using x by simp_all
+    have liph: "\<exists>L. L-lipschitz_on UNIV (bh n p) \<and> (\<forall>i. L-lipschitz_on UNIV (sh n p i))" for n
+      using lip[OF p, of n] by blast
+    have agreeh: "bh n p y = b p y \<and> (\<forall>i. sh n p i y = \<sigma> p i y)"
+      if "y \<in> ito_lsde_exhaust (G p) n" for n y
+      by (rule agree[OF p that])
+    let ?exit = "ito_lsde_tau (G p) U"
+    obtain N Y Z where N: "N \<in> null_sets M"
+      and Y: "Y = (\<lambda>t w. if w \<in> space M - N then ito_lsde_glue U ?exit (\<lambda>_. x) t w else x)"
+      and Z: "Z = (\<lambda>w. if w \<in> space M - N then (\<Squnion>n. ?exit n w) else \<infinity>)"
+      and props: "ito_lsde_props_multi_md (G p) (b p) (\<sigma> p) (\<lambda>_. x) Y Z"
+      by (rule ito_lsde_exists_multi_of_seq[where bh = "\<lambda>n. bh n p" and sh = "\<lambda>i n. sh n p i" and Yn = U
+            and \<sigma> = "\<sigma> p", OF op[OF p] start K liph agreeh Usol Uad Uc U0])
+        (assumption, rule that, assumption+, unfold ito_lsde_props_multi_md_def, blast)
+    have eq: "AE w in M. \<forall>n t. U n t w = V n ?z t w"
+      unfolding AE_all_countable using Ueq by blast
+    have "AE w in M. \<zeta> p x w = Z w \<and> (\<forall>t\<ge>0. \<Phi> p x t w = Y t w)"
+      using eq AE_not_in[OF N] AE_space
+    proof eventually_elim
+      fix w assume eq: "\<forall>n t. U n t w = V n ?z t w" and w: "w \<notin> N" "w \<in> space M"
+      have exit: "\<tau> n ?z w = ?exit n w" for n
+      proof -
+        have Vfun: "(\<lambda>t. V n ?z t w) = (\<lambda>t. U n t w)" using eq by simp
+        have c: "continuous_on {0..} (\<lambda>t. V n ?z t w)" unfolding Vfun by (rule Uc)
+        have "\<tau> n ?z w = ito_exit_time (V n ?z) (ito_lsde_exhaust (G p) n) w"
+          by (rule \<tau>e[OF p c])
+        also have "\<dots> = ito_exit_time (U n) (ito_lsde_exhaust (G p) n) w"
+          unfolding ito_exit_time_INF using eq by simp
+        finally show ?thesis by (simp add: ito_lsde_tau_def)
+      qed
+      have seq: "(\<lambda>n. V n ?z (ito_stop (\<tau> n ?z) t w) w) = (\<lambda>n. U n (ito_stop (?exit n) t w) w)" for t
+        by (intro ext) (simp add: ito_stop_def exit eq)
+      show "\<zeta> p x w = Z w \<and> (\<forall>t\<ge>0. \<Phi> p x t w = Y t w)"
+        by (simp add: \<zeta>_def \<Phi>_def Y Z w x exit ito_lsde_glue_def seq)
+    qed
+    then show ?thesis using props by blast
+  qed
+  show thesis
+  proof (rule that)
+    show "ito_lsde_param_flow_multi_md P G b \<sigma> \<Phi> \<zeta>"
+      unfolding ito_lsde_param_flow_multi_md_def
+    proof (intro conjI \<Phi>p)
+      show "\<forall>t\<ge>0. {((p, x), w). p \<in> space P \<and> w \<in> space M \<and> \<zeta> p x w \<le> ennreal t} \<in> sets (?PB \<Otimes>\<^sub>M ?A t)"
+        by (intro allI impI \<zeta>le)
+      show "\<forall>p x. x \<notin> G p \<longrightarrow> (\<forall>t w. \<Phi> p x t w = x) \<and> (\<forall>w. \<zeta> p x w = 0)"
+        by (simp add: \<Phi>_def \<zeta>_def)
+      show "\<forall>p\<in>space P. \<forall>x\<in>G p. \<exists>Y Z. ito_lsde_props_multi_md (G p) (b p) (\<sigma> p) (\<lambda>_. x) Y Z \<and>
+        (AE w in M. \<zeta> p x w = Z w \<and> (\<forall>t\<ge>0. \<Phi> p x t w = Y t w))"
+        by (intro ballI perp)
+    qed
+  qed
+qed
+
+text \<open>Transfer from the augmented joint natural filtration to the augmentation of F.\<close>
+
+lemma multi_past_augment_sets_subset:
+  "sets (ito_augment M multi_past t) \<subseteq> sets (ito_augment M F t)"
+proof -
+  interpret N: relative_multi_brownian M multi_past W by (rule relative_multi_brownian_multi_past)
+  show ?thesis unfolding sets_ito_augment N.sets_ito_augment
+    by (rule sigma_sets_mono') (use multi_past_sets_subset in blast)
+qed
+
+lemma multi_past_augment_ident: "(\<lambda>w. w) \<in> ito_augment M F t \<rightarrow>\<^sub>M ito_augment M multi_past t"
+proof -
+  have "subalgebra (ito_augment M F t) (ito_augment M multi_past t)"
+    unfolding subalgebra_def using multi_past_augment_sets_subset by simp
+  then show ?thesis by (rule measurable_from_subalg) simp
+qed
+
+lemma multi_past_pair_transfer:
+  assumes "f \<in> Q \<Otimes>\<^sub>M ito_augment M multi_past t \<rightarrow>\<^sub>M N"
+  shows "f \<in> Q \<Otimes>\<^sub>M ito_augment M F t \<rightarrow>\<^sub>M N"
+proof -
+  have "(\<lambda>z. (fst z, snd z)) \<in> Q \<Otimes>\<^sub>M ito_augment M F t \<rightarrow>\<^sub>M Q \<Otimes>\<^sub>M ito_augment M multi_past t"
+    by (intro measurable_Pair measurable_fst measurable_compose[OF measurable_snd multi_past_augment_ident])
+  from measurable_compose[OF this assms] show ?thesis by simp
+qed
+
+lemma multi_past_pair3_transfer:
+  assumes "f \<in> Q \<Otimes>\<^sub>M R \<Otimes>\<^sub>M ito_augment M multi_past t \<rightarrow>\<^sub>M N"
+  shows "f \<in> Q \<Otimes>\<^sub>M R \<Otimes>\<^sub>M ito_augment M F t \<rightarrow>\<^sub>M N"
+proof -
+  have "(\<lambda>z. (fst z, fst (snd z), snd (snd z))) \<in>
+      Q \<Otimes>\<^sub>M R \<Otimes>\<^sub>M ito_augment M F t \<rightarrow>\<^sub>M Q \<Otimes>\<^sub>M R \<Otimes>\<^sub>M ito_augment M multi_past t"
+    by (intro measurable_Pair measurable_fst measurable_compose[OF measurable_snd measurable_fst]
+        measurable_compose[OF measurable_compose[OF measurable_snd measurable_snd] multi_past_augment_ident])
+  from measurable_compose[OF this assms] show ?thesis by simp
+qed
+
+lemma multi_past_pair_sets_transfer:
+  assumes S: "S \<in> sets (Q \<Otimes>\<^sub>M ito_augment M multi_past t)"
+  shows "S \<in> sets (Q \<Otimes>\<^sub>M ito_augment M F t)"
+proof -
+  have "(\<lambda>z. z) \<in> Q \<Otimes>\<^sub>M ito_augment M F t \<rightarrow>\<^sub>M Q \<Otimes>\<^sub>M ito_augment M multi_past t"
+    by (rule multi_past_pair_transfer[OF measurable_ident_sets[OF refl]])
+  from measurable_sets[OF this S]
+  have "S \<inter> space (Q \<Otimes>\<^sub>M ito_augment M F t) \<in> sets (Q \<Otimes>\<^sub>M ito_augment M F t)" by simp
+  moreover have "S \<subseteq> space (Q \<Otimes>\<^sub>M ito_augment M F t)"
+    using sets.sets_into_space[OF S] by (simp add: space_pair_measure)
+  ultimately show ?thesis by (simp add: Int_absorb2)
+qed
+
+text \<open>One pair of processes satisfies the ambient flow contract while retaining joint
+  progressivity and the joint stopping property in the augmented joint natural filtration.\<close>
+
+theorem ito_lsde_param_flow_multi_md_exists_natural:
+  fixes P :: "'p measure" and G :: "'p \<Rightarrow> 'v::euclidean_space set"
+    and b :: "'p \<Rightarrow> 'v \<Rightarrow> 'v" and \<sigma> :: "'p \<Rightarrow> 'i \<Rightarrow> 'v \<Rightarrow> 'v"
+  assumes coeffs: "\<And>i. relative_brownian_motion.ito_lsde_param_coeffs P G b (\<lambda>p. \<sigma> p i)"
+  obtains \<Phi> \<zeta> where "ito_lsde_param_flow_multi_md P G b \<sigma> \<Phi> \<zeta>"
+    and "relative_brownian_motion.ito_param_progressive (W (undefined::'i)) multi_past
+      (P \<Otimes>\<^sub>M borel) (\<lambda>z. \<Phi> (fst z) (snd z))"
+    and "\<And>t. 0 \<le> t \<Longrightarrow> {((p, x), w). p \<in> space P \<and> w \<in> space M \<and> \<zeta> p x w \<le> ennreal t} \<in>
+      sets ((P \<Otimes>\<^sub>M borel) \<Otimes>\<^sub>M ito_augment M multi_past t)"
+proof -
+  let ?PB = "P \<Otimes>\<^sub>M (borel :: 'v measure)"
+  let ?i = "undefined::'i"
+  interpret N: relative_multi_brownian M multi_past W by (rule relative_multi_brownian_multi_past)
+  interpret B: relative_brownian_motion "W ?i" F by (rule component)
+  interpret NB: relative_brownian_motion "W ?i" multi_past by (rule N.component)
+  obtain \<Phi> \<zeta> where flow: "N.ito_lsde_param_flow_multi_md P G b \<sigma> \<Phi> \<zeta>"
+    by (rule N.ito_lsde_param_flow_multi_md_exists[where \<sigma> = \<sigma>, OF coeffs]) blast
+  have prog: "NB.ito_param_progressive ?PB (\<lambda>z. \<Phi> (fst z) (snd z))"
+    and st: "\<And>t. 0 \<le> t \<Longrightarrow> {((p, x), w). p \<in> space P \<and> w \<in> space M \<and> \<zeta> p x w \<le> ennreal t} \<in>
+      sets (?PB \<Otimes>\<^sub>M ito_augment M multi_past t)"
+    using flow unfolding N.ito_lsde_param_flow_multi_md_def by blast+
+  have sub: "\<And>t. 0 \<le> t \<Longrightarrow> sets (multi_past t) \<subseteq> sets (F t)"
+    by (rule multi_past_sets_subset)
+  have Fm: "relative_multi_brownian M F W"
+    by (rule relative_multi_brownian_axioms)
+  show thesis
+  proof (rule that[OF _ prog st])
+    show "ito_lsde_param_flow_multi_md P G b \<sigma> \<Phi> \<zeta>"
+      unfolding ito_lsde_param_flow_multi_md_def
+    proof (intro conjI)
+      show "multi_param_progressive ?PB (\<lambda>z. \<Phi> (fst z) (snd z))"
+        using prog unfolding B.ito_param_progressive_def NB.ito_param_progressive_def source
+        by (blast intro: multi_past_pair3_transfer)
+      show "\<forall>t\<ge>0. {((p, x), w). p \<in> space P \<and> w \<in> space M \<and> \<zeta> p x w \<le> ennreal t} \<in>
+          sets (?PB \<Otimes>\<^sub>M ito_augment M F t)"
+        by (intro allI impI multi_past_pair_sets_transfer st)
+      show "\<forall>p x. x \<notin> G p \<longrightarrow> (\<forall>t w. \<Phi> p x t w = x) \<and> (\<forall>w. \<zeta> p x w = 0)"
+        using flow unfolding N.ito_lsde_param_flow_multi_md_def by blast
+      show "\<forall>p\<in>space P. \<forall>x\<in>G p. \<exists>Y Z. ito_lsde_props_multi_md (G p) (b p) (\<sigma> p) (\<lambda>_. x) Y Z \<and>
+        (AE w in M. \<zeta> p x w = Z w \<and> (\<forall>t\<ge>0. \<Phi> p x t w = Y t w))"
+        using flow unfolding N.ito_lsde_param_flow_multi_md_def
+        by (blast intro: transfer_lsde_props_multi_md[OF relative_multi_brownian_multi_past Fm sub])
+    qed
   qed
 qed
 
