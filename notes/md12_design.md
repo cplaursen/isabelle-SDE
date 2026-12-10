@@ -779,3 +779,9 @@ Hints that apply to all steps:
   and D7. Development uses an IC2 server on the existing `Ito_Integral` heap. Step 10
   registers the theory after `Ito_S2_Vector` and runs one integrated build. The same applies
   to `Multi_Brownian_Euclidean.thy` (step 17).
+
+## 7. Progress
+
+- [x] Step 1 (D1): `ito_horizon_cut_local_integral_at`, `local_ito_integral_rep_integral_at`
+  in `context ito_horizon` of the new `thys/Ito_Vector_Integral_Local.thy` (not in ROOT),
+  with the design's statements. IC2 `ito_dev` `ok`, 0 sorry.
