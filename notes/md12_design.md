@@ -789,3 +789,7 @@ Hints that apply to all steps:
   `_compare_stop`, `ito_vec_integrable_horizon_cut`, `ito_vec_integral_rep_horizon_cut_exists`,
   `_agree`, `_restrict`, with the design's statements (only `fixes` type annotations added).
   IC2 `ok`, 0 sorry.
+- [x] Steps 4–5 (D4, D5 AE form): `ito_vec_integral_rep_integral_at`,
+  `ito_vec_horizon_cut_integral_at` (premise `ito_driver`, as designed), `ito_vec_cutoff`,
+  `_inner`, `predictable_ito_vec_cutoff`, `ito_vec_integral_rep_stop` (AE form). Design
+  statements verbatim. IC2 `ok`, 0 sorry. The D5 exact form remains open.
