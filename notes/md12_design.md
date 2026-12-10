@@ -785,3 +785,7 @@ Hints that apply to all steps:
 - [x] Step 1 (D1): `ito_horizon_cut_local_integral_at`, `local_ito_integral_rep_integral_at`
   in `context ito_horizon` of the new `thys/Ito_Vector_Integral_Local.thy` (not in ROOT),
   with the design's statements. IC2 `ito_dev` `ok`, 0 sorry.
+- [x] Steps 2–3 (D3): `ito_vec_horizon_cut`, `_inner`, `ito_vec_integral_rep_compare_horizon`,
+  `_compare_stop`, `ito_vec_integrable_horizon_cut`, `ito_vec_integral_rep_horizon_cut_exists`,
+  `_agree`, `_restrict`, with the design's statements (only `fixes` type annotations added).
+  IC2 `ok`, 0 sorry.
