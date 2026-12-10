@@ -793,3 +793,6 @@ Hints that apply to all steps:
   `ito_vec_horizon_cut_integral_at` (premise `ito_driver`, as designed), `ito_vec_cutoff`,
   `_inner`, `predictable_ito_vec_cutoff`, `ito_vec_integral_rep_stop` (AE form). Design
   statements verbatim. IC2 `ok`, 0 sorry. The D5 exact form remains open.
+- [x] Steps 6–7 (D2): `ito_raw_local_martingale_witness_zero`, `_scale`, `_add` (common
+  sequence `min ρ1 ρ2`, via `martingale_ito_stop_predictable_version` and `ito_stop_min`),
+  `_sum`, in `context filtered_probability_space`. Design statements verbatim. IC2 `ok`, 0 sorry.

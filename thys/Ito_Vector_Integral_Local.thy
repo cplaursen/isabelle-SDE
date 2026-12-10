@@ -336,4 +336,176 @@ proof -
     by (rule that[OF rep]) (use all in \<open>eventually_elim, simp add: Jeq\<close>)
 qed
 
+section \<open>Closure of local martingale witnesses\<close>
+
+context filtered_probability_space
+begin
+
+lemma ito_raw_local_martingale_witness_zero:
+  "ito_raw_local_martingale_witness M F (\<lambda>t w. 0)"
+  by (rule martingale_imp_ito_raw_local_martingale_witness) (rule afp.martingale_zero)
+
+lemma ito_raw_local_martingale_witness_scale:
+  fixes c :: real
+  assumes "ito_raw_local_martingale_witness M F Z"
+  shows "ito_raw_local_martingale_witness M F (\<lambda>t w. c * Z t w)"
+proof -
+  obtain \<rho> U where r: "\<And>n::nat. ito_stopping_time M F (\<rho> n)" "\<And>w. mono (\<lambda>n. \<rho> n w)"
+    "AE w in M. \<forall>t\<ge>0. \<exists>n. ennreal t < \<rho> n w" "\<And>n. martingale M F 0 (U n)"
+    "\<And>n. AE w in M. \<forall>t\<ge>0. U n t w = Z (ito_stop (\<rho> n) t w) w"
+    by (rule ito_raw_local_martingale_witnessE[OF assms]) blast
+  show ?thesis unfolding ito_raw_local_martingale_witness_def
+  proof (rule exI[of _ \<rho>], rule exI[of _ "\<lambda>n t w. c * U n t w"], intro conjI allI)
+    show "ito_stopping_time M F (\<rho> n)" for n by (rule r(1))
+    show "mono (\<lambda>n. \<rho> n w)" for w by (rule r(2))
+    show "AE w in M. \<forall>t\<ge>0. \<exists>n. ennreal t < \<rho> n w" by (rule r(3))
+    show "martingale M F 0 (\<lambda>t w. c * U n t w)" for n by (rule martingale_scale[OF r(4)])
+    show "AE w in M. \<forall>t\<ge>0. c * U n t w = c * Z (ito_stop (\<rho> n) t w) w" for n
+      using r(5)[of n] by eventually_elim simp
+  qed
+qed
+
+end
+
+context filtered_probability_space
+begin
+
+lemma ito_raw_local_martingale_witness_add:
+  assumes Y: "ito_raw_local_martingale_witness M F Y" and Z: "ito_raw_local_martingale_witness M F Z"
+    and Yc: "AE w in M. continuous_on {0..} (\<lambda>t. Y t w)"
+    and Zc: "AE w in M. continuous_on {0..} (\<lambda>t. Z t w)"
+  shows "ito_raw_local_martingale_witness M F (\<lambda>t w. Y t w + Z t w)"
+proof -
+  obtain \<rho>1 U1 where r1: "\<And>n::nat. ito_stopping_time M F (\<rho>1 n)" "\<And>w. mono (\<lambda>n. \<rho>1 n w)"
+    "AE w in M. \<forall>t\<ge>0. \<exists>n. ennreal t < \<rho>1 n w" "\<And>n. martingale M F 0 (U1 n)"
+    "\<And>n. AE w in M. \<forall>t\<ge>0. U1 n t w = Y (ito_stop (\<rho>1 n) t w) w"
+    by (rule ito_raw_local_martingale_witnessE[OF Y]) blast
+  obtain \<rho>2 U2 where r2: "\<And>n::nat. ito_stopping_time M F (\<rho>2 n)" "\<And>w. mono (\<lambda>n. \<rho>2 n w)"
+    "AE w in M. \<forall>t\<ge>0. \<exists>n. ennreal t < \<rho>2 n w" "\<And>n. martingale M F 0 (U2 n)"
+    "\<And>n. AE w in M. \<forall>t\<ge>0. U2 n t w = Z (ito_stop (\<rho>2 n) t w) w"
+    by (rule ito_raw_local_martingale_witnessE[OF Z]) blast
+  define \<rho> where "\<rho> n w = min (\<rho>1 n w) (\<rho>2 n w)" for n :: nat and w
+  have stop: "ito_stopping_time M F (\<rho> n)" for n
+    unfolding \<rho>_def by (rule ito_stopping_time_min[OF r1(1) r2(1)])
+  have m1: "(\<lambda>w. min (\<rho> n w) (\<rho>1 n w)) = \<rho> n" for n
+    by (auto simp: fun_eq_iff \<rho>_def min_def)
+  have m2: "(\<lambda>w. min (\<rho> n w) (\<rho>2 n w)) = \<rho> n" for n
+    by (auto simp: fun_eq_iff \<rho>_def min_def)
+  have aux: "\<exists>Y'. martingale M F 0 (\<lambda>t w. Y' (ito_stop (\<rho> n) t w) w) \<and>
+      (AE w in M. \<forall>t\<ge>0. Y' (ito_stop (\<rho> n) t w) w = U (ito_stop (\<rho> n) t w) w)"
+    if U: "martingale M F 0 U" "AE w in M. continuous_on {0..} (\<lambda>t. U t w)"
+    for U :: "real \<Rightarrow> 'a \<Rightarrow> real" and n
+  proof -
+    obtain Y' where "martingale M F 0 (\<lambda>t w. Y' (ito_stop (\<rho> n) t w) w)"
+      "AE w in M. \<forall>t\<ge>0. Y' (ito_stop (\<rho> n) t w) w = U (ito_stop (\<rho> n) t w) w"
+      by (rule martingale_ito_stop_predictable_version[OF stop[of n] U(1) U(2)]) blast
+    then show ?thesis by blast
+  qed
+  have cont: "AE w in M. continuous_on {0..} (\<lambda>t. V t w)"
+    if H: "AE w in M. \<forall>t\<ge>0. V t w = G (ito_stop \<sigma> t w) w"
+      and Gc: "AE w in M. continuous_on {0..} (\<lambda>t. G t w)" for V G \<sigma>
+    using H Gc by eventually_elim
+      (subst continuous_on_cong[where g="\<lambda>t. G (ito_stop \<sigma> t w) w"],
+        auto intro: continuous_on_ito_stop)
+  have "\<forall>n. \<exists>Y'. martingale M F 0 (\<lambda>t w. Y' (ito_stop (\<rho> n) t w) w) \<and>
+      (AE w in M. \<forall>t\<ge>0. Y' (ito_stop (\<rho> n) t w) w = U1 n (ito_stop (\<rho> n) t w) w)"
+  proof
+    fix n :: nat
+    show "\<exists>Y'. martingale M F 0 (\<lambda>t w. Y' (ito_stop (\<rho> n) t w) w) \<and>
+      (AE w in M. \<forall>t\<ge>0. Y' (ito_stop (\<rho> n) t w) w = U1 n (ito_stop (\<rho> n) t w) w)"
+      by (rule aux[OF r1(4)[of n] cont[OF r1(5)[of n] Yc]])
+  qed
+  then obtain Y1 where Y1all: "\<forall>n. martingale M F 0 (\<lambda>t w. Y1 n (ito_stop (\<rho> n) t w) w) \<and>
+      (AE w in M. \<forall>t\<ge>0. Y1 n (ito_stop (\<rho> n) t w) w = U1 n (ito_stop (\<rho> n) t w) w)"
+    by (rule choice[THEN exE]) blast
+  have Y1: "\<And>n. martingale M F 0 (\<lambda>t w. Y1 n (ito_stop (\<rho> n) t w) w)"
+    "\<And>n. AE w in M. \<forall>t\<ge>0. Y1 n (ito_stop (\<rho> n) t w) w = U1 n (ito_stop (\<rho> n) t w) w"
+    using Y1all by blast+
+  have "\<forall>n. \<exists>Y'. martingale M F 0 (\<lambda>t w. Y' (ito_stop (\<rho> n) t w) w) \<and>
+      (AE w in M. \<forall>t\<ge>0. Y' (ito_stop (\<rho> n) t w) w = U2 n (ito_stop (\<rho> n) t w) w)"
+  proof
+    fix n :: nat
+    show "\<exists>Y'. martingale M F 0 (\<lambda>t w. Y' (ito_stop (\<rho> n) t w) w) \<and>
+      (AE w in M. \<forall>t\<ge>0. Y' (ito_stop (\<rho> n) t w) w = U2 n (ito_stop (\<rho> n) t w) w)"
+      by (rule aux[OF r2(4)[of n] cont[OF r2(5)[of n] Zc]])
+  qed
+  then obtain Y2 where Y2all: "\<forall>n. martingale M F 0 (\<lambda>t w. Y2 n (ito_stop (\<rho> n) t w) w) \<and>
+      (AE w in M. \<forall>t\<ge>0. Y2 n (ito_stop (\<rho> n) t w) w = U2 n (ito_stop (\<rho> n) t w) w)"
+    by (rule choice[THEN exE]) blast
+  have Y2: "\<And>n. martingale M F 0 (\<lambda>t w. Y2 n (ito_stop (\<rho> n) t w) w)"
+    "\<And>n. AE w in M. \<forall>t\<ge>0. Y2 n (ito_stop (\<rho> n) t w) w = U2 n (ito_stop (\<rho> n) t w) w"
+    using Y2all by blast+
+  show ?thesis unfolding ito_raw_local_martingale_witness_def
+  proof (rule exI[of _ \<rho>], rule exI[of _ "\<lambda>n t w. Y1 n (ito_stop (\<rho> n) t w) w + Y2 n (ito_stop (\<rho> n) t w) w"],
+      intro conjI allI)
+    show "ito_stopping_time M F (\<rho> n)" for n by (rule stop)
+    show "mono (\<lambda>n. \<rho> n w)" for w
+      unfolding \<rho>_def by (intro monoI min.mono) (auto dest: monoD[OF r1(2)[of w]] monoD[OF r2(2)[of w]])
+    show "AE w in M. \<forall>t\<ge>0. \<exists>n. ennreal t < \<rho> n w"
+      using r1(3) r2(3)
+    proof eventually_elim
+      case (elim w)
+      show ?case
+      proof (intro allI impI)
+        fix t :: real assume t: "0 \<le> t"
+        obtain n1 where n1: "ennreal t < \<rho>1 n1 w" using elim(1) t by blast
+        obtain n2 where n2: "ennreal t < \<rho>2 n2 w" using elim(2) t by blast
+        have "ennreal t < \<rho> (max n1 n2) w"
+          unfolding \<rho>_def using r1(2)[of w] r2(2)[of w] n1 n2
+          by (auto simp: mono_def intro: less_le_trans[of _ "\<rho>1 n1 w"] less_le_trans[of _ "\<rho>2 n2 w"])
+        then show "\<exists>n. ennreal t < \<rho> n w" by blast
+      qed
+    qed
+    show "martingale M F 0 (\<lambda>t w. Y1 n (ito_stop (\<rho> n) t w) w + Y2 n (ito_stop (\<rho> n) t w) w)" for n
+      by (rule martingale.add[OF Y1(1) Y2(1)])
+    show "AE w in M. \<forall>t\<ge>0. Y1 n (ito_stop (\<rho> n) t w) w + Y2 n (ito_stop (\<rho> n) t w) w =
+        Y (ito_stop (\<rho> n) t w) w + Z (ito_stop (\<rho> n) t w) w" for n
+      using Y1(2)[of n] Y2(2)[of n] r1(5)[of n] r2(5)[of n]
+    proof eventually_elim
+      case (elim w)
+      show ?case
+      proof (intro allI impI)
+        fix t :: real assume t: "0 \<le> t"
+        have s: "0 \<le> ito_stop (\<rho> n) t w" by simp
+        have e1: "U1 n (ito_stop (\<rho> n) t w) w = Y (ito_stop (\<rho> n) t w) w"
+          using elim(3)[rule_format, OF s] by (simp add: ito_stop_min m1)
+        have e2: "U2 n (ito_stop (\<rho> n) t w) w = Z (ito_stop (\<rho> n) t w) w"
+          using elim(4)[rule_format, OF s] by (simp add: ito_stop_min m2)
+        show "Y1 n (ito_stop (\<rho> n) t w) w + Y2 n (ito_stop (\<rho> n) t w) w =
+          Y (ito_stop (\<rho> n) t w) w + Z (ito_stop (\<rho> n) t w) w"
+          using elim(1)[rule_format, OF t] elim(2)[rule_format, OF t] e1 e2 by simp
+      qed
+    qed
+  qed
+qed
+
+
+lemma ito_raw_local_martingale_witness_sum:
+  assumes S: "finite S"
+    and Z: "\<And>k. k \<in> S \<Longrightarrow> ito_raw_local_martingale_witness M F (Z k)"
+    and Zc: "\<And>k. k \<in> S \<Longrightarrow> AE w in M. continuous_on {0..} (\<lambda>t. Z k t w)"
+  shows "ito_raw_local_martingale_witness M F (\<lambda>t w. \<Sum>k\<in>S. Z k t w)"
+  using S Z Zc
+proof (induction S rule: finite_induct)
+  case empty
+  then show ?case using ito_raw_local_martingale_witness_zero by simp
+next
+  case (insert k S)
+  have rest: "AE w in M. continuous_on {0..} (\<lambda>t. \<Sum>j\<in>S. Z j t w)"
+  proof -
+    have "AE w in M. \<forall>j\<in>S. continuous_on {0..} (\<lambda>t. Z j t w)"
+      by (rule AE_finite_allI[OF insert.hyps(1)]) (use insert.prems in blast)
+    then show ?thesis by eventually_elim (auto intro: continuous_on_sum)
+  qed
+  have "ito_raw_local_martingale_witness M F (\<lambda>t w. Z k t w + (\<Sum>j\<in>S. Z j t w))"
+    by (rule ito_raw_local_martingale_witness_add[OF insert.prems(1)[of k] insert.IH
+          insert.prems(2)[of k] rest])
+      (use insert.prems in blast)+
+  moreover have "(\<lambda>t w. \<Sum>j\<in>insert k S. Z j t w) = (\<lambda>t w. Z k t w + (\<Sum>j\<in>S. Z j t w))"
+    by (simp add: fun_eq_iff insert.hyps)
+  ultimately show ?case by simp
+qed
+
+end
+
 end
