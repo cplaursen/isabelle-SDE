@@ -244,4 +244,166 @@ proof -
   qed
 qed
 
+subsection \<open>Euclidean Brownian motion gives a multidimensional Brownian motion\<close>
+
+theorem (in euclidean_brownian_motion) euclidean_multi_borel_brownian_motion:
+  assumes target: "sets (proc_target W) = sets borel"
+  shows "multi_borel_brownian_motion (proc_source W) (euclidean_component W)"
+proof -
+  have ps: "prob_space (proc_source W)" by (rule proc_source.prob_space_axioms)
+  show ?thesis
+  proof (intro multi_borel_brownian_motion.intro multi_borel_brownian_motion_axioms.intro ps)
+    show "proc_source (euclidean_component W i) = proc_source W" for i
+      by (rule euclidean_component_source[OF target])
+    show "borel_brownian_motion (euclidean_component W i)" for i
+      by (rule euclidean_component_borel_brownian_motion[OF target])
+    fix l :: "real list"
+    assume l: "set l \<subseteq> {0..}" "sorted l" "2 \<le> length l"
+    have l0: "0 \<le> l ! k" if "k < length l" for k using l(1) nth_mem[OF that] by auto
+    have lW: "set l \<subseteq> proc_index W" using l(1) by (simp add: index)
+    have iv: "prob_space.indep_vars (proc_source W) (\<lambda>_. proc_target W)
+        (\<lambda>k v. process W (l ! k) v - process W (l ! (k - 1)) v) {1..<length l}"
+      by (rule indep_incrementsE[OF indep_increments conjI[OF lW conjI[OF l(2,3)]]])
+    have Y: "prob_space.indep_vars (proc_source W) (\<lambda>_. borel)
+        (\<lambda>k v. process W (l ! k) v - process W (l ! (k - 1)) v) {1..<length l}"
+      using iv unfolding prob_space.indep_vars_def2[OF ps]
+      by (simp add: measurable_cong_sets[OF refl target] target)
+    have coords: "prob_space.indep_vars (proc_source W) (\<lambda>_. borel)
+        (\<lambda>i w. (process W (l ! k) w - process W (l ! (k - 1)) w) $ i) UNIV" if k: "k \<in> {1..<length l}" for k
+    proof (rule increment_indep_coordinates[OF target])
+      show "0 \<le> l ! (k - 1)" using k by (intro l0) auto
+      show "l ! (k - 1) \<le> l ! k" using k l(2) by (intro sorted_nth_mono) auto
+    qed
+    have "prob_space.indep_vars (proc_source W) (\<lambda>_. borel)
+        (\<lambda>(i, k) w. (process W (l ! k) w - process W (l ! (k - 1)) w) $ i) (UNIV \<times> {1..<length l})"
+      by (rule prob_space.indep_vars_vec_blocks[OF ps Y coords])
+    then show "prob_space.indep_vars (proc_source W) (\<lambda>_. borel)
+        (\<lambda>(i, k) w. process (euclidean_component W i) (l ! k) w -
+          process (euclidean_component W i) (l ! (k - 1)) w) (UNIV \<times> {1..<length l})"
+      by (rule prob_space.indep_vars_cong[OF ps, THEN iffD1, OF refl _ refl, rotated])
+        (auto simp: euclidean_component_apply[OF target] l0)
+  qed
+qed
+
+corollary (in euclidean_brownian_motion) euclidean_natural_relative_multi_brownian:
+  assumes target: "sets (proc_target W) = sets borel"
+  shows "relative_multi_brownian (proc_source W)
+    (multi_natural_filtration (proc_source W) (euclidean_component W)) (euclidean_component W)"
+proof -
+  interpret E: multi_borel_brownian_motion "proc_source W" "euclidean_component W"
+    by (rule euclidean_multi_borel_brownian_motion[OF target])
+  show ?thesis by (rule E.multi_natural.relative_multi_brownian_axioms)
+qed
+
+corollary constructed_euclidean_relative_multi_brownian:
+  "relative_multi_brownian euclidean_brownian_source
+    (multi_natural_filtration euclidean_brownian_source (euclidean_component euclidean_brownian_process))
+    (euclidean_component (euclidean_brownian_process :: (real, 'd::finite \<Rightarrow> real \<Rightarrow> real, real^'d) stochastic_process))"
+  using constructed_euclidean_brownian_motion.euclidean_natural_relative_multi_brownian
+  by simp
+
+lemma euclidean_component_brownian_process_apply:
+  "0 \<le> t \<Longrightarrow> process (euclidean_component (euclidean_brownian_process :: (real, 'd::finite \<Rightarrow> real \<Rightarrow> real, real^'d) stochastic_process) i) t w
+    = process brownian_process t (w i)"
+  by (simp add: euclidean_component_apply)
+
+subsection \<open>Euclidean Brownian motion relative to a filtration\<close>
+
+theorem (in euclidean_brownian_motion) euclidean_relative_multi_brownianI:
+  assumes target: "sets (proc_target W) = sets borel"
+    and filt: "filtered_probability_space (proc_source W) F"
+    and adapted: "adapted F (process W) borel"
+    and future: "\<And>s t. 0 \<le> s \<Longrightarrow> s \<le> t \<Longrightarrow>
+      prob_space.indep_set (proc_source W) (sets (F s))
+        (sets (vimage_algebra (space (proc_source W)) (\<lambda>w. process W t w - process W s w) borel))"
+  shows "relative_multi_brownian (proc_source W) F (euclidean_component W)"
+proof -
+  interpret E: multi_borel_brownian_motion "proc_source W" "euclidean_component W"
+    by (rule euclidean_multi_borel_brownian_motion[OF target])
+  interpret FP: filtered_probability_space "proc_source W" F by (rule filt)
+  have src: "proc_source (euclidean_component W i) = proc_source W" for i
+    by (rule euclidean_component_source[OF target])
+  have app: "process (euclidean_component W i) t w = process W t w $ i" if "0 \<le> t" for i t w
+    by (rule euclidean_component_apply[OF target that])
+  have sub: "sets (vimage_algebra X g N) \<subseteq> sets (vimage_algebra X D borel)"
+    if g: "g \<in> measurable (vimage_algebra X D borel) N" "g \<in> X \<rightarrow> space N" for X g D N
+  proof -
+    have "space (vimage_algebra X D borel) = X" by simp
+    then show ?thesis using measurable_sets[OF g(1)] g(2)
+      by (subst sets_vimage_algebra2) (auto simp: space_vimage_algebra)
+  qed
+  have mono: "prob_space.indep_set (proc_source W) A B'"
+    if "prob_space.indep_set (proc_source W) A B" "B' \<subseteq> B" for A B B'
+    using that(1) unfolding prob_space.indep_set_def[OF proc_source.prob_space_axioms]
+    by (rule prob_space.indep_sets_mono_sets[OF proc_source.prob_space_axioms])
+      (use that(2) in \<open>auto split: bool.split\<close>)
+  have incr: "(\<lambda>w. process (euclidean_component W i) t w - process (euclidean_component W i) s w)
+      = (\<lambda>w. (process W t w - process W s w) $ i)" if st: "0 \<le> s" "0 \<le> t" for i s t
+    using st by (simp add: app)
+  have coord_meas: "(\<lambda>w. (process W t w - process W s w) $ i) \<in> measurable
+      (vimage_algebra (space (proc_source W)) (\<lambda>w. process W t w - process W s w) borel) borel" for s t i
+  proof -
+    have [measurable]: "(\<lambda>w. process W t w - process W s w) \<in> measurable
+        (vimage_algebra (space (proc_source W)) (\<lambda>w. process W t w - process W s w) borel) borel"
+      by (rule measurable_vimage_algebra1) simp
+    show ?thesis
+      by (rule measurable_compose[OF _ borel_measurable_continuous_onI[OF continuous_on_component[OF continuous_on_id]]])
+         measurable
+  qed
+  show ?thesis
+  proof (intro relative_multi_brownian.intro filt relative_multi_brownian_axioms.intro)
+    show "proc_source (euclidean_component W i) = proc_source W" for i by (rule src)
+    show "relative_brownian_motion (euclidean_component W i) F" for i
+    proof (intro relative_brownian_motion.intro E.component relative_brownian_motion_axioms.intro)
+      show "filtered_probability_space (proc_source (euclidean_component W i)) F"
+        unfolding src by (rule filt)
+      show "adapted F (process (euclidean_component W i)) borel"
+        unfolding adapted_def adapted_on_def
+      proof (intro ballI)
+        fix t :: real assume t: "t \<in> {0..}"
+        have "process W t \<in> measurable (F t) borel" using adaptedD[OF adapted] t by simp
+        then have "(\<lambda>w. process W t w $ i) \<in> borel_measurable (F t)"
+          by (rule measurable_compose[OF _ borel_measurable_continuous_onI[OF continuous_on_component[OF continuous_on_id]]])
+        then show "process (euclidean_component W i) t \<in> measurable (F t) borel"
+          using t by (simp add: app cong: measurable_cong)
+      qed
+      fix s t :: real assume st: "0 \<le> s" "s \<le> t"
+      have "prob_space.indep_set (proc_source W) (sets (F s))
+          (sets (vimage_algebra (space (proc_source W))
+            (\<lambda>w. process (euclidean_component W i) t w - process (euclidean_component W i) s w) borel))"
+        unfolding incr[OF st(1) order_trans[OF st(1) st(2)]]
+        by (intro mono[OF future[OF st]] sub[OF coord_meas]) simp_all
+      then show "prob_space.indep_set (proc_source (euclidean_component W i)) (sets (F s))
+          (sets (vimage_algebra (space (proc_source (euclidean_component W i)))
+            (\<lambda>w. process (euclidean_component W i) t w - process (euclidean_component W i) s w) borel))"
+        by (simp only: src)
+    qed
+    fix s t :: real assume st: "0 \<le> s" "s \<le> t"
+    let ?V = "vimage_algebra (space (proc_source W)) (\<lambda>w. process W t w - process W s w) borel"
+    have t0: "0 \<le> t" using st by simp
+    have "(\<lambda>w i. (process W t w - process W s w) $ i) \<in> measurable ?V (PiM UNIV (\<lambda>_. borel))"
+    proof (rule measurable_PiM_single')
+      show "(\<lambda>w. (process W t w - process W s w) $ i) \<in> measurable ?V borel" for i by (rule coord_meas)
+      show "(\<lambda>w i. (process W t w - process W s w) $ i) \<in> space ?V \<rightarrow> (\<Pi>\<^sub>E i\<in>UNIV. space borel)"
+        by (simp add: space_PiM)
+    qed
+    then have "(\<lambda>w i. process (euclidean_component W i) t w - process (euclidean_component W i) s w)
+        \<in> measurable ?V (PiM UNIV (\<lambda>_. borel))"
+    proof -
+      have eq: "(\<lambda>w i. process (euclidean_component W i) t w - process (euclidean_component W i) s w) =
+          (\<lambda>w i. (process W t w - process W s w) $ i)"
+        by (intro ext) (simp add: app st(1) t0)
+      show ?thesis using \<open>(\<lambda>w i. (process W t w - process W s w) $ i) \<in> _\<close> by (simp only: eq)
+    qed
+    then show "prob_space.indep_set (proc_source W) (sets (F s)) (sets (vimage_algebra (space (proc_source W))
+        (\<lambda>w i. process (euclidean_component W i) t w - process (euclidean_component W i) s w)
+        (PiM UNIV (\<lambda>_. borel))))"
+      using st
+      by (intro mono[OF future[OF st]] sub) (auto simp: space_PiM)
+    show "prob_space.indep_vars (proc_source W) (\<lambda>_. borel)
+        (\<lambda>i w. process (euclidean_component W i) t w - process (euclidean_component W i) s w) UNIV"
+      by (rule E.multi_natural_indep_components[OF st])
+  qed
+qed
+
 end
