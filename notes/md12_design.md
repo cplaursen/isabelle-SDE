@@ -805,3 +805,8 @@ Hints that apply to all steps:
 - [x] Step 10: `Ito_Vector_Integral_Local` registered in ROOT after `Ito_S2_Vector`, plus README.
   Integrated 2025-2 `Ito_Integral` build passed (5:24, no Error/SORRY/Legacy; Windows minimum
   5.8 GiB). Remaining for MD.2: the exact D5 form (stays in scope).
+- [x] Steps 11–12 (M1, M2): new `thys/Multi_Brownian_Euclidean.thy` (not in ROOT):
+  `euclidean_component`, `multi_vec_process` and their source/target/index/apply lemmas,
+  `increment_indep_coordinates`, `euclidean_component_borel_brownian_motion` (Borel-target
+  premise, U2). Helpers: `euclidean_component_measurable`, `increment_measurable`. IC2 `ok`, 0 sorry.
+  Paused here by SdL Decision 22 (SdL-facing work first); next: step 13 (M3, O).
