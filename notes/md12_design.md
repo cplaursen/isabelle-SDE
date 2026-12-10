@@ -810,3 +810,5 @@ Hints that apply to all steps:
   `increment_indep_coordinates`, `euclidean_component_borel_brownian_motion` (Borel-target
   premise, U2). Helpers: `euclidean_component_measurable`, `increment_measurable`. IC2 `ok`, 0 sorry.
   Paused here by SdL Decision 22 (SdL-facing work first); next: step 13 (M3, O).
+- [x] Step 13 (M3): `prob_space.indep_vars_vec_blocks`, design statement verbatim (no library
+  fact; `indep_vars_def2` + `indep_setsI`, products reassociated by `prod.Sigma`). IC2 `ok`, 0 sorry.

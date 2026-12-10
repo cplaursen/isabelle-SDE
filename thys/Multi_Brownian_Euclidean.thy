@@ -173,4 +173,75 @@ qed
 
 end
 
+subsection \<open>Independence of coordinates across independent blocks\<close>
+
+lemma (in prob_space) indep_vars_vec_blocks:
+  fixes Y :: "'k \<Rightarrow> 'a \<Rightarrow> real^'d::finite" and K :: "'k set"
+  assumes Y: "indep_vars (\<lambda>_. borel) Y K"
+    and coords: "\<And>k. k \<in> K \<Longrightarrow> indep_vars (\<lambda>_. borel) (\<lambda>i w. Y k w $ i) UNIV"
+  shows "indep_vars (\<lambda>_. borel) (\<lambda>(i, k) w. Y k w $ i) (UNIV \<times> K)"
+proof -
+  have Ym: "Y k \<in> borel_measurable M" if "k \<in> K" for k
+    using Y that unfolding indep_vars_def2 by auto
+  have Yc: "(\<lambda>w. Y k w $ i) \<in> borel_measurable M" if "k \<in> K" for k i
+    by (rule measurable_compose[OF Ym[OF that] borel_measurable_continuous_onI[OF continuous_on_component[OF continuous_on_id]]])
+  have Yi: "indep_sets (\<lambda>k. {Y k -` A \<inter> space M |A. A \<in> sets borel}) K"
+    using Y unfolding indep_vars_def2 by auto
+  have Ci: "indep_sets (\<lambda>i. {(\<lambda>w. Y k w $ i) -` A \<inter> space M |A. A \<in> sets borel}) UNIV" if "k \<in> K" for k
+    using coords[OF that] unfolding indep_vars_def2 by auto
+  show ?thesis
+    unfolding indep_vars_def2
+  proof (intro conjI ballI indep_setsI)
+    show "(case x of (i, k) \<Rightarrow> \<lambda>w. Y k w $ i) \<in> borel_measurable M" if "x \<in> UNIV \<times> K" for x
+      using that Yc by auto
+    show "{(case x of (i, k) \<Rightarrow> \<lambda>w. Y k w $ i) -` A \<inter> space M |A. A \<in> sets borel} \<subseteq> events"
+      if "x \<in> UNIV \<times> K" for x
+      using that Yc by (auto simp: measurable_sets)
+  next
+    fix A J
+    assume J: "J \<noteq> {}" "J \<subseteq> UNIV \<times> K" "finite J"
+      and AJ: "\<forall>j\<in>J. A j \<in> {(case j of (i, k) \<Rightarrow> \<lambda>w. Y k w $ i) -` B \<inter> space M |B. B \<in> sets borel}"
+    obtain B where B: "\<And>j. j \<in> J \<Longrightarrow> B j \<in> sets borel"
+      and AB: "\<And>j. j \<in> J \<Longrightarrow> A j = (case j of (i, k) \<Rightarrow> \<lambda>w. Y k w $ i) -` B j \<inter> space M"
+      using bchoice[OF AJ[unfolded mem_Collect_eq]] by metis
+    define Kj where "Kj = snd ` J"
+    define I where "I k = {i. (i, k) \<in> J}" for k
+    define box where "box k = {x::real^'d. \<forall>i\<in>I k. x $ i \<in> B (i, k)}" for k
+    have Kj: "finite Kj" "Kj \<noteq> {}" "Kj \<subseteq> K"
+      using J by (auto simp: Kj_def)
+    have I: "finite (I k)" for k by simp
+    have Ine: "I k \<noteq> {}" if "k \<in> Kj" for k
+      using that by (force simp: Kj_def I_def)
+    have box: "box k \<in> sets borel" if "k \<in> Kj" for k
+    proof -
+      have "Measurable.pred borel (\<lambda>x::real^'d. \<forall>i\<in>I k. x $ i \<in> B (i, k))"
+        using B by (intro pred_intros_finite[OF I]) (auto simp: I_def)
+      then show ?thesis by (simp add: box_def pred_def)
+    qed
+    have block: "Y k -` box k \<inter> space M = (\<Inter>i\<in>I k. A (i, k))" if "k \<in> Kj" for k
+      using Ine[OF that] by (auto simp: box_def AB I_def)
+    have "(\<Inter>k\<in>Kj. Y k -` box k \<inter> space M) = (\<Inter>k\<in>Kj. \<Inter>i\<in>I k. A (i, k))"
+      using block by simp
+    also have "\<dots> = \<Inter> (A ` J)"
+      by (auto simp: Kj_def I_def) (metis snd_conv)
+    finally have "prob (\<Inter> (A ` J)) = prob (\<Inter>k\<in>Kj. Y k -` box k \<inter> space M)"
+      by simp
+    also have "\<dots> = (\<Prod>k\<in>Kj. prob (Y k -` box k \<inter> space M))"
+      by (rule indep_setsD[OF Yi Kj(3,2,1)]) (use box in auto)
+    also have "\<dots> = (\<Prod>k\<in>Kj. \<Prod>i\<in>I k. prob (A (i, k)))"
+    proof (rule prod.cong[OF refl])
+      fix k assume k: "k \<in> Kj"
+      have "prob (\<Inter>i\<in>I k. A (i, k)) = (\<Prod>i\<in>I k. prob (A (i, k)))"
+        by (rule indep_setsD[OF Ci[of k] _ Ine[OF k] I]) (use k Kj B in \<open>auto simp: AB I_def\<close>)
+      then show "prob (Y k -` box k \<inter> space M) = (\<Prod>i\<in>I k. prob (A (i, k)))"
+        by (simp add: block[OF k])
+    qed
+    also have "\<dots> = (\<Prod>(k, i)\<in>Sigma Kj I. prob (A (i, k)))"
+      by (rule prod.Sigma) (use Kj in auto)
+    also have "\<dots> = (\<Prod>j\<in>J. prob (A j))"
+      by (rule prod.reindex_bij_witness[where i=prod.swap and j=prod.swap]) (force simp: Kj_def I_def)+
+    finally show "prob (\<Inter> (A ` J)) = (\<Prod>j\<in>J. prob (A j))" .
+  qed
+qed
+
 end
