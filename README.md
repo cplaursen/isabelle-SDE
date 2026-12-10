@@ -178,6 +178,7 @@ thys/
   Ito_Dynkin_Vector.thy       # vector C² calculus (sums, products, compositions, bumps, compactly supported extensions), Itô formula along vector strong solutions, locale ito_lsde_process_md (a sublocale of ito_lsde_paths), vector Dynkin martingale, supermartingale and Ville inequalities
   Ito_Vector_Filtration_Transfer.thy # transfer vector strong and local solutions to a larger Brownian filtration; scalar-driver natural-filtration corollary
   Ito_Param_Flow_Vector.thy   # jointly progressive Lipschitz solutions for several drivers; local flows with jointly stopping lifetimes for one driver
+  Multi_Brownian_Euclidean.thy # bridge: Euclidean Brownian motion <-> several independent Brownian drivers (multi_borel_brownian_motion, relative_multi_brownian)
 scripts/build.sh
 ```
 

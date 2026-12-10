@@ -816,3 +816,10 @@ Hints that apply to all steps:
   `euclidean_natural_relative_multi_brownian`, `constructed_euclidean_relative_multi_brownian`,
   `euclidean_component_brownian_process_apply`, `euclidean_relative_multi_brownianI`. Design
   statements verbatim. IC2 `ok`, 0 sorry.
+- [x] Steps 16–17 (M6, M7): `relative_multi_brownian.multi_vec_euclidean_brownian_motion`,
+  `multi_vec_adapted`, `multi_vec_independent_future`, `euclidean_component_multi_vec`;
+  corollaries `multi_vec_euclidean_brownian_motion'`, `relative_multi_brownian_multi_borel`,
+  `multi_wiener_euclidean_brownian_motion`. Design statements verbatim; `indep_increments` via
+  `indep_sets_increments_filtration_gen` on the vector increment directly. Theory registered in
+  ROOT after `Multi_Wiener_Shift_Markov`; README line. Integrated 2025-2 build passed (14:01,
+  no Error/SORRY/Legacy). MD.1 complete.
