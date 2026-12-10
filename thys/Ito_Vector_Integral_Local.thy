@@ -336,6 +336,128 @@ proof -
     by (rule that[OF rep]) (use all in \<open>eventually_elim, simp add: Jeq\<close>)
 qed
 
+text \<open>Exact form of @{thm [source] ito_vec_integral_rep_stop}. A process stopped at a
+  stopping time stays progressive (compose with the progressive map
+  @{term "\<lambda>(s, w). (ito_stop \<tau> s w, w)"}), so the stopped representative itself is a
+  representative of the cut-off integrand, not only up to indistinguishability.\<close>
+
+context filtered_probability_space
+begin
+
+lemma progressive_ito_stop:
+  fixes Y :: "real \<Rightarrow> 'a \<Rightarrow> 'b::{second_countable_topology, banach}"
+  assumes stop: "ito_stopping_time M F \<tau>" and Y: "progressive_process M F 0 Y"
+  shows "progressive_process M F 0 (\<lambda>t w. Y (ito_stop \<tau> t w) w)"
+proof -
+  have S: "progressive_process M F 0 (ito_stop \<tau>)"
+  proof -
+    have "adapted F (ito_stop \<tau>) borel"
+      unfolding adapted_def adapted_on_def using ito_stop_measurable[OF stop] by simp
+    from continuous_adapted_predictable[OF this continuous_ito_stop]
+    interpret predictable_process M F 0 "ito_stop \<tau>" .
+    show ?thesis by (rule progressive_process_axioms)
+  qed
+  interpret S: progressive_process M F 0 "ito_stop \<tau>" by (rule S)
+  interpret Y: progressive_process M F 0 Y by (rule Y)
+  show ?thesis
+  proof (unfold_locales)
+    fix t :: real assume t: "0 \<le> t"
+    let ?R = "restrict_space borel {0..t} \<Otimes>\<^sub>M F t"
+    have f: "(\<lambda>(s, w). ito_stop \<tau> s w) \<in> ?R \<rightarrow>\<^sub>M restrict_space borel {0..t}"
+      by (rule measurable_restrict_space2[OF _ S.progressive[OF t]])
+        (auto simp: space_pair_measure space_restrict_space intro: order_trans[OF ito_stop_le])
+    have "(\<lambda>x. (case x of (s, w) \<Rightarrow> ito_stop \<tau> s w, snd x)) \<in> ?R \<rightarrow>\<^sub>M ?R"
+      by (intro measurable_Pair f measurable_snd)
+    from measurable_compose[OF this Y.progressive[OF t]]
+    show "(\<lambda>(s, w). Y (ito_stop \<tau> s w) w) \<in> borel_measurable ?R"
+      by (simp add: case_prod_unfold)
+  qed
+qed
+
+end
+
+context ito_bracket
+begin
+
+lemma local_ito_integral_rep_AE_cong:
+  assumes J: "local_ito_integral_rep M F X A H J" and K: "progressive_process M F 0 K"
+    and K0: "K 0 = 0" and Kc: "AE w in M. continuous_on {0..} (\<lambda>t. K t w)"
+    and eq: "AE w in M. \<forall>t\<ge>0. J t w = K t w"
+  shows "local_ito_integral_rep M F X A H K"
+proof -
+  obtain \<tau> U B where st: "local_ito_integral_stages M F X A H \<tau> U B"
+    and j: "\<And>i t. 0 \<le> t \<Longrightarrow> (\<lambda>w. J (ito_stop (\<tau> i) t w) w)
+      \<in> ito_horizon.ito_integral_at M F (U i) (B i) (case_prod H) t"
+    using J unfolding local_ito_integral_rep_def by blast
+  note stage = local_ito_integral_stagesD[OF st]
+  have cls: "(\<lambda>w. K (ito_stop (\<tau> i) t w) w) \<in> ito_horizon.ito_integral_at M F (U i) (B i) (case_prod H) t"
+    if t: "0 \<le> t" for i t
+  proof -
+    interpret T: ito_horizon M F "U i" "B i" t
+      by (intro ito_horizon.intro[OF stage(4)] ito_horizon_axioms.intro t)
+    have a: "adapted F (\<lambda>t w. K (ito_stop (\<tau> i) t w) w) borel"
+      by (rule progressive_ito_stop_adapted[OF stage(1) K])
+    have m: "(\<lambda>w. K (ito_stop (\<tau> i) t w) w) \<in> borel_measurable M"
+      by (rule measurable_F_imp_M[OF adaptedD[OF a t]])
+    have e: "AE w in M. J (ito_stop (\<tau> i) t w) w = K (ito_stop (\<tau> i) t w) w"
+      using eq by eventually_elim simp
+    show ?thesis by (rule T.ito_integral_at_AE_cong[OF stage(6)[OF t] _ j[OF t] m e]) (simp add: t)
+  qed
+  show ?thesis unfolding local_ito_integral_rep_def using K K0 Kc st cls by blast
+qed
+
+lemma local_ito_integral_rep_cutoff_exact:
+  assumes J: "local_ito_integral_rep M F X A H J" and a: "ito_stopping_time M F a"
+  shows "local_ito_integral_rep M F X A (\<lambda>s w. ito_cutoff M a (case_prod H) (s,w))
+    (\<lambda>t w. J (ito_stop a t w) w)"
+proof -
+  obtain V where V: "local_ito_integral_rep M F X A (\<lambda>s w. ito_cutoff M a (case_prod H) (s,w)) V"
+    using local_ito_integral_rep_cutoff_exists[OF J a] by blast
+  have "AE w in M. \<forall>n::nat. \<forall>t\<in>{0..real n}. V t w = J (ito_stop a t w) w"
+    unfolding AE_all_countable by (intro allI local_ito_integral_rep_cutoff[OF J a V]) simp
+  then have eq: "AE w in M. \<forall>t\<ge>0. V t w = J (ito_stop a t w) w"
+  proof eventually_elim
+    case (elim w)
+    show ?case
+    proof (intro allI impI)
+      fix t :: real assume t: "0 \<le> t"
+      obtain k :: nat where "t \<in> {0..real (Suc k)}" by (rule ito_integer_horizon[OF t])
+      then show "V t w = J (ito_stop a t w) w" using elim by blast
+    qed
+  qed
+  have p: "progressive_process M F 0 J" and J0: "J 0 = 0"
+    and jc: "AE w in M. continuous_on {0..} (\<lambda>t. J t w)"
+    using J unfolding local_ito_integral_rep_def by blast+
+  show ?thesis
+  proof (rule local_ito_integral_rep_AE_cong[OF V progressive_ito_stop[OF a p] _ _ eq])
+    show "(\<lambda>w. J (ito_stop a 0 w) w) = 0" by (simp add: J0 fun_eq_iff)
+    show "AE w in M. continuous_on {0..} (\<lambda>t. J (ito_stop a t w) w)"
+      using jc by eventually_elim (rule continuous_on_ito_stop)
+  qed
+qed
+
+end
+
+theorem ito_vec_integral_rep_stop_exact:
+  fixes X A :: "'i::finite \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and H :: "'i \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+  assumes drivers: "\<And>i. ito_local_driver M F (X i) (A i)"
+    and J: "ito_vec_integral_rep M F X A H J" and a: "ito_stopping_time M F a"
+  shows "ito_vec_integral_rep M F X A (ito_vec_cutoff M a H) (\<lambda>t w. J (ito_stop a t w) w)"
+proof -
+  obtain I where I: "\<And>i b. b \<in> Basis \<Longrightarrow> local_ito_integral_rep M F (X i) (A i) (\<lambda>s w. H i s w \<bullet> b) (I i b)"
+    and Jeq: "\<And>t w. J t w = (\<Sum>b\<in>Basis. (\<Sum>i\<in>UNIV. I i b t w) *\<^sub>R b)"
+    by (rule ito_vec_integral_repE[OF J]) blast
+  show ?thesis unfolding ito_vec_integral_rep_def
+  proof (intro exI[of _ "\<lambda>i b t w. I i b (ito_stop a t w) w"] conjI allI ballI)
+    fix i and b :: 'v assume b: "b \<in> Basis"
+    interpret B: ito_bracket M F "A i"
+      using drivers[of i] unfolding ito_local_driver_def by blast
+    show "local_ito_integral_rep M F (X i) (A i) (\<lambda>s w. ito_vec_cutoff M a H i s w \<bullet> b)
+      (\<lambda>t w. I i b (ito_stop a t w) w)"
+      unfolding ito_vec_cutoff_inner by (rule B.local_ito_integral_rep_cutoff_exact[OF I[OF b] a])
+  qed (simp add: Jeq)
+qed
+
 section \<open>Closure of local martingale witnesses\<close>
 
 context filtered_probability_space

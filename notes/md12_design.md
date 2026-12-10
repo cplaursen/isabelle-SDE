@@ -823,3 +823,17 @@ Hints that apply to all steps:
   `indep_sets_increments_filtration_gen` on the vector increment directly. Theory registered in
   ROOT after `Multi_Wiener_Shift_Markov`; README line. Integrated 2025-2 build passed (14:01,
   no Error/SORRY/Legacy). MD.1 complete.
+- [x] Step 18 (D5 exact form): the exact form is true as stated, with no extra hypothesis.
+  `local_ito_integral_rep` asks for a progressive `J` (plus `J 0 = 0`, AE continuity,
+  stage classes), and stopping preserves progressivity: `ito_stop τ` is adapted and
+  continuous everywhere, hence progressive (`continuous_adapted_predictable`), so
+  `(s, w) ↦ (ito_stop τ s w, w)` maps `restrict_space borel {0..t} ⊗ F t` to itself and
+  composes with the progressive `J`; the AE continuity of `J` is not needed for this.
+  New in `Ito_Vector_Integral_Local.thy`, after `ito_vec_integral_rep_stop`:
+  `filtered_probability_space.progressive_ito_stop`,
+  `ito_bracket.local_ito_integral_rep_AE_cong` (an indistinguishable progressive,
+  AE-continuous, zero-at-0 process is again a representative),
+  `ito_bracket.local_ito_integral_rep_cutoff_exact`, and
+  `ito_vec_integral_rep_stop_exact` (goal statement verbatim, hypotheses of
+  `ito_vec_integral_rep_stop`). Developed in a scratch theory outside ROOT: IC2 `ito_dev`
+  `ok`, 0 sorry. MD.2 complete. Integrated 2025-2 build passed (12:11, no Error/SORRY/Legacy).
