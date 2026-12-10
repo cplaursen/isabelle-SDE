@@ -508,4 +508,338 @@ qed
 
 end
 
+section \<open>Local martingale property of vector integrals\<close>
+
+lemma local_ito_integral_rep_raw_local_martingale_witness:
+  assumes ito: "ito_bracket M F A" and J: "local_ito_integral_rep M F X A H J"
+  shows "ito_raw_local_martingale_witness M F J"
+proof -
+  interpret B: ito_bracket M F A by (rule ito)
+  obtain \<tau> :: "nat \<Rightarrow> 'a \<Rightarrow> ennreal" where t: "\<And>i. ito_stopping_time M F (\<tau> i)"
+    "\<And>w. mono (\<lambda>i. \<tau> i w)" "AE w in M. \<forall>t\<ge>0. \<exists>i. ennreal t < \<tau> i w"
+    "\<And>i. martingale M F 0 (\<lambda>t w. J (ito_stop (\<tau> i) t w) w)"
+    by (rule B.local_ito_integral_rep_local_martingale[OF J]) blast
+  show ?thesis unfolding ito_raw_local_martingale_witness_def
+    by (rule exI[of _ \<tau>], rule exI[of _ "\<lambda>i t w. J (ito_stop (\<tau> i) t w) w"]) (use t in auto)
+qed
+
+theorem ito_vec_integral_rep_local_martingale:
+  fixes X A :: "'i::finite \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and H :: "'i \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+    and v :: 'v
+  assumes drivers: "\<And>i. ito_local_driver M F (X i) (A i)"
+    and J: "ito_vec_integral_rep M F X A H J"
+  shows "ito_raw_local_martingale_witness M F (\<lambda>t w. J t w \<bullet> v)"
+proof -
+  obtain I where I: "\<And>i b. b \<in> Basis \<Longrightarrow> local_ito_integral_rep M F (X i) (A i) (\<lambda>s w. H i s w \<bullet> b) (I i b)"
+    and Jeq: "\<And>t w. J t w = (\<Sum>b\<in>Basis. (\<Sum>i\<in>UNIV. I i b t w) *\<^sub>R b)"
+    by (rule ito_vec_integral_repE[OF J]) blast
+  have expand: "(\<lambda>t w. J t w \<bullet> v) = (\<lambda>t w. \<Sum>p\<in>UNIV \<times> Basis. (v \<bullet> snd p) * I (fst p) (snd p) t w)"
+  proof (intro ext)
+    fix t w
+    have "J t w \<bullet> v = (\<Sum>b\<in>Basis. (v \<bullet> b) * (\<Sum>i\<in>UNIV. I i b t w))"
+      by (simp add: Jeq inner_sum_right inner_commute mult.commute)
+    also have "\<dots> = (\<Sum>b\<in>Basis. \<Sum>i\<in>UNIV. (v \<bullet> b) * I i b t w)"
+      by (simp add: sum_distrib_left)
+    also have "\<dots> = (\<Sum>p\<in>UNIV \<times> Basis. (v \<bullet> snd p) * I (fst p) (snd p) t w)"
+      by (subst sum.swap, subst sum.cartesian_product) (simp add: case_prod_unfold)
+    finally show "J t w \<bullet> v = (\<Sum>p\<in>UNIV \<times> Basis. (v \<bullet> snd p) * I (fst p) (snd p) t w)" .
+  qed
+  have wit: "ito_raw_local_martingale_witness M F (\<lambda>t w. I i b t w)" if b: "b \<in> Basis" for i b
+    by (rule local_ito_integral_rep_raw_local_martingale_witness[OF _ I[OF b]])
+      (use drivers[of i] in \<open>unfold ito_local_driver_def, blast\<close>)
+  have ctn: "AE w in M. continuous_on {0..} (\<lambda>t. I i b t w)" if b: "b \<in> Basis" for i b
+    using I[OF b] unfolding local_ito_integral_rep_def by blast
+  have fpsM: "filtered_probability_space M F"
+    using drivers[of undefined] unfolding ito_local_driver_def ito_bracket_def by blast
+  interpret fps: filtered_probability_space M F by (rule fpsM)
+  have "ito_raw_local_martingale_witness M F
+      (\<lambda>t w. \<Sum>p\<in>UNIV \<times> Basis. (v \<bullet> snd p) * I (fst p) (snd p) t w)"
+  proof -
+    have sc: "ito_raw_local_martingale_witness M F (\<lambda>t w. (v \<bullet> snd p) * I (fst p) (snd p) t w)"
+      if p: "p \<in> UNIV \<times> (Basis :: 'v set)" for p :: "'i \<times> 'v"
+      using p by (intro fps.ito_raw_local_martingale_witness_scale[OF wit]) auto
+    have co: "AE w in M. continuous_on {0..} (\<lambda>t. (v \<bullet> snd p) * I (fst p) (snd p) t w)"
+      if p: "p \<in> UNIV \<times> (Basis :: 'v set)" for p :: "'i \<times> 'v"
+    proof -
+      have "snd p \<in> Basis" using p by (simp add: mem_Times_iff)
+      from ctn[OF this, of "fst p"] show ?thesis
+        by eventually_elim (intro continuous_intros, assumption)
+    qed
+    show ?thesis
+      by (rule fps.ito_raw_local_martingale_witness_sum[of "UNIV \<times> Basis"
+          "\<lambda>p t w. (v \<bullet> snd p) * I (fst p) (snd p) t w", OF finite_cartesian_product sc co])
+        simp_all
+  qed
+  then show ?thesis by (simp only: expand)
+qed
+
+corollary ito_vec_integral_rep_coordinate_local_martingale:
+  fixes X A :: "'i::finite \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and H :: "'i \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+  assumes "\<And>i. ito_local_driver M F (X i) (A i)" "ito_vec_integral_rep M F X A H J" "b \<in> Basis"
+  shows "ito_raw_local_martingale_witness M F (\<lambda>t w. J t w \<bullet> b)"
+  by (rule ito_vec_integral_rep_local_martingale[OF assms(1,2)])
+
+context relative_multi_brownian
+begin
+
+corollary brownian_vec_integral_local_martingale:
+  fixes H :: "'i \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+  shows "brownian_vec_integral_rep H J \<Longrightarrow> ito_raw_local_martingale_witness M F (\<lambda>t w. J t w \<bullet> v)"
+  by (rule ito_vec_integral_rep_local_martingale[OF component_local_driver])
+
+end
+
+section \<open>Isometry and S2 bound for vector integrals\<close>
+
+lemma ito_vec_integral_rep_isometry_core:
+  fixes X A :: "'i::finite \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and H :: "'i \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+    and I :: "'i \<Rightarrow> 'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and J :: "real \<Rightarrow> 'a \<Rightarrow> 'v"
+  assumes orth: "ito_orthogonal_drivers M F X A" and u: "0 \<le> u"
+    and H: "\<And>i b. b \<in> Basis \<Longrightarrow> predictable_process M F 0 (\<lambda>s w. H i s w \<bullet> b)"
+    and L2: "\<And>i b. b \<in> Basis \<Longrightarrow>
+      case_prod (\<lambda>s w. H i s w \<bullet> b) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) u)"
+    and cls: "\<And>i b. b \<in> Basis \<Longrightarrow>
+      I i b u \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (\<lambda>s w. H i s w \<bullet> b)) u"
+    and coord: "\<And>w b. b \<in> Basis \<Longrightarrow> J u w \<bullet> b = (\<Sum>i\<in>UNIV. I i b u w)"
+  shows "integrable M (\<lambda>w. (norm (J u w))^2)"
+    and "prob_space.expectation M (\<lambda>w. (norm (J u w))^2) =
+      (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+proof -
+  interpret ito_orthogonal_drivers M F X A by (rule orth)
+  have finUNIV: "finite (UNIV :: 'i set)" by simp
+  have L2': "\<And>i c. i \<in> UNIV \<Longrightarrow> c \<in> Basis \<Longrightarrow>
+      case_prod (\<lambda>s w. H i s w \<bullet> c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) u)"
+    using L2 by blast
+  have cls': "\<And>i c. i \<in> UNIV \<Longrightarrow> c \<in> Basis \<Longrightarrow>
+      I i c u \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (\<lambda>s w. H i s w \<bullet> c)) u"
+    using cls by blast
+  have coord': "\<And>c w. c \<in> Basis \<Longrightarrow> J u w \<bullet> c = (\<Sum>i\<in>UNIV. I i c u w)"
+    using coord by blast
+  have r: "integrable M (\<lambda>w. (norm (J u w))^2) \<and> expectation (\<lambda>w. (norm (J u w))^2) =
+      (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+    using ito_vec_integral_at_prefix_isometry[of UNIV u "\<lambda>i c s w. H i s w \<bullet> c" "\<lambda>i c. I i c u" "J u",
+          OF finUNIV u L2' cls' coord']
+    by blast
+  show "integrable M (\<lambda>w. (norm (J u w))^2)" using r by blast
+  show "prob_space.expectation M (\<lambda>w. (norm (J u w))^2) = (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))" using r by blast
+qed
+
+
+lemma ito_vec_integral_rep_S2_core:
+  fixes X A :: "'i::finite \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and H :: "'i \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+    and I :: "'i \<Rightarrow> 'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and G :: "'i \<Rightarrow> 'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+    and J :: "real \<Rightarrow> 'a \<Rightarrow> 'v"
+  assumes orth: "ito_orthogonal_drivers M F X A" and T: "0 \<le> T"
+    and L2: "\<And>i b. b \<in> Basis \<Longrightarrow>
+      case_prod (\<lambda>s w. H i s w \<bullet> b) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    and Iloc: "\<And>i b. b \<in> Basis \<Longrightarrow> local_ito_integral_rep M F (X i) (A i) (G i b) (I i b)"
+    and cls: "\<And>i b t. b \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+      I i b t \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (\<lambda>s w. H i s w \<bullet> b)) t"
+    and coord: "\<And>t w b. b \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow> J t w \<bullet> b = (\<Sum>i\<in>UNIV. I i b t w)"
+  shows "J \<in> filtered_probability_space.ito_S2v_space M F T"
+    and "ito_S2v_moment M T J \<le> 4 * (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) T)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+proof -
+  interpret ito_orthogonal_drivers M F X A by (rule orth)
+  have finUNIV: "finite (UNIV :: 'i set)" by simp
+  have L2': "\<And>i c. i \<in> UNIV \<Longrightarrow> c \<in> Basis \<Longrightarrow>
+      case_prod (\<lambda>s w. H i s w \<bullet> c) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    using L2 by blast
+  have ad: "\<And>i c. i \<in> UNIV \<Longrightarrow> c \<in> Basis \<Longrightarrow> adapted_on {0..T} F (I i c) borel"
+  proof -
+    fix i and c :: 'v assume c: "c \<in> Basis"
+    have "progressive_process M F 0 (I i c)" using Iloc[OF c] unfolding local_ito_integral_rep_def by blast
+    then interpret Pr: progressive_process M F 0 "I i c" .
+    show "adapted_on {0..T} F (I i c) borel"
+      unfolding adapted_on_def using Pr.adapted by (auto simp: adapted_def adapted_on_def)
+  qed
+  have cont: "\<And>i c. i \<in> UNIV \<Longrightarrow> c \<in> Basis \<Longrightarrow> AE w in M. continuous_on {0..T} (\<lambda>t. I i c t w)"
+  proof -
+    fix i and c :: 'v assume c: "c \<in> Basis"
+    have "AE w in M. continuous_on {0..} (\<lambda>t. I i c t w)"
+      using Iloc[OF c] unfolding local_ito_integral_rep_def by blast
+    then show "AE w in M. continuous_on {0..T} (\<lambda>t. I i c t w)"
+      by eventually_elim (auto intro: continuous_on_subset)
+  qed
+  have cls': "\<And>i c t. i \<in> UNIV \<Longrightarrow> c \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+      I i c t \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (\<lambda>s w. H i s w \<bullet> c)) t"
+    using cls by blast
+  have coord': "\<And>c t w. c \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow> J t w \<bullet> c = (\<Sum>i\<in>UNIV. I i c t w)"
+    using coord by blast
+  note r = ito_vec_integral_process_prefix_S2[of UNIV T "\<lambda>i c s w. H i s w \<bullet> c" I J,
+      OF finUNIV T L2' ad cont cls' coord']
+  show "J \<in> ito_S2v_space T" using r by blast
+  show "ito_S2v_moment M T J \<le> 4 * (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) T)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))" using r by blast
+qed
+
+theorem ito_vec_integral_rep_isometry:
+  fixes X A :: "'i::finite \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and H :: "'i \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+  assumes orth: "ito_orthogonal_drivers M F X A" and u: "0 \<le> u"
+    and H: "\<And>i b. b \<in> Basis \<Longrightarrow> predictable_process M F 0 (\<lambda>s w. H i s w \<bullet> b)"
+    and L2: "\<And>i b. b \<in> Basis \<Longrightarrow>
+      case_prod (\<lambda>s w. H i s w \<bullet> b) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) u)"
+    and J: "ito_vec_integral_rep M F X A H J"
+  shows "integrable M (\<lambda>w. (norm (J u w))^2)"
+    and "prob_space.expectation M (\<lambda>w. (norm (J u w))^2) =
+      (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+proof -
+  have drivers: "\<And>i. ito_driver M F (X i) (A i)" using orth unfolding ito_orthogonal_drivers_def ito_orthogonal_drivers_axioms_def by blast
+  have key: "integrable M (\<lambda>w. (norm (J u w))^2) \<and> prob_space.expectation M (\<lambda>w. (norm (J u w))^2) =
+      (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+  proof (rule ito_vec_integral_rep_integral_at[OF drivers u H L2 J])
+    fix I :: "'i \<Rightarrow> 'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+    assume I1: "\<And>i b t. b \<in> Basis \<Longrightarrow> t \<in> {0..u} \<Longrightarrow>
+        I i b t \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (\<lambda>s w. H i s w \<bullet> b)) t"
+      and I2: "\<And>t w b. b \<in> Basis \<Longrightarrow> J t w \<bullet> b = (\<Sum>i\<in>UNIV. I i b t w)"
+    have c1: "\<And>i b. b \<in> Basis \<Longrightarrow>
+        I i b u \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (\<lambda>s w. H i s w \<bullet> b)) u"
+      using I1 u by simp
+    show "integrable M (\<lambda>w. (norm (J u w))^2) \<and> prob_space.expectation M (\<lambda>w. (norm (J u w))^2) =
+      (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+      using ito_vec_integral_rep_isometry_core[where H=H and I=I and J=J, OF orth u H L2 c1 I2[where t=u]] by blast
+  qed
+  show "integrable M (\<lambda>w. (norm (J u w))^2)" using key by blast
+  show "prob_space.expectation M (\<lambda>w. (norm (J u w))^2) = (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))" using key by blast
+qed
+
+
+theorem ito_vec_integral_rep_S2:
+  fixes X A :: "'i::finite \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and H :: "'i \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+  assumes orth: "ito_orthogonal_drivers M F X A" and T: "0 \<le> T"
+    and H: "\<And>i b. b \<in> Basis \<Longrightarrow> predictable_process M F 0 (\<lambda>s w. H i s w \<bullet> b)"
+    and L2: "\<And>i b. b \<in> Basis \<Longrightarrow>
+      case_prod (\<lambda>s w. H i s w \<bullet> b) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    and J: "ito_vec_integral_rep M F X A H J"
+  shows "J \<in> filtered_probability_space.ito_S2v_space M F T"
+    and "ito_S2v_moment M T J \<le> 4 * (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) T)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+proof -
+  have drivers: "\<And>i. ito_driver M F (X i) (A i)"
+    using orth unfolding ito_orthogonal_drivers_def ito_orthogonal_drivers_axioms_def by blast
+  have key: "J \<in> filtered_probability_space.ito_S2v_space M F T \<and> ito_S2v_moment M T J \<le> 4 * (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) T)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+  proof (rule ito_vec_integral_rep_integral_at[OF drivers T H L2 J])
+    fix I :: "'i \<Rightarrow> 'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+    assume I0: "\<And>i b. b \<in> Basis \<Longrightarrow> local_ito_integral_rep M F (X i) (A i) (\<lambda>s w. H i s w \<bullet> b) (I i b)"
+      and I1: "\<And>i b t. b \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+        I i b t \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (\<lambda>s w. H i s w \<bullet> b)) t"
+      and I2: "\<And>t w b. b \<in> Basis \<Longrightarrow> J t w \<bullet> b = (\<Sum>i\<in>UNIV. I i b t w)"
+    show "J \<in> filtered_probability_space.ito_S2v_space M F T \<and> ito_S2v_moment M T J \<le> 4 * (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) T)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+      using ito_vec_integral_rep_S2_core[where H=H and I=I and J=J and G="\<lambda>i b s w. H i s w \<bullet> b", OF orth T L2 I0 I1 I2] by blast
+  qed
+  show "J \<in> filtered_probability_space.ito_S2v_space M F T" using key by blast
+  show "ito_S2v_moment M T J \<le> 4 * (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) T)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))" using key by blast
+qed
+
+theorem ito_vec_horizon_cut_isometry:
+  fixes X A :: "'i::finite \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and H :: "'i \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+  assumes orth: "ito_orthogonal_drivers M F X A" and u: "0 \<le> u"
+    and H: "\<And>i b. b \<in> Basis \<Longrightarrow> predictable_process M F 0 (\<lambda>s w. H i s w \<bullet> b)"
+    and L2: "\<And>i b. b \<in> Basis \<Longrightarrow>
+      case_prod (\<lambda>s w. H i s w \<bullet> b) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) u)"
+    and J: "ito_vec_integral_rep M F X A (ito_vec_horizon_cut u H) J"
+  shows "integrable M (\<lambda>w. (norm (J u w))^2)"
+    and "prob_space.expectation M (\<lambda>w. (norm (J u w))^2) =
+      (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+proof -
+  have drivers: "\<And>i. ito_driver M F (X i) (A i)"
+    using orth unfolding ito_orthogonal_drivers_def ito_orthogonal_drivers_axioms_def by blast
+  have key: "integrable M (\<lambda>w. (norm (J u w))^2) \<and> prob_space.expectation M (\<lambda>w. (norm (J u w))^2) =
+      (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+  proof (rule ito_vec_horizon_cut_integral_at[OF drivers u H L2 J])
+    fix I :: "'i \<Rightarrow> 'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+    assume I0: "\<And>i b. b \<in> Basis \<Longrightarrow> local_ito_integral_rep M F (X i) (A i) (ito_horizon_cut u (\<lambda>s w. H i s w \<bullet> b)) (I i b)"
+      and I1: "\<And>i b t. b \<in> Basis \<Longrightarrow> t \<in> {0..u} \<Longrightarrow>
+        I i b t \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (\<lambda>s w. H i s w \<bullet> b)) t"
+      and I2: "\<And>t w b. b \<in> Basis \<Longrightarrow> J t w \<bullet> b = (\<Sum>i\<in>UNIV. I i b t w)"
+    have c1: "\<And>i b. b \<in> Basis \<Longrightarrow>
+        I i b u \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (\<lambda>s w. H i s w \<bullet> b)) u"
+      using I1 u by simp
+    show "integrable M (\<lambda>w. (norm (J u w))^2) \<and> prob_space.expectation M (\<lambda>w. (norm (J u w))^2) =
+      (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+      using ito_vec_integral_rep_isometry_core[where H=H and I=I and J=J, OF orth u H L2 c1 I2[where t=u]] by blast
+  qed
+  show "integrable M (\<lambda>w. (norm (J u w))^2)" using key by blast
+  show "prob_space.expectation M (\<lambda>w. (norm (J u w))^2) = (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) u)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))" using key by blast
+qed
+
+theorem ito_vec_horizon_cut_S2:
+  fixes X A :: "'i::finite \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real" and H :: "'i \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+  assumes orth: "ito_orthogonal_drivers M F X A" and T: "0 \<le> T"
+    and H: "\<And>i b. b \<in> Basis \<Longrightarrow> predictable_process M F 0 (\<lambda>s w. H i s w \<bullet> b)"
+    and L2: "\<And>i b. b \<in> Basis \<Longrightarrow>
+      case_prod (\<lambda>s w. H i s w \<bullet> b) \<in> ito_L2_space (ito_horizon.bracket_energy M F (A i) T)"
+    and J: "ito_vec_integral_rep M F X A (ito_vec_horizon_cut T H) J"
+  shows "J \<in> filtered_probability_space.ito_S2v_space M F T"
+    and "ito_S2v_moment M T J \<le> 4 * (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) T)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+proof -
+  have drivers: "\<And>i. ito_driver M F (X i) (A i)"
+    using orth unfolding ito_orthogonal_drivers_def ito_orthogonal_drivers_axioms_def by blast
+  have key: "J \<in> filtered_probability_space.ito_S2v_space M F T \<and> ito_S2v_moment M T J \<le> 4 * (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) T)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+  proof (rule ito_vec_horizon_cut_integral_at[OF drivers T H L2 J])
+    fix I :: "'i \<Rightarrow> 'v \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> real"
+    assume I0: "\<And>i b. b \<in> Basis \<Longrightarrow> local_ito_integral_rep M F (X i) (A i) (ito_horizon_cut T (\<lambda>s w. H i s w \<bullet> b)) (I i b)"
+      and I1: "\<And>i b t. b \<in> Basis \<Longrightarrow> t \<in> {0..T} \<Longrightarrow>
+        I i b t \<in> ito_horizon.ito_integral_at M F (X i) (A i) (case_prod (\<lambda>s w. H i s w \<bullet> b)) t"
+      and I2: "\<And>t w b. b \<in> Basis \<Longrightarrow> J t w \<bullet> b = (\<Sum>i\<in>UNIV. I i b t w)"
+    show "J \<in> filtered_probability_space.ito_S2v_space M F T \<and> ito_S2v_moment M T J \<le> 4 * (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) T)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+      using ito_vec_integral_rep_S2_core[where H=H and I=I and J=J and G="\<lambda>i b. ito_horizon_cut T (\<lambda>s w. H i s w \<bullet> b)", OF orth T L2 I0 I1 I2] by blast
+  qed
+  show "J \<in> filtered_probability_space.ito_S2v_space M F T" using key by blast
+  show "ito_S2v_moment M T J \<le> 4 * (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (A i) T)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))" using key by blast
+qed
+
+
+context relative_multi_brownian
+begin
+
+lemma orthogonal_drivers_brownian: "ito_orthogonal_drivers M F X (\<lambda>_ t _. t)"
+  by (intro ito_orthogonal_drivers.intro filtered_probability_space_axioms
+      ito_orthogonal_drivers_axioms.intro component_driver cross_martingale)
+
+theorem brownian_vec_integral_isometry:
+  fixes H :: "'i \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+  assumes u: "0 \<le> u"
+    and H: "\<And>i b. b \<in> Basis \<Longrightarrow> predictable_process M F 0 (\<lambda>s w. H i s w \<bullet> b)"
+    and L2: "\<And>i b. b \<in> Basis \<Longrightarrow>
+      case_prod (\<lambda>s w. H i s w \<bullet> b) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) u)"
+    and J: "brownian_vec_integral_rep H J"
+  shows "integrable M (\<lambda>w. (norm (J u w))^2)"
+    and "prob_space.expectation M (\<lambda>w. (norm (J u w))^2) =
+      (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (\<lambda>t _. t) u)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+  using ito_vec_integral_rep_isometry[OF orthogonal_drivers_brownian u H L2 J] by blast+
+
+theorem brownian_vec_integral_S2:
+  fixes H :: "'i \<Rightarrow> real \<Rightarrow> 'a \<Rightarrow> 'v::euclidean_space"
+  assumes T: "0 \<le> T"
+    and H: "\<And>i b. b \<in> Basis \<Longrightarrow> predictable_process M F 0 (\<lambda>s w. H i s w \<bullet> b)"
+    and L2: "\<And>i b. b \<in> Basis \<Longrightarrow>
+      case_prod (\<lambda>s w. H i s w \<bullet> b) \<in> ito_L2_space (ito_horizon.bracket_energy M F (\<lambda>t _. t) T)"
+    and J: "brownian_vec_integral_rep H J"
+  shows "J \<in> ito_S2v_space T"
+    and "ito_S2v_moment M T J \<le> 4 * (\<Sum>i\<in>UNIV. \<Sum>c\<in>Basis. integral\<^sup>L (ito_horizon.bracket_energy M F (\<lambda>t _. t) T)
+        (\<lambda>z. (case_prod (\<lambda>s w. H i s w \<bullet> c) z)^2))"
+  using ito_vec_integral_rep_S2[OF orthogonal_drivers_brownian T H L2 J] by blast+
+
+end
+
 end

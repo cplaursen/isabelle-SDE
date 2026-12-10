@@ -172,6 +172,7 @@ thys/
   Ito_Multi_Formula.thy       # multivariate Itô formula (vector state, one scalar driver, Fréchet C², time-dependent); scalar formula as the real instance
   Ito_Multi_Formula_Local.thy # local multivariate Itô formula (stages, one driver), dt-form drift, vector generator ito_generator_md, Brownian Dynkin formula
   Ito_S2_Vector.thy           # coordinatewise S^2 space for Euclidean-space-valued processes: moments, sup norms, completeness, Volterra iteration
+  Ito_Vector_Integral_Local.thy # vector integral: horizon cut, ito_integral_at form, stopping (AE), coordinates are local martingales, isometry and S^2 bound; closure of local-martingale witnesses
   Ito_Picard_Vector.thy       # vector SDEs: multi-driver solution notion ito_strong_solution_md, Picard existence and pathwise uniqueness for Lipschitz coefficients (one Brownian driver), bridge to ito_vec_integral_rep
   Ito_Local_Lipschitz_SDE_Vector.thy # vector locally Lipschitz SDEs (one driver): stopped-difference agreement, agree-until-exit, coordinatewise McShane cut-off, ito_lsde_solution_md existence/uniqueness, ito_lsde_props_md; scalar = 1-d vector equation
   Ito_Dynkin_Vector.thy       # vector C² calculus (sums, products, compositions, bumps, compactly supported extensions), Itô formula along vector strong solutions, locale ito_lsde_process_md (a sublocale of ito_lsde_paths), vector Dynkin martingale, supermartingale and Ville inequalities

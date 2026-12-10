@@ -796,3 +796,12 @@ Hints that apply to all steps:
 - [x] Steps 6–7 (D2): `ito_raw_local_martingale_witness_zero`, `_scale`, `_add` (common
   sequence `min ρ1 ρ2`, via `martingale_ito_stop_predictable_version` and `ito_stop_min`),
   `_sum`, in `context filtered_probability_space`. Design statements verbatim. IC2 `ok`, 0 sorry.
+- [x] Steps 8–9 (D6, D7): `ito_vec_integral_rep_local_martingale`,
+  `_coordinate_local_martingale`, `relative_multi_brownian.brownian_vec_integral_local_martingale`;
+  `ito_vec_integral_rep_isometry`, `_S2`, `ito_vec_horizon_cut_isometry`, `_S2`,
+  `brownian_vec_integral_isometry`, `_S2`, derived from the MD.7 prefix lemmas. Helpers
+  added: `local_ito_integral_rep_raw_local_martingale_witness`, `_isometry_core`,
+  `_S2_core`, `relative_multi_brownian.orthogonal_drivers_brownian`.
+- [x] Step 10: `Ito_Vector_Integral_Local` registered in ROOT after `Ito_S2_Vector`, plus README.
+  Integrated 2025-2 `Ito_Integral` build passed (5:24, no Error/SORRY/Legacy; Windows minimum
+  5.8 GiB). Remaining for MD.2: the exact D5 form (stays in scope).

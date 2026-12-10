@@ -47,6 +47,7 @@ session Ito_Integral = Brownian_Motion +
     Ito_Multi_Formula
     Ito_Multi_Formula_Local
     Ito_S2_Vector
+    Ito_Vector_Integral_Local
     Ito_Picard_Vector
     Ito_Local_Lipschitz_SDE_Vector
     Ito_Dynkin_Vector
