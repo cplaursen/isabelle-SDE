@@ -14,7 +14,7 @@ text \<open>The vector analogue of the second half of @{theory Ito_Integral.Ito_
 
 subsection \<open>A \<open>C\<^sup>2\<close> calculus in Euclidean space\<close>
 
-lemma ito_c2_on_md_sum:
+lemma ito_c2_on_md_sum [ito_c2_md_intros]:
   fixes f :: "'i \<Rightarrow> 'v::euclidean_space \<Rightarrow> real"
   assumes "\<And>i. i \<in> I \<Longrightarrow> ito_c2_on_md S (f i) (Df i) (D2f i)"
   shows "ito_c2_on_md S (\<lambda>x. \<Sum>i\<in>I. f i x) (\<lambda>x. \<Sum>i\<in>I. Df i x) (\<lambda>x. \<Sum>i\<in>I. D2f i x)"
@@ -32,7 +32,7 @@ next
     by (intro continuous_on_sum ito_c2_on_mdD(3)[OF assms])
 qed
 
-lemma ito_c2_on_md_mult:
+lemma ito_c2_on_md_mult [ito_c2_md_intros]:
   fixes f g :: "'v::euclidean_space \<Rightarrow> real"
   assumes f: "ito_c2_on_md S f Df D2f" and g: "ito_c2_on_md S g Dg D2g"
   shows "ito_c2_on_md S (\<lambda>x. f x * g x) (\<lambda>x. f x *\<^sub>R Dg x + g x *\<^sub>R Df x)
@@ -101,9 +101,69 @@ next
     by (intro continuous_intros ch sl)
 qed
 
+lemma ito_c2_on_md_exp [ito_c2_md_intros]:
+  assumes "ito_c2_on_md A h Dh D2h"
+  shows "ito_c2_on_md A (\<lambda>v. exp (h v)) (\<lambda>v. exp (h v) *\<^sub>R Dh v)
+    (\<lambda>v. exp (h v) *\<^sub>R D2h v + exp (h v) *\<^sub>R (blinfun_scaleR_left (Dh v) o\<^sub>L Dh v))"
+  using ito_c2_on_md_compose_real[of exp exp exp, OF _ assms]
+  by (simp add: ito_c2_on_def DERIV_exp continuous_on_exp continuous_on_id)
+
+lemma ito_c2_on_md_power2 [ito_c2_md_intros]:
+  assumes "ito_c2_on_md A h Dh D2h"
+  shows "ito_c2_on_md A (\<lambda>v. (h v)\<^sup>2) (\<lambda>v. (2 * h v) *\<^sub>R Dh v)
+    (\<lambda>v. (2 * h v) *\<^sub>R D2h v + 2 *\<^sub>R (blinfun_scaleR_left (Dh v) o\<^sub>L Dh v))"
+proof -
+  have q: "ito_c2_on UNIV (\<lambda>y::real. y\<^sup>2) (\<lambda>y. 2 * y) (\<lambda>_. 2)"
+    by (auto simp: ito_c2_on_def intro!: derivative_eq_intros continuous_intros)
+  show ?thesis using ito_c2_on_md_compose_real[OF q assms] by simp
+qed
+
+lemma ito_c2_on_md_power [ito_c2_md_intros]:
+  assumes "ito_c2_on_md A h Dh D2h"
+  shows "ito_c2_on_md A (\<lambda>v. h v ^ n) (\<lambda>v. (real n * h v ^ (n - 1)) *\<^sub>R Dh v)
+    (\<lambda>v. (real n * h v ^ (n - 1)) *\<^sub>R D2h v +
+      (real n * real (n - 1) * h v ^ (n - 2)) *\<^sub>R (blinfun_scaleR_left (Dh v) o\<^sub>L Dh v))"
+proof -
+  have q: "ito_c2_on UNIV (\<lambda>y::real. y ^ n) (\<lambda>y. real n * y ^ (n - 1))
+      (\<lambda>y. real n * real (n - 1) * y ^ (n - 2))"
+    unfolding ito_c2_on_def
+  proof (intro conjI ballI)
+    fix y :: real
+    show "((\<lambda>y. y ^ n) has_real_derivative real n * y ^ (n - 1)) (at y)"
+      using DERIV_pow[of n y UNIV] by simp
+  next
+    fix y :: real
+    have "((\<lambda>y. real n * y ^ (n - 1)) has_real_derivative real n * (real (n - 1) * y ^ (n - 1 - 1))) (at y)"
+      by (intro DERIV_cmult) (use DERIV_pow[of "n - 1" y UNIV] in simp)
+    then show "((\<lambda>y. real n * y ^ (n - 1)) has_real_derivative real n * real (n - 1) * y ^ (n - 2)) (at y)"
+      by (simp add: mult.assoc numeral_2_eq_2 diff_diff_left)
+  qed (auto intro!: continuous_intros)
+  show ?thesis using ito_c2_on_md_compose_real[OF q assms] by simp
+qed
+
+lemma ito_c2_on_md_sin [ito_c2_md_intros]:
+  assumes "ito_c2_on_md A h Dh D2h"
+  shows "ito_c2_on_md A (\<lambda>v. sin (h v)) (\<lambda>v. cos (h v) *\<^sub>R Dh v)
+    (\<lambda>v. cos (h v) *\<^sub>R D2h v + (- sin (h v)) *\<^sub>R (blinfun_scaleR_left (Dh v) o\<^sub>L Dh v))"
+proof -
+  have q: "ito_c2_on UNIV sin cos (\<lambda>y. - sin y)"
+    by (auto simp: ito_c2_on_def intro!: derivative_eq_intros continuous_intros)
+  show ?thesis using ito_c2_on_md_compose_real[OF q assms] by simp
+qed
+
+lemma ito_c2_on_md_cos [ito_c2_md_intros]:
+  assumes "ito_c2_on_md A h Dh D2h"
+  shows "ito_c2_on_md A (\<lambda>v. cos (h v)) (\<lambda>v. (- sin (h v)) *\<^sub>R Dh v)
+    (\<lambda>v. (- sin (h v)) *\<^sub>R D2h v + (- cos (h v)) *\<^sub>R (blinfun_scaleR_left (Dh v) o\<^sub>L Dh v))"
+proof -
+  have q: "ito_c2_on UNIV cos (\<lambda>y. - sin y) (\<lambda>y. - cos y)"
+    by (auto simp: ito_c2_on_def intro!: derivative_eq_intros continuous_intros)
+  show ?thesis using ito_c2_on_md_compose_real[OF q assms] by simp
+qed
+
 text \<open>The squared distance to a point.\<close>
 
-lemma ito_c2_on_md_dist_sq:
+lemma ito_c2_on_md_dist_sq [ito_c2_md_intros]:
   fixes z :: "'v::euclidean_space"
   shows "ito_c2_on_md S (\<lambda>x. (x - z) \<bullet> (x - z)) (\<lambda>x. 2 *\<^sub>R blinfun_inner_left (x - z))
     (\<lambda>_. 2 *\<^sub>R Blinfun blinfun_inner_left)"

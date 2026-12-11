@@ -646,7 +646,7 @@ lemma continuous_md_clip [continuous_intros]:
   "continuous_on S f \<Longrightarrow> continuous_on S (\<lambda>x. md_clip r (f x))"
   unfolding md_clip_def by (intro continuous_intros)
 
-lemma borel_measurable_md_clip_fun: "md_clip r \<in> borel_measurable (borel :: 'v::euclidean_space measure)"
+lemma borel_measurable_md_clip_fun [measurable]: "md_clip r \<in> borel_measurable (borel :: 'v::euclidean_space measure)"
 proof (rule borel_measurable_continuous_onI)
   have "continuous_on UNIV (\<lambda>x::'v. md_clip r x)" by (intro continuous_intros)
   then show "continuous_on UNIV (md_clip r :: 'v \<Rightarrow> 'v)" by simp
@@ -1395,7 +1395,7 @@ lemma ito_generator_md_single:
   "ito_generator_md b (\<lambda>_::unit. \<sigma>) Df D2f x = Df x (b x) + D2f x (\<sigma> x) (\<sigma> x) / 2"
   by (simp add: ito_generator_md_def)
 
-lemma continuous_on_ito_generator_md:
+lemma continuous_on_ito_generator_md [continuous_intros]:
   assumes "continuous_on S b" "\<And>i. continuous_on S (\<sigma> i)" "continuous_on S Df" "continuous_on S D2f"
   shows "continuous_on S (ito_generator_md b \<sigma> Df D2f)"
   unfolding ito_generator_md_def by (intro continuous_intros blinfun.continuous_on assms) simp
@@ -1462,6 +1462,221 @@ lemma ito_generator_md_real:
       (\<lambda>x. blinfun_scaleR_left (blinfun_mult_left (f'' x))) x = ito_generator b \<sigma> f' f'' x"
   by (simp add: ito_generator_md_single ito_generator_def blinfun_mult_left.rep_eq
       blinfun_scaleR_left.rep_eq blinfun.scaleR_left power2_eq_square algebra_simps)
+
+subsection \<open>Proof automation for \<open>C\<^sup>2\<close> goals\<close>
+
+text \<open>Closure rules for @{const ito_c2_on_md} are tagged @{text ito_c2_md_intros}. Each has a
+  conclusion @{text "ito_c2_on_md A (\<lambda>v. \<dots>) D D2"} whose function is a higher-order pattern and
+  whose derivatives are computed from those of the parts, so that @{text rule} instantiates
+  @{text D} and @{text D2}. The method @{text ito_c2} applies them.\<close>
+
+named_theorems ito_c2_md_intros "C2 closure rules for ito_c2_on_md with computed derivatives"
+
+text \<open>The engine @{text Ito_Auto} is a deterministic goal-directed prover, generic over
+  its rule set. On each goal, first to last, it tries in order:
+  \<^enum> an assumption of the goal;
+  \<^enum> @{method measurable}, after unfolding the configured @{text meas_unfold} facts, if it solves
+    the goal;
+  \<^enum> the first rule among the @{text intro} facts and the configured rules that applies, followed
+    by the same treatment of each new subgoal;
+  \<^enum> @{method simp} with the configured and the @{text simp} facts, if it solves the goal;
+  \<^enum> the same @{method simp}, if one of the rules of step 3 then applies to the result;
+  \<^enum> @{text continuous_intros} and the @{text open_Collect} rules, after the same @{method simp}
+    with the configured @{text topo_unfold} facts, if they solve the goal.
+
+  It commits to the first step that applies and never backtracks. Goals it cannot solve stay in
+  place, apart from schematic variables instantiated on the way; it fails only if it changes
+  nothing. The nesting of rule applications is bounded by a configuration option (for
+  @{text ito_c2}, @{text ito_auto_depth}, default 40); beyond it only the steps that do not
+  recurse (1, 2, 4 and 6) are tried. A method built on it takes the arguments
+  @{text "intro: thms simp: thms"}; chained facts count as @{text intro} facts. It either works
+  on all goals or on the first goal only.\<close>
+
+ML \<open>
+structure Ito_Auto =
+struct
+
+type config =
+  {rules: Proof.context -> thm list,  (* rule set, tried in order after the intro facts *)
+   simps: Proof.context -> thm list,  (* extra rules of the simp steps *)
+   meas_unfold: thm list,             (* unfolded before measurable *)
+   topo_unfold: thm list,             (* unfolded before the topological step *)
+   depth: int Config.T};              (* bound on the nesting of rule applications *)
+
+val depth = Attrib.setup_config_int \<^binding>\<open>ito_auto_depth\<close> (K 40);
+
+(* the first result of a tactic: no backtracking *)
+fun first tac st = Option.map fst (Seq.pull (tac st));
+
+val topo_rules = @{thms allI open_Collect_conj open_Collect_disj open_Collect_less
+  open_Collect_neq open_Collect_const open_Collect_ex};
+
+(* ctxt with extra simp rules, without duplicate-rule warnings *)
+fun simp_ctxt ctxt ths =
+  Context_Position.set_visible false ctxt addsimps ths
+  |> Context_Position.restore_visible ctxt;
+
+fun tac (cfg: config) ctxt rules simps st0 =
+  let
+    val sctxt = simp_ctxt ctxt (#simps cfg ctxt @ simps);
+    val trules = topo_rules @ Named_Theorems.get ctxt \<^named_theorems>\<open>continuous_intros\<close>;
+    val unf = put_simpset HOL_basic_ss ctxt addsimps #meas_unfold cfg;
+    val meas = SELECT_GOAL (TRY (simp_tac unf 1) THEN Measurable.measurable_tac ctxt []);
+    val topo = SELECT_GOAL (TRY (asm_full_simp_tac (sctxt addsimps #topo_unfold cfg) 1)
+      THEN TRY (DETERM (REPEAT_ALL_NEW (resolve_tac ctxt trules) 1)));
+    val simp = asm_full_simp_tac sctxt;
+    val max = Config.get ctxt (#depth cfg);
+    val n = Thm.nprems_of;
+    fun simp_rule i st =
+      (case first (CHANGED (simp i)) st of
+        SOME st' => if n st' = n st then first (resolve_tac ctxt rules i) st' else NONE
+      | NONE => NONE);
+    (* process goal i; the goals that replace it come next *)
+    fun goal d i st =
+      (case first (FIRST' [assume_tac ctxt, SOLVED' meas] i) st of
+        SOME st' => st'
+      | NONE =>
+        (case if d < max then first (resolve_tac ctxt rules i) st else NONE of
+          SOME st' => goals (d + 1) i (n st' - n st + 1) st'
+        | NONE =>
+          (case first (SOLVED' simp i) st of
+            SOME st' => st'
+          | NONE =>
+            (case if d < max then simp_rule i st else NONE of
+              SOME st' => goals (d + 1) i (n st' - n st + 1) st'
+            | NONE => the_default st (first (SOLVED' topo i) st)))))
+    (* process the m goals starting at i, first to last *)
+    and goals d i m st =
+      if m <= 0 then st
+      else let val st' = goal d i st in goals d (i + n st' - n st + 1) (m - 1) st' end;
+    val st1 = goals 0 1 (n st0) st0;
+  in if Thm.eq_thm (st0, st1) then Seq.empty else Seq.single st1 end;
+
+val section_kw = Scan.lift ((Args.$$$ "intro" || Args.$$$ "simp") --| Args.colon);
+val section = section_kw -- Scan.repeat (Scan.unless section_kw Attrib.multi_thm);
+fun get k secs = maps (fn (k', ths) => if k = k' then flat ths else []) secs;
+
+(* a method with arguments "intro: thms simp: thms", on all goals or on the first one *)
+fun method (cfg: config) all =
+  Scan.repeat section >> (fn secs => fn ctxt => METHOD (fn facts =>
+    let val t = tac cfg ctxt (facts @ get "intro" secs @ #rules cfg ctxt) (get "simp" secs)
+    in if all then t else SELECT_GOAL t 1 end));
+
+(* the configuration of ito_c2 *)
+val c2_config: config =
+  {rules = fn ctxt => Named_Theorems.get ctxt \<^named_theorems>\<open>ito_c2_md_intros\<close>,
+   simps = K [], meas_unfold = [], topo_unfold = [], depth = depth};
+
+end
+\<close>
+
+method_setup ito_c2 = \<open>Ito_Auto.method Ito_Auto.c2_config false\<close>
+  "derivatives of an ito_c2_on_md goal by ito_c2_md_intros (deterministic, first goal)"
+
+text \<open>@{text "ito_c2 intro: thms simp: thms"} computes the derivatives of an
+  @{text "ito_c2_on_md A (\<lambda>v. \<dots>) ?D ?D2"} goal, the first goal, with the rules
+  @{text ito_c2_md_intros} and the @{text intro} facts (e.g. an instance of
+  @{text ito_c2_on_md_compose_on} for a user's scalar function). Where no rule applies, the
+  function is simplified with the @{text simp} facts. Side conditions of partial functions
+  (@{text "h v \<noteq> 0"}, @{text "0 < h v"}) that @{method simp} does not solve are left as goals.\<close>
+
+lemma ito_c2_on_md_const [ito_c2_md_intros]: "ito_c2_on_md A (\<lambda>v. c) (\<lambda>_. 0) (\<lambda>_. 0)"
+  unfolding ito_c2_on_md_def by (auto intro!: derivative_eq_intros continuous_intros)
+
+lemma ito_c2_on_md_fst [ito_c2_md_intros]:
+  "ito_c2_on_md A (\<lambda>v::real \<times> 'b::euclidean_space. fst v) (\<lambda>_. fst_blinfun) (\<lambda>_. 0)"
+  unfolding ito_c2_on_md_def by (auto simp: fst_blinfun.rep_eq intro!: derivative_eq_intros)
+
+lemma ito_c2_on_md_snd [ito_c2_md_intros]:
+  "ito_c2_on_md A (\<lambda>v::'b::euclidean_space \<times> real. snd v) (\<lambda>_. snd_blinfun) (\<lambda>_. 0)"
+  unfolding ito_c2_on_md_def by (auto simp: snd_blinfun.rep_eq intro!: derivative_eq_intros)
+
+lemma ito_c2_on_md_id [ito_c2_md_intros]:
+  "ito_c2_on_md A (\<lambda>v::real. v) (\<lambda>_. id_blinfun) (\<lambda>_. 0)"
+  unfolding ito_c2_on_md_def by (auto simp: id_blinfun.rep_eq intro!: derivative_eq_intros)
+
+text \<open>Second-level projections, for states built from nested pairs.\<close>
+
+lemma ito_c2_on_md_fst_snd [ito_c2_md_intros]:
+  "ito_c2_on_md A (\<lambda>v::'a::euclidean_space \<times> (real \<times> 'c::euclidean_space). fst (snd v))
+    (\<lambda>_. fst_blinfun o\<^sub>L snd_blinfun) (\<lambda>_. 0)"
+  unfolding ito_c2_on_md_def
+  by (auto simp: blinfun_apply_blinfun_compose fst_blinfun.rep_eq snd_blinfun.rep_eq comp_def
+      intro!: derivative_eq_intros)
+
+lemma ito_c2_on_md_snd_snd [ito_c2_md_intros]:
+  "ito_c2_on_md A (\<lambda>v::'a::euclidean_space \<times> ('b::euclidean_space \<times> real). snd (snd v))
+    (\<lambda>_. snd_blinfun o\<^sub>L snd_blinfun) (\<lambda>_. 0)"
+  unfolding ito_c2_on_md_def
+  by (auto simp: blinfun_apply_blinfun_compose snd_blinfun.rep_eq comp_def
+      intro!: derivative_eq_intros)
+
+lemma ito_c2_on_md_fst_fst [ito_c2_md_intros]:
+  "ito_c2_on_md A (\<lambda>v::(real \<times> 'b::euclidean_space) \<times> 'c::euclidean_space. fst (fst v))
+    (\<lambda>_. fst_blinfun o\<^sub>L fst_blinfun) (\<lambda>_. 0)"
+  unfolding ito_c2_on_md_def
+  by (auto simp: blinfun_apply_blinfun_compose fst_blinfun.rep_eq comp_def
+      intro!: derivative_eq_intros)
+
+lemma ito_c2_on_md_snd_fst [ito_c2_md_intros]:
+  "ito_c2_on_md A (\<lambda>v::('a::euclidean_space \<times> real) \<times> 'c::euclidean_space. snd (fst v))
+    (\<lambda>_. snd_blinfun o\<^sub>L fst_blinfun) (\<lambda>_. 0)"
+  unfolding ito_c2_on_md_def
+  by (auto simp: blinfun_apply_blinfun_compose fst_blinfun.rep_eq snd_blinfun.rep_eq comp_def
+      intro!: derivative_eq_intros)
+
+lemma ito_c2_on_md_add [ito_c2_md_intros]:
+  assumes "ito_c2_on_md A f Df D2f" "ito_c2_on_md A g Dg D2g"
+  shows "ito_c2_on_md A (\<lambda>v. f v + g v) (\<lambda>v. Df v + Dg v) (\<lambda>v. D2f v + D2g v)"
+  using assms unfolding ito_c2_on_md_def
+  by (auto simp: plus_blinfun.rep_eq intro!: has_derivative_add continuous_on_add)
+
+lemma ito_c2_on_md_minus [ito_c2_md_intros]:
+  assumes "ito_c2_on_md A f Df D2f" "ito_c2_on_md A g Dg D2g"
+  shows "ito_c2_on_md A (\<lambda>v. f v - g v) (\<lambda>v. Df v - Dg v) (\<lambda>v. D2f v - D2g v)"
+  using assms unfolding ito_c2_on_md_def
+  by (auto simp: minus_blinfun.rep_eq intro!: has_derivative_diff continuous_on_diff)
+
+lemma ito_c2_on_md_cmult [ito_c2_md_intros]:
+  assumes "ito_c2_on_md A f Df D2f"
+  shows "ito_c2_on_md A (\<lambda>v. c * f v) (\<lambda>v. c *\<^sub>R Df v) (\<lambda>v. c *\<^sub>R D2f v)"
+  using assms unfolding ito_c2_on_md_def
+  apply (intro conjI ballI)
+  subgoal by (auto simp: scaleR_blinfun.rep_eq intro!: derivative_eq_intros)
+  subgoal by (auto simp: scaleR_blinfun.rep_eq intro!: derivative_eq_intros)
+  by (auto intro!: continuous_intros)
+
+lemma ito_c2_on_md_div_const [ito_c2_md_intros]:
+  assumes "ito_c2_on_md A f Df D2f"
+  shows "ito_c2_on_md A (\<lambda>v. f v / c) (\<lambda>v. inverse c *\<^sub>R Df v) (\<lambda>v. inverse c *\<^sub>R D2f v)"
+  using ito_c2_on_md_cmult[OF assms, of "inverse c"] by (simp add: divide_inverse mult.commute)
+
+named_theorems ito_generator_md_simps "evaluation of ito_generator_md on computed derivatives"
+
+lemmas [ito_generator_md_simps] = ito_generator_md_def blinfun.add_left blinfun.diff_left
+  blinfun.scaleR_left blinfun.zero_left blinfun_scaleR_left.rep_eq blinfun_apply_blinfun_compose
+  fst_blinfun.rep_eq snd_blinfun.rep_eq id_blinfun.rep_eq plus_blinfun.rep_eq minus_blinfun.rep_eq
+  scaleR_blinfun.rep_eq zero_blinfun.rep_eq blinfun.minus_left uminus_blinfun.rep_eq UNIV_unit
+
+text \<open>The scalar generator is the vector one with the derivatives evaluated at @{term 1}.\<close>
+
+lemma ito_generator_md_scalar:
+  "ito_generator_md b (\<lambda>_::unit. \<sigma>) D D2 x = ito_generator b \<sigma> (\<lambda>v. D v 1) (\<lambda>v. D2 v 1 1) x"
+proof -
+  have a: "A h = h * A 1" for A :: "real \<Rightarrow>\<^sub>L real" and h
+    using blinfun.scaleR_right[of A h 1] by simp
+  have b: "D2 x h = h *\<^sub>R D2 x 1" for h
+    using blinfun.scaleR_right[of "D2 x" h 1] by simp
+  have c: "D2 x h k = h * k * D2 x 1 1" for h k
+  proof -
+    have "D2 x h k = h * D2 x 1 k" by (subst b) (simp add: blinfun.scaleR_left)
+    also have "D2 x 1 k = k * D2 x 1 1" by (rule a)
+    finally show ?thesis by simp
+  qed
+  show ?thesis
+    unfolding ito_generator_md_single ito_generator_def
+    by (subst a[of "D x" "b x"], subst c[of "\<sigma> x" "\<sigma> x"]) (simp add: power2_eq_square)
+qed
 
 subsection \<open>Dynkin's formula for a vector Itô process driven by a Brownian motion\<close>
 

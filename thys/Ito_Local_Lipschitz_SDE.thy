@@ -401,6 +401,173 @@ lemma ito_lsde_coeffs_global:
   "L-lipschitz_on UNIV b \<Longrightarrow> L-lipschitz_on UNIV \<sigma> \<Longrightarrow> ito_lsde_coeffs G b \<sigma>"
   unfolding ito_lsde_coeffs_def by (blast intro: lipschitz_on_subset)
 
+subsection \<open>Local Lipschitz continuity of time-independent maps\<close>
+
+text \<open>Closure rules for local Lipschitz conditions @{term "local_lipschitz T X (\<lambda>_. f)"} of
+  a map that does not depend on the time parameter, tagged @{text local_lipschitz_intros}:
+  constants, the identity, projections, sums, differences, products, scalar products, powers and
+  pairs. A map that is only \<open>C\<^sup>1\<close> on an open set is covered by
+  @{thm [source] c1_implies_local_lipschitz}, one that is globally Lipschitz by
+  @{text lipschitz_on_imp_local_lipschitz}.\<close>
+
+named_theorems local_lipschitz_intros "closure rules for local_lipschitz of time-independent maps"
+
+lemma local_lipschitz_timelessE:
+  assumes "local_lipschitz T X (\<lambda>_. f)" "t \<in> T" "x \<in> X"
+  obtains u L where "0 < u" "L-lipschitz_on (cball x u \<inter> X) f"
+  using assms by (metis IntI centre_in_cball less_imp_le local_lipschitzE)
+
+lemma local_lipschitz_timelessI:
+  assumes "\<And>t x. t \<in> T \<Longrightarrow> x \<in> X \<Longrightarrow> \<exists>u>0. \<exists>L. L-lipschitz_on (cball x u \<inter> X) f"
+  shows "local_lipschitz T X (\<lambda>_. f)"
+  using assms by (intro local_lipschitzI) blast
+
+lemma lipschitz_on_imp_local_lipschitz:
+  "C-lipschitz_on X f \<Longrightarrow> local_lipschitz T X (\<lambda>_. f)"
+  by (rule local_lipschitz_timelessI) (meson lipschitz_on_subset inf_le2 zero_less_one)
+
+lemma local_lipschitz_id [local_lipschitz_intros]:
+  "local_lipschitz T (X :: 'a::real_normed_vector set) (\<lambda>_ v. v)"
+  by (rule bounded_linear.local_lipschitzI[OF bounded_linear_ident])
+
+lemma local_lipschitz_bounded_linear_compose:
+  assumes g: "bounded_linear g" and f: "local_lipschitz T X (\<lambda>_. f)"
+  shows "local_lipschitz T X (\<lambda>_ v. g (f v))"
+proof (rule local_lipschitz_timelessI)
+  fix t x assume t: "t \<in> T" and x: "x \<in> X"
+  obtain u L where u: "0 < u" and L: "L-lipschitz_on (cball x u \<inter> X) f"
+    using local_lipschitz_timelessE[OF f t x] by blast
+  obtain K where K: "\<And>y. norm (g y) \<le> norm y * K" "0 < K"
+    using bounded_linear.pos_bounded[OF g] by blast
+  have "(K * L)-lipschitz_on (cball x u \<inter> X) (\<lambda>v. g (f v))"
+  proof (rule lipschitz_onI)
+    fix y z assume "y \<in> cball x u \<inter> X" "z \<in> cball x u \<inter> X"
+    then have df: "dist (f y) (f z) \<le> L * dist y z" by (rule lipschitz_onD[OF L])
+    have "dist (g (f y)) (g (f z)) \<le> dist (f y) (f z) * K"
+      using K(1)[of "f y - f z"] by (simp add: dist_norm linear_diff[OF bounded_linear.linear[OF g]])
+    also have "\<dots> \<le> L * dist y z * K" using df K(2) by (intro mult_right_mono) auto
+    finally show "dist (g (f y)) (g (f z)) \<le> K * L * dist y z" by (simp add: algebra_simps)
+  qed (use K(2) lipschitz_on_nonneg[OF L] in simp)
+  then show "\<exists>u>0. \<exists>L. L-lipschitz_on (cball x u \<inter> X) (\<lambda>v. g (f v))" using u by blast
+qed
+
+lemma local_lipschitz_add [local_lipschitz_intros]:
+  fixes f g :: "'a::metric_space \<Rightarrow> 'b::real_normed_vector"
+  assumes f: "local_lipschitz T X (\<lambda>_. f)" and g: "local_lipschitz T X (\<lambda>_. g)"
+  shows "local_lipschitz T X (\<lambda>_ v. f v + g v)"
+proof (rule local_lipschitz_timelessI)
+  fix t x assume t: "t \<in> T" and x: "x \<in> X"
+  obtain u L where u: "0 < u" and L: "L-lipschitz_on (cball x u \<inter> X) f"
+    using local_lipschitz_timelessE[OF f t x] by blast
+  obtain u' L' where u': "0 < u'" and L': "L'-lipschitz_on (cball x u' \<inter> X) g"
+    using local_lipschitz_timelessE[OF g t x] by blast
+  have "(L + L')-lipschitz_on (cball x (min u u') \<inter> X) (\<lambda>v. f v + g v)"
+    by (intro lipschitz_on_add lipschitz_on_subset[OF L] lipschitz_on_subset[OF L']) auto
+  then show "\<exists>u>0. \<exists>L. L-lipschitz_on (cball x u \<inter> X) (\<lambda>v. f v + g v)"
+    using u u' by (metis min_less_iff_conj)
+qed
+
+lemma local_lipschitz_uminus [local_lipschitz_intros]:
+  fixes f :: "'a::metric_space \<Rightarrow> 'b::real_normed_vector"
+  assumes f: "local_lipschitz T X (\<lambda>_. f)"
+  shows "local_lipschitz T X (\<lambda>_ v. - f v)"
+  using local_lipschitz_bounded_linear_compose[OF bounded_linear_minus[OF bounded_linear_ident] f] .
+
+lemma local_lipschitz_diff [local_lipschitz_intros]:
+  fixes f g :: "'a::metric_space \<Rightarrow> 'b::real_normed_vector"
+  assumes f: "local_lipschitz T X (\<lambda>_. f)" and g: "local_lipschitz T X (\<lambda>_. g)"
+  shows "local_lipschitz T X (\<lambda>_ v. f v - g v)"
+  using local_lipschitz_add[OF f local_lipschitz_uminus[OF g]] by simp
+
+lemma local_lipschitz_fst [local_lipschitz_intros]:
+  fixes f :: "'a::metric_space \<Rightarrow> 'b::real_normed_vector \<times> 'c::real_normed_vector"
+  shows "local_lipschitz T X (\<lambda>_. f) \<Longrightarrow> local_lipschitz T X (\<lambda>_ v. fst (f v))"
+  by (rule local_lipschitz_bounded_linear_compose[OF bounded_linear_fst])
+
+lemma local_lipschitz_snd [local_lipschitz_intros]:
+  fixes f :: "'a::metric_space \<Rightarrow> 'b::real_normed_vector \<times> 'c::real_normed_vector"
+  shows "local_lipschitz T X (\<lambda>_. f) \<Longrightarrow> local_lipschitz T X (\<lambda>_ v. snd (f v))"
+  by (rule local_lipschitz_bounded_linear_compose[OF bounded_linear_snd])
+
+lemma local_lipschitz_bilinear:
+  fixes f :: "'a::metric_space \<Rightarrow> 'b::real_normed_vector" and g :: "'a \<Rightarrow> 'c::real_normed_vector"
+  assumes bb: "bounded_bilinear bl"
+    and f: "local_lipschitz T X (\<lambda>_. f)" and g: "local_lipschitz T X (\<lambda>_. g)"
+  shows "local_lipschitz T X (\<lambda>_ v. bl (f v) (g v))"
+proof (rule local_lipschitz_timelessI)
+  fix t x assume t: "t \<in> T" and x: "x \<in> X"
+  obtain u L where u: "0 < u" and L: "L-lipschitz_on (cball x u \<inter> X) f"
+    using local_lipschitz_timelessE[OF f t x] by blast
+  obtain u' L' where u': "0 < u'" and L': "L'-lipschitz_on (cball x u' \<inter> X) g"
+    using local_lipschitz_timelessE[OF g t x] by blast
+  define r where "r = min u u'"
+  let ?B = "cball x r \<inter> X"
+  have r: "0 < r" using u u' by (simp add: r_def)
+  have Lf: "L-lipschitz_on ?B f" and Lg: "L'-lipschitz_on ?B g"
+    by (auto intro: lipschitz_on_subset[OF L] lipschitz_on_subset[OF L'] simp: r_def)
+  have L0: "0 \<le> L" "0 \<le> L'" using lipschitz_on_nonneg[OF Lf] lipschitz_on_nonneg[OF Lg] .
+  have xB: "x \<in> ?B" using r x by simp
+  define Mf where "Mf = norm (f x) + L * r"
+  define Mg where "Mg = norm (g x) + L' * r"
+  have M0: "0 \<le> Mf" "0 \<le> Mg" using L0 r by (simp_all add: Mf_def Mg_def)
+  have bf: "norm (f y) \<le> Mf" if y: "y \<in> ?B" for y
+  proof -
+    have "dist (f y) (f x) \<le> L * dist y x" by (rule lipschitz_onD[OF Lf y xB])
+    also have "\<dots> \<le> L * r" using y L0 by (intro mult_left_mono) (auto simp: dist_commute)
+    finally show ?thesis using norm_triangle_sub[of "f y" "f x"] by (simp add: Mf_def dist_norm)
+  qed
+  have bg: "norm (g y) \<le> Mg" if y: "y \<in> ?B" for y
+  proof -
+    have "dist (g y) (g x) \<le> L' * dist y x" by (rule lipschitz_onD[OF Lg y xB])
+    also have "\<dots> \<le> L' * r" using y L0 by (intro mult_left_mono) (auto simp: dist_commute)
+    finally show ?thesis using norm_triangle_sub[of "g y" "g x"] by (simp add: Mg_def dist_norm)
+  qed
+  obtain K where K: "\<And>a b. norm (bl a b) \<le> norm a * norm b * K" "0 < K"
+    using bounded_bilinear.pos_bounded[OF bb] by blast
+  have "(K * (L * Mg + Mf * L'))-lipschitz_on ?B (\<lambda>v. bl (f v) (g v))"
+  proof (rule lipschitz_onI)
+    fix y z assume y: "y \<in> ?B" and z: "z \<in> ?B"
+    have e: "bl (f y) (g y) - bl (f z) (g z) = bl (f y - f z) (g y) + bl (f z) (g y - g z)"
+      by (simp add: bounded_bilinear.diff_left[OF bb] bounded_bilinear.diff_right[OF bb])
+    have df: "norm (f y - f z) \<le> L * dist y z" using lipschitz_onD[OF Lf y z] by (simp add: dist_norm)
+    have dg: "norm (g y - g z) \<le> L' * dist y z" using lipschitz_onD[OF Lg y z] by (simp add: dist_norm)
+    have "dist (bl (f y) (g y)) (bl (f z) (g z)) \<le> norm (bl (f y - f z) (g y)) + norm (bl (f z) (g y - g z))"
+      unfolding dist_norm e by (rule norm_triangle_ineq)
+    also have "\<dots> \<le> norm (f y - f z) * norm (g y) * K + norm (f z) * norm (g y - g z) * K"
+      using K(1) by (intro add_mono)
+    also have "\<dots> \<le> (L * dist y z) * Mg * K + Mf * (L' * dist y z) * K"
+      using K(2) df dg bf[OF z] bg[OF y] M0 L0
+      by (intro add_mono mult_right_mono mult_mono) auto
+    also have "\<dots> = K * (L * Mg + Mf * L') * dist y z" by (simp add: algebra_simps)
+    finally show "dist (bl (f y) (g y)) (bl (f z) (g z)) \<le> K * (L * Mg + Mf * L') * dist y z" .
+  qed (use K(2) L0 M0 in simp)
+  then show "\<exists>u>0. \<exists>L. L-lipschitz_on (cball x u \<inter> X) (\<lambda>v. bl (f v) (g v))" using r by blast
+qed
+
+lemma local_lipschitz_mult [local_lipschitz_intros]:
+  fixes f g :: "'a::metric_space \<Rightarrow> 'b::real_normed_algebra"
+  shows "local_lipschitz T X (\<lambda>_. f) \<Longrightarrow> local_lipschitz T X (\<lambda>_. g) \<Longrightarrow>
+    local_lipschitz T X (\<lambda>_ v. f v * g v)"
+  by (rule local_lipschitz_bilinear[OF bounded_bilinear_mult])
+
+lemma local_lipschitz_scaleR [local_lipschitz_intros]:
+  fixes g :: "'a::metric_space \<Rightarrow> 'b::real_normed_vector"
+  shows "local_lipschitz T X (\<lambda>_. f) \<Longrightarrow> local_lipschitz T X (\<lambda>_. g) \<Longrightarrow>
+    local_lipschitz T X (\<lambda>_ v. f v *\<^sub>R g v)"
+  by (rule local_lipschitz_bilinear[OF bounded_bilinear_scaleR])
+
+lemma local_lipschitz_power [local_lipschitz_intros]:
+  fixes f :: "'a::metric_space \<Rightarrow> 'b::real_normed_algebra_1"
+  assumes f: "local_lipschitz T X (\<lambda>_. f)"
+  shows "local_lipschitz T X (\<lambda>_ v. f v ^ n)"
+proof (induction n)
+  case 0 show ?case by (simp add: local_lipschitz_constI)
+next
+  case (Suc n) show ?case using local_lipschitz_mult[OF f Suc] by simp
+qed
+
+lemmas [local_lipschitz_intros] = local_lipschitz_constI local_lipschitz_PairI
+
 subsection \<open>McShane extension and cut-off coefficients\<close>
 
 text \<open>The McShane extension of a function that is @{term L}-Lipschitz on

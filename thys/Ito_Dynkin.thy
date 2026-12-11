@@ -386,7 +386,7 @@ definition ito_generator ::
   "(real \<Rightarrow> real) \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> (real \<Rightarrow> real) \<Rightarrow> real \<Rightarrow> real" where
   "ito_generator b \<sigma> f' f'' x = b x * f' x + (\<sigma> x)\<^sup>2 * f'' x / 2"
 
-lemma continuous_on_ito_generator:
+lemma continuous_on_ito_generator [continuous_intros]:
   "continuous_on S b \<Longrightarrow> continuous_on S \<sigma> \<Longrightarrow> continuous_on S f' \<Longrightarrow> continuous_on S f'' \<Longrightarrow>
     continuous_on S (ito_generator b \<sigma> f' f'')"
   unfolding ito_generator_def by (intro continuous_intros) auto

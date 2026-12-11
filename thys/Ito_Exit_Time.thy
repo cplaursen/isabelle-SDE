@@ -377,4 +377,154 @@ proof -
   qed simp
 qed
 
+
+subsection \<open>Distance to the complement of a slice of an open graph\<close>
+
+text \<open>The distance to the complement of the slice @{term "{u. G w u}"} is jointly Borel
+  measurable in @{text "(w, v)"} when the graph @{term "{(w, u). G w u}"} is open. The distance
+  is then lower semicontinuous where the complement is nonempty, and the parameters at which it
+  is empty form a Borel set (the complement of a projection of a closed set along a
+  \<open>\<sigma>\<close>-compact factor).\<close>
+
+lemma separate_compact_closed_metric:
+  fixes K C :: "'a::metric_space set"
+  assumes K: "compact K" and C: "closed C" and KC: "K \<inter> C = {}"
+  obtains \<delta> where "0 < \<delta>" "\<And>q q'. q \<in> K \<Longrightarrow> q' \<in> C \<Longrightarrow> \<delta> \<le> dist q q'"
+proof (cases "K = {} \<or> C = {}")
+  case True then show ?thesis using that[of 1] by auto
+next
+  case False
+  obtain q0 where q0: "q0 \<in> K" "\<And>q. q \<in> K \<Longrightarrow> infdist q0 C \<le> infdist q C"
+    using continuous_attains_inf[OF K _ continuous_on_infdist[OF continuous_on_id, of K C]] False by auto
+  have "0 < infdist q0 C" using infdist_pos_not_in_closed[OF C] q0 KC False by auto
+  then show ?thesis using that[of "infdist q0 C"] q0 by (meson infdist_le order_trans)
+qed
+
+lemma open_infdist_graph_level:
+  fixes G :: "'w::metric_space \<Rightarrow> 'v::euclidean_space \<Rightarrow> bool"
+  assumes O: "open {p. G (fst p) (snd p)}"
+  shows "open {p. \<exists>r>a. \<forall>y. \<not> G (fst p) y \<longrightarrow> r \<le> dist (snd p) y}"
+  unfolding open_dist
+proof (intro ballI)
+  let ?O = "{p. G (fst p) (snd p)}"
+  fix p0 assume "p0 \<in> {p. \<exists>r>a. \<forall>y. \<not> G (fst p) y \<longrightarrow> r \<le> dist (snd p) y}"
+  then obtain r where ar: "a < r" and r: "\<And>y. \<not> G (fst p0) y \<Longrightarrow> r \<le> dist (snd p0) y" by blast
+  define \<rho> where "\<rho> = (a + r) / 2"
+  have \<rho>: "a < \<rho>" "\<rho> < r" using ar by (simp_all add: \<rho>_def)
+  let ?K = "{fst p0} \<times> cball (snd p0) \<rho>"
+  have K: "compact ?K" by (intro compact_Times compact_sing compact_cball)
+  have KO: "?K \<inter> - ?O = {}"
+  proof (rule equals0I)
+    fix q assume q: "q \<in> ?K \<inter> - ?O"
+    then have "\<not> G (fst p0) (snd q)" "dist (snd p0) (snd q) \<le> \<rho>" by (auto simp: mem_Times_iff)
+    then show False using r \<rho> by force
+  qed
+  have cO: "closed (- ?O)" using O by (simp add: closed_def)
+  obtain \<delta> where \<delta>: "0 < \<delta>" "\<And>q q'. q \<in> ?K \<Longrightarrow> q' \<in> - ?O \<Longrightarrow> \<delta> \<le> dist q q'"
+    using separate_compact_closed_metric[OF K cO KO] by blast
+  show "\<exists>e>0. \<forall>p. dist p p0 < e \<longrightarrow> p \<in> {p. \<exists>r>a. \<forall>y. \<not> G (fst p) y \<longrightarrow> r \<le> dist (snd p) y}"
+  proof (intro exI[of _ "min \<delta> (\<rho> - a)"] conjI allI impI)
+    show "0 < min \<delta> (\<rho> - a)" using \<delta> \<rho> by simp
+    fix p assume p: "dist p p0 < min \<delta> (\<rho> - a)"
+    have d1: "dist (fst p0) (fst p) < \<delta>" using p dist_fst_le[of p p0] by (simp add: dist_commute)
+    have d2: "dist (snd p0) (snd p) < \<rho> - a" using p dist_snd_le[of p p0] by (simp add: dist_commute)
+    have "\<rho> - dist (snd p0) (snd p) \<le> dist (snd p) y" if y: "\<not> G (fst p) y" for y
+    proof -
+      have "\<rho> < dist (snd p0) y"
+      proof (rule ccontr)
+        assume "\<not> \<rho> < dist (snd p0) y"
+        then have "(fst p0, y) \<in> ?K" by simp
+        moreover have "(fst p, y) \<in> - ?O" using y by simp
+        ultimately have "\<delta> \<le> dist (fst p0, y) (fst p, y)" by (rule \<delta>(2))
+        then show False using d1 by (simp add: dist_Pair_Pair)
+      qed
+      then show ?thesis using dist_triangle[of "snd p0" y "snd p"] by (simp add: dist_commute)
+    qed
+    moreover have "a < \<rho> - dist (snd p0) (snd p)" using d2 by simp
+    ultimately show "p \<in> {p. \<exists>r>a. \<forall>y. \<not> G (fst p) y \<longrightarrow> r \<le> dist (snd p) y}" by blast
+  qed
+qed
+
+lemma open_tube_compact:
+  fixes U :: "('a::metric_space \<times> 'b::metric_space) set"
+  assumes U: "open U" and B: "compact B"
+  shows "open {w. \<forall>u\<in>B. (w, u) \<in> U}"
+  unfolding open_dist
+proof (intro ballI)
+  fix w0 assume w0: "w0 \<in> {w. \<forall>u\<in>B. (w, u) \<in> U}"
+  have K: "compact ({w0} \<times> B)" by (intro compact_Times compact_sing B)
+  have KU: "({w0} \<times> B) \<inter> - U = {}" using w0 by auto
+  have cU: "closed (- U)" using U by (simp add: closed_def)
+  obtain \<delta> where \<delta>: "0 < \<delta>" "\<And>q q'. q \<in> {w0} \<times> B \<Longrightarrow> q' \<in> - U \<Longrightarrow> \<delta> \<le> dist q q'"
+    using separate_compact_closed_metric[OF K cU KU] by blast
+  show "\<exists>e>0. \<forall>w. dist w w0 < e \<longrightarrow> w \<in> {w. \<forall>u\<in>B. (w, u) \<in> U}"
+  proof (intro exI[of _ \<delta>] conjI allI impI CollectI ballI)
+    fix w u assume w: "dist w w0 < \<delta>" and u: "u \<in> B"
+    show "(w, u) \<in> U"
+    proof (rule ccontr)
+      assume "(w, u) \<notin> U"
+      then have "\<delta> \<le> dist (w0, u) (w, u)" using u by (intro \<delta>(2)) auto
+      then show False using w by (simp add: dist_Pair_Pair dist_commute)
+    qed
+  qed (use \<delta> in simp)
+qed
+
+lemma borel_measurable_infdist_open_graph:
+  fixes G :: "'w::metric_space \<Rightarrow> 'v::euclidean_space \<Rightarrow> bool"
+  assumes O: "open {p. G (fst p) (snd p)}"
+  shows "(\<lambda>(w, v). infdist v (- {u. G w u})) \<in> borel_measurable borel"
+proof -
+  let ?O = "{p. G (fst p) (snd p)}"
+  define E where "E = {w. \<exists>u. \<not> G w u}"
+  have Es: "fst -` E \<in> sets (borel :: ('w \<times> 'v) measure)"
+  proof -
+    have cl: "closed {w. \<exists>u\<in>cball (0::'v) (real n). \<not> G w u}" for n
+    proof -
+      have "open {w. \<forall>u\<in>cball (0::'v) (real n). (w, u) \<in> ?O}"
+        by (rule open_tube_compact[OF O compact_cball])
+      then show ?thesis by (simp add: closed_def Collect_neg_eq[symmetric])
+    qed
+    have "fst -` E = (\<Union>n. fst -` {w. \<exists>u\<in>cball (0::'v) (real n). \<not> G w u})"
+      by (auto simp: E_def) (metis real_arch_simple mem_cball_0)
+    also have "\<dots> \<in> sets borel"
+    proof (rule sets.countable_UN)
+      show "range (\<lambda>n. fst -` {w. \<exists>u\<in>cball (0::'v) (real n). \<not> G w u}) \<subseteq> sets borel"
+        using borel_closed[OF closed_vimage_fst[OF cl]] by blast
+    qed
+    finally show ?thesis .
+  qed
+  show ?thesis unfolding case_prod_unfold
+  proof (rule borel_measurable_iff_greater[THEN iffD2], intro allI)
+    fix a :: real
+    show "{p \<in> space borel. a < infdist (snd p) (- {u. G (fst p) u})} \<in> sets borel"
+    proof (cases "a < 0")
+      case True
+      then have "{p \<in> space borel. a < infdist (snd p) (- {u. G (fst p) u})} = space borel"
+        using infdist_nonneg by (auto intro: less_le_trans)
+      then show ?thesis by simp
+    next
+      case False
+      have "{p \<in> space borel. a < infdist (snd p) (- {u. G (fst p) u})} =
+          {p. \<exists>r>a. \<forall>y. \<not> G (fst p) y \<longrightarrow> r \<le> dist (snd p) y} \<inter> fst -` E"
+      proof (intro set_eqI iffI)
+        fix p assume p: "p \<in> {p \<in> space borel. a < infdist (snd p) (- {u. G (fst p) u})}"
+        then have ne: "- {u. G (fst p) u} \<noteq> {}" using False by (auto simp: infdist_def)
+        show "p \<in> {p. \<exists>r>a. \<forall>y. \<not> G (fst p) y \<longrightarrow> r \<le> dist (snd p) y} \<inter> fst -` E"
+          using p ne by (auto simp: E_def intro!: exI[of _ "infdist (snd p) (- {u. G (fst p) u})"] infdist_le)
+      next
+        fix p assume "p \<in> {p. \<exists>r>a. \<forall>y. \<not> G (fst p) y \<longrightarrow> r \<le> dist (snd p) y} \<inter> fst -` E"
+        then obtain r where r: "a < r" "\<And>y. \<not> G (fst p) y \<Longrightarrow> r \<le> dist (snd p) y"
+          and ne: "- {u. G (fst p) u} \<noteq> {}"
+          by (auto simp: E_def)
+        have "r \<le> infdist (snd p) (- {u. G (fst p) u})"
+          unfolding infdist_def using ne r by (auto intro!: cINF_greatest)
+        then show "p \<in> {p \<in> space borel. a < infdist (snd p) (- {u. G (fst p) u})}" using r by simp
+      qed
+      also have "\<dots> \<in> sets borel"
+        using open_infdist_graph_level[OF O, of a] by (intro sets.Int[OF borel_open Es]) auto
+      finally show ?thesis .
+    qed
+  qed
+qed
+
 end
