@@ -56,4 +56,5 @@ session Ito_Integral = Brownian_Motion +
     Ito_Param_Ville_Random
     Multi_Wiener_Shift_Markov
     Multi_Brownian_Euclidean
+    Multi_Strong_Markov
     Ito_Dynkin_Vector_Extras

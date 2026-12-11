@@ -179,6 +179,7 @@ thys/
   Ito_Vector_Filtration_Transfer.thy # transfer vector strong and local solutions to a larger Brownian filtration; scalar-driver natural-filtration corollary
   Ito_Param_Flow_Vector.thy   # jointly progressive Lipschitz solutions for several drivers; local flows with jointly stopping lifetimes for one driver
   Multi_Brownian_Euclidean.thy # bridge: Euclidean Brownian motion <-> several independent Brownian drivers (multi_borel_brownian_motion, relative_multi_brownian)
+  Multi_Strong_Markov.thy      # joint strong Markov restart for several drivers (ito_multi_strong_markov); laws of AE limits on finite products
 scripts/build.sh
 ```
 

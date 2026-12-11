@@ -501,3 +501,14 @@ Units 1–6 can run in parallel with 7–9 and 17. After 18, MS.5's SdL side can
 8. **Phase C** is the only part with a real new limit argument. MS.5 does not
    need it. Leave it unchecked in PLAN (MD.8 "general restart" sub-item) if it
    is deferred.
+
+## Phase C: status (2026-12-11)
+
+Done in `thys/Multi_Strong_Markov.thy` (550 lines, in ROOT after `Multi_Brownian_Euclidean`).
+Locale `ito_multi_strong_markov` = `relative_multi_brownian` + `optional: ito_optional_time M F τ`;
+`multi_restart_indep_past` and `multi_restarted_relative_multi_brownian` under
+`fin_pos: emeasure M fin ≠ 0`, as the scalar `restart_indep_past` (without it `Mfin` is not a
+probability space). C2 is `distr_AE_limit_const_PiM`: the scalar `distr_AE_limit_const` applied
+to window-gap functions, closed by `measure_eqI_generator_eq` on the Int-stable open windows
+(`sets_PiM_pi_window`); no Cramér–Wold. C1/C3 copy the scalar proofs. Integrated 2025-2 build
+passed (12:39, no Error/SORRY/Legacy).
