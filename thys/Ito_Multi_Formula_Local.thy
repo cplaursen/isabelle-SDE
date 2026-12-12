@@ -1477,8 +1477,9 @@ text \<open>The engine @{text Ito_Auto} is a deterministic goal-directed prover,
   \<^enum> an assumption of the goal;
   \<^enum> @{method measurable}, after unfolding the configured @{text meas_unfold} facts, if it solves
     the goal;
-  \<^enum> the first rule among the @{text intro} facts and the configured rules that applies, followed
-    by the same treatment of each new subgoal;
+  \<^enum> the first rule among the rules generated for the goal by the configured @{text gen}
+    function, the @{text intro} facts and the configured rules that applies, followed by the same
+    treatment of each new subgoal;
   \<^enum> @{method simp} with the configured and the @{text simp} facts, if it solves the goal;
   \<^enum> the same @{method simp}, if one of the rules of step 3 then applies to the result;
   \<^enum> @{text continuous_intros} and the @{text open_Collect} rules, after the same @{method simp}
@@ -1501,6 +1502,8 @@ type config =
    simps: Proof.context -> thm list,  (* extra rules of the simp steps *)
    meas_unfold: thm list,             (* unfolded before measurable *)
    topo_unfold: thm list,             (* unfolded before the topological step *)
+   gen: Proof.context -> thm list -> term -> thm list,
+     (* rules computed from the goal (with the simp rules of the simp steps), tried first *)
    depth: int Config.T};              (* bound on the nesting of rule applications *)
 
 val depth = Attrib.setup_config_int \<^binding>\<open>ito_auto_depth\<close> (K 40);
@@ -1527,16 +1530,20 @@ fun tac (cfg: config) ctxt rules simps st0 =
     val simp = asm_full_simp_tac sctxt;
     val max = Config.get ctxt (#depth cfg);
     val n = Thm.nprems_of;
+    (* the generated rules for goal i, then the rules *)
+    fun rule i st =
+      let val gen = #gen cfg ctxt (#simps cfg ctxt @ simps) (Logic.nth_prem (i, Thm.prop_of st))
+      in resolve_tac ctxt (gen @ rules) i st end;
     fun simp_rule i st =
       (case first (CHANGED (simp i)) st of
-        SOME st' => if n st' = n st then first (resolve_tac ctxt rules i) st' else NONE
+        SOME st' => if n st' = n st then first (rule i) st' else NONE
       | NONE => NONE);
     (* process goal i; the goals that replace it come next *)
     fun goal d i st =
       (case first (FIRST' [assume_tac ctxt, SOLVED' meas] i) st of
         SOME st' => st'
       | NONE =>
-        (case if d < max then first (resolve_tac ctxt rules i) st else NONE of
+        (case if d < max then first (rule i) st else NONE of
           SOME st' => goals (d + 1) i (n st' - n st + 1) st'
         | NONE =>
           (case first (SOLVED' simp i) st of
@@ -1565,7 +1572,7 @@ fun method (cfg: config) all =
 (* the configuration of ito_c2 *)
 val c2_config: config =
   {rules = fn ctxt => Named_Theorems.get ctxt \<^named_theorems>\<open>ito_c2_md_intros\<close>,
-   simps = K [], meas_unfold = [], topo_unfold = [], depth = depth};
+   simps = K [], meas_unfold = [], topo_unfold = [], gen = K (K (K [])), depth = depth};
 
 end
 \<close>

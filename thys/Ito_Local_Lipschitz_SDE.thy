@@ -405,8 +405,8 @@ subsection \<open>Local Lipschitz continuity of time-independent maps\<close>
 
 text \<open>Closure rules for local Lipschitz conditions @{term "local_lipschitz T X (\<lambda>_. f)"} of
   a map that does not depend on the time parameter, tagged @{text local_lipschitz_intros}:
-  constants, the identity, projections, sums, differences, products, scalar products, powers and
-  pairs. A map that is only \<open>C\<^sup>1\<close> on an open set is covered by
+  constants, the identity, projections, sums, differences, products, scalar products, powers,
+  pairs and case distinctions on a condition that does not depend on the point. A map that is only \<open>C\<^sup>1\<close> on an open set is covered by
   @{thm [source] c1_implies_local_lipschitz}, one that is globally Lipschitz by
   @{text lipschitz_on_imp_local_lipschitz}.\<close>
 
@@ -567,6 +567,15 @@ next
 qed
 
 lemmas [local_lipschitz_intros] = local_lipschitz_constI local_lipschitz_PairI
+
+text \<open>A case distinction on a condition that does not depend on the point, e.g. on the index
+  of a column of the diffusion (@{text "\<lambda>v. if i then (fst v, 0) else (0, snd v)"} for
+  @{text "i :: bool"}).\<close>
+
+lemma local_lipschitz_if [local_lipschitz_intros]:
+  "local_lipschitz T X (\<lambda>_. f) \<Longrightarrow> local_lipschitz T X (\<lambda>_. g) \<Longrightarrow>
+    local_lipschitz T X (\<lambda>_ v. if c then f v else g v)"
+  by (cases c) simp_all
 
 subsection \<open>McShane extension and cut-off coefficients\<close>
 
