@@ -1516,16 +1516,16 @@ val topo_rules = @{thms allI open_Collect_conj open_Collect_disj open_Collect_le
 
 (* ctxt with extra simp rules, without duplicate-rule warnings *)
 fun simp_ctxt ctxt ths =
-  Context_Position.set_visible false ctxt addsimps ths
+  Raw_Simplifier.add_simps ths (Context_Position.set_visible false ctxt)
   |> Context_Position.restore_visible ctxt;
 
 fun tac (cfg: config) ctxt rules simps st0 =
   let
     val sctxt = simp_ctxt ctxt (#simps cfg ctxt @ simps);
     val trules = topo_rules @ Named_Theorems.get ctxt \<^named_theorems>\<open>continuous_intros\<close>;
-    val unf = put_simpset HOL_basic_ss ctxt addsimps #meas_unfold cfg;
+    val unf = Raw_Simplifier.add_simps (#meas_unfold cfg) (put_simpset HOL_basic_ss ctxt);
     val meas = SELECT_GOAL (TRY (simp_tac unf 1) THEN Measurable.measurable_tac ctxt []);
-    val topo = SELECT_GOAL (TRY (asm_full_simp_tac (sctxt addsimps #topo_unfold cfg) 1)
+    val topo = SELECT_GOAL (TRY (asm_full_simp_tac (Raw_Simplifier.add_simps (#topo_unfold cfg) sctxt) 1)
       THEN TRY (DETERM (REPEAT_ALL_NEW (resolve_tac ctxt trules) 1)));
     val simp = asm_full_simp_tac sctxt;
     val max = Config.get ctxt (#depth cfg);
